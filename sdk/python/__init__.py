@@ -1,1 +1,1 @@
-# SDK package
+# agentbrowser Python SDK package
