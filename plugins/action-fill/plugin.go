@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 	"github.com/go-rod/rod"
-	browser "agentbrowser/plugins/browser-rod"
+	browser "agentbrowser/plugins/browser-lightpanda"
 	"agentbrowser/contracts"
 )
 
@@ -16,9 +16,9 @@ type FillAction struct {
 // Fill fills an element identified by handle with the given value
 // Uses XPath (from rod fallback) or PinchTab ref for element identification
 func (a *FillAction) Fill(ctx context.Context, tab contracts.Tab, handle string, value string) (contracts.ActionResult, error) {
-	rodTab, ok := tab.(*browser.RodPage)
+	lightpandaTab, ok := tab.(*browser.LightpandaTab)
 	if !ok {
-		return contracts.ActionResult{OK: false, Message: "tab is not a RodPage"}, nil
+		return contracts.ActionResult{OK: false, Message: "tab is not a LightpandaTab"}, nil
 	}
 
 	// Get XPath or PinchTab ref from handle
@@ -32,11 +32,11 @@ func (a *FillAction) Fill(ctx context.Context, tab contracts.Tab, handle string,
 	
 	// If identifier starts with "/", it's an XPath
 	if len(identifier) > 0 && identifier[0] == '/' {
-		el = rodTab.Page.MustElementX(identifier)
+		el = lightpandaTab.Page.MustElementX(identifier)
 	} else {
 		// Otherwise, try as PinchTab ref using CSS selector (for future PinchTab integration)
 		selector := fmt.Sprintf("[data-pinchtab-ref=\"%s\"]", identifier)
-		el = rodTab.Page.MustElement(selector)
+		el = lightpandaTab.Page.MustElement(selector)
 	}
 
 	if el == nil {

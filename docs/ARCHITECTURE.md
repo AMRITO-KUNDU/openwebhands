@@ -2,6 +2,10 @@
 
 ## Overview
 
+## Browser Backend
+
+agentbrowser uses Lightpanda as the default browser backend. Lightpanda is a headless browser built in Zig for AI agents. It runs 9x faster and uses 16x less memory than Chrome. It has no visual rendering — this is by design. For tasks requiring screenshots or visual layout, set `browser_mode: chrome` in the profile.
+
 agentbrowser follows a **clean, modular architecture** with clear separation of concerns. This document provides a detailed breakdown of the architecture.
 
 ## Core Components
@@ -29,7 +33,7 @@ agentbrowser/
 │   └── bus.go           # Event bus implementation
 │
 ├── plugins/              # Plugin implementations
-│   ├── browser-rod/      # Browser plugin (go-rod)
+│   ├── browser-lightpanda/      # Browser plugin (go-rod)
 │   ├── mapper-zerodom/   # Page mapper plugin
 │   ├── action-fill/      # Fill action plugin
 │   ├── action-click/     # Click action plugin
@@ -91,7 +95,7 @@ agentbrowser/
 │                            │                                            │
 │  ┌─────────────────────┐    ┌─────────────────┐    ┌────────────┐ │
 │  │  Browser Plugin      │    │  Mapper Plugin    │    │  MCP        │ │
-│  │  (browser-rod)       │    │  (mapper-zerodom) │    │  Protocol   │ │
+│  │  (browser-lightpanda)       │    │  (mapper-zerodom) │    │  Protocol   │ │
 │  │                     │    │                  │    │  (protocol-  │ │
 │  │  - RodBrowser       │    │  - ZeroDOMMapper  │    │   mcp)       │ │
 │  │  - RodPage          │    │  - HandleMap      │    │            │ │

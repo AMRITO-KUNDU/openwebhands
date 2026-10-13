@@ -7,7 +7,7 @@ import (
 
 	"agentbrowser/contracts"
 	"agentbrowser/kernel"
-	browser "agentbrowser/plugins/browser-rod"
+	browser "agentbrowser/plugins/browser-lightpanda"
 	mapper "agentbrowser/plugins/mapper-zerodom"
 	fill "agentbrowser/plugins/action-fill"
 	click "agentbrowser/plugins/action-click"
@@ -15,9 +15,36 @@ import (
 	mcp "agentbrowser/plugins/protocol-mcp"
 )
 
+// Config represents the application configuration
+type Config struct {
+	BrowserMode string `yaml:"browser_mode"` // "lightpanda" or "chrome"
+	CDPURL      string `yaml:"cdp_url"`      // default: ws://127.0.0.1:9222
+}
+
+func loadConfig() Config {
+	// Load configuration from environment variables or use defaults
+	cfg := Config{
+		BrowserMode: os.Getenv("BROWSER_MODE"),
+		CDPURL:      os.Getenv("CDP_URL"),
+	}
+	
+	// Set defaults
+	if cfg.BrowserMode == "" {
+		cfg.BrowserMode = "lightpanda"
+	}
+	if cfg.CDPURL == "" {
+		cfg.CDPURL = "ws://127.0.0.1:9222"
+	}
+	
+	return cfg
+}
+
 func main() {
 	ctx := context.Background()
 	bus := kernel.NewBus()
+
+	// Load configuration
+	cfg := loadConfig()
 
 	// PinchTab URL - in production, this would be the URL where PinchTab server is running
 	// For now, we'll use a default value. In production, make this configurable.
@@ -27,8 +54,12 @@ func main() {
 		log.Printf("Warning: PINCHTAB_URL not set, using default: %s", pinchtabURL)
 	}
 
-	// Initialize browser using go-rod
-	browserInst := &browser.RodBrowser{}
+	// Log the selected browser mode
+	log.Printf("Browser mode: %s, CDP URL: %s", cfg.BrowserMode, cfg.CDPURL)
+	
+	// Initialize Lightpanda browser (only supported backend currently)
+	browserInst := browser.NewLightpandaBrowser(cfg.CDPURL)
+
 	if err := browserInst.Launch(ctx, contracts.LaunchConfig{
 		Headless: true,
 	}); err != nil {

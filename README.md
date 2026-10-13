@@ -142,6 +142,9 @@ python examples/login.py
 
 ### Prerequisites
 
+> **Prerequisites**
+> Run `scripts/setup-lightpanda.sh` once to download and start the Lightpanda browser.
+
 | Requirement | Version | Install Link |
 |-------------|---------|--------------|
 | **Go** | 1.27.2+ | [https://go.dev/dl/](https://go.dev/dl/) |
@@ -459,7 +462,7 @@ agentbrowser/
 │   └── bus.go               # Event bus
 │
 ├── plugins/                  # Plugin implementations
-│   ├── browser-rod/          # Browser (go-rod)
+│   ├── browser-lightpanda/          # Browser (go-rod)
 │   ├── mapper-zerodom/       # DOM mapping
 │   ├── action-fill/          # Fill action
 │   ├── action-click/         # Click action
@@ -743,7 +746,7 @@ agentbrowser uses a **plugin-based architecture**:
 
 | Plugin | Purpose | Technology |
 |--------|---------|------------|
-| `browser-rod` | Browser automation | go-rod |
+| `browser-lightpanda` | Browser automation | go-rod |
 | `mapper-zerodom` | DOM mapping | CDP Accessibility Tree |
 | `action-fill` | Fill form elements | go-rod |
 | `action-click` | Click elements | go-rod |

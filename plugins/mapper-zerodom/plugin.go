@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 	"github.com/go-rod/rod"
-	browser "agentbrowser/plugins/browser-rod"
+	browser "agentbrowser/plugins/browser-lightpanda"
 	"agentbrowser/contracts"
 )
 
@@ -77,9 +77,9 @@ func (m *ZeroDOMMapper) callPinchTab(ctx context.Context, filter string, format 
 
 // Map gets interactive elements and applies ZeroDOM filtering
 func (m *ZeroDOMMapper) Map(ctx context.Context, tab contracts.Tab) (contracts.PageState, error) {
-	rodTab, ok := tab.(*browser.RodPage)
+	lightpandaTab, ok := tab.(*browser.LightpandaTab)
 	if !ok {
-		return contracts.PageState{}, fmt.Errorf("tab is not a RodPage")
+		return contracts.PageState{}, fmt.Errorf("tab is not a LightpandaTab")
 	}
 
 	snapshot, err := m.callPinchTab(ctx, "interactive", "compact")
@@ -124,22 +124,22 @@ func (m *ZeroDOMMapper) Map(ctx context.Context, tab contracts.Tab) (contracts.P
 			Tokens:   len(sb.String()) / 4,
 		}, nil
 	}
-	return m.mapWithRod(ctx, rodTab)
+	return m.mapWithRod(ctx, lightpandaTab)
 }
 
 // mapWithRod uses rod to extract elements as a fallback
-func (m *ZeroDOMMapper) mapWithRod(ctx context.Context, rodTab *browser.RodPage) (contracts.PageState, error) {
+func (m *ZeroDOMMapper) mapWithRod(ctx context.Context, lightpandaTab *browser.LightpandaTab) (contracts.PageState, error) {
 	m.HandleMap = make(map[string]string)
 	m.PinchtabRefs = make(map[string]bool)
 
-	url, err := rodTab.URL(ctx)
+	url, err := lightpandaTab.URL(ctx)
 	if err != nil {
 		return contracts.PageState{}, err
 	}
-	info := rodTab.Page.MustInfo()
+	info := lightpandaTab.Page.MustInfo()
 	title := info.Title
 
-	elements, err := rodTab.Page.Elements("*")
+	elements, err := lightpandaTab.Page.Elements("*")
 	if err != nil {
 		return contracts.PageState{}, err
 	}
