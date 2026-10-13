@@ -1,0 +1,19 @@
+# Binaries
+agentbrowser
+agentbrowser.exe
+
+# Go
+*.sum
+go.work.sum
+
+# IDE
+.idea/
+.vscode/
+
+# Python
+__pycache__/
+*.pyc
+
+# OS
+.DS_Store
+Thumbs.db

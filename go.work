@@ -1,0 +1,16 @@
+go 1.27.2
+
+use (
+	./apps/cli
+	./contracts
+	./kernel
+	./plugins/action-click
+	./plugins/action-fill
+	./plugins/action-navigate
+	./plugins/action-wait
+	./plugins/browser-chromedp
+	./plugins/mapper-zerodom
+	./plugins/observer-network
+	./plugins/protocol-mcp
+	./plugins/protocol-stdio
+)

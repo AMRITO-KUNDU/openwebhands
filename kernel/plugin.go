@@ -1,0 +1,23 @@
+package kernel
+
+import (
+	"context"
+	"agentbrowser/contracts"
+)
+
+type Plugin interface {
+	Name() string
+	Manifest() contracts.Manifest
+	Init(ctx context.Context, deps Dependencies) error
+	Start(ctx context.Context) error
+	Stop(ctx context.Context) error
+}
+
+type Dependencies struct {
+	Browser    contracts.Browser
+	Mapper     contracts.PageMapper
+	Dispatcher contracts.ActionDispatcher
+	LLM        contracts.LLM
+	Bus        contracts.EventBus
+	Tab        contracts.Tab
+}
