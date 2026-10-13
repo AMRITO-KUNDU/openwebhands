@@ -8,7 +8,7 @@ use (
 	./plugins/action-fill
 	./plugins/action-navigate
 	./plugins/action-wait
-	./plugins/browser-chromedp
+	./plugins/browser-rod
 	./plugins/mapper-zerodom
 	./plugins/observer-network
 	./plugins/protocol-mcp

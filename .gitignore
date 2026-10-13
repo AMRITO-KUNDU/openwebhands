@@ -1,19 +1,33 @@
-# Binaries
-agentbrowser
-agentbrowser.exe
-
 # Go
-*.sum
-go.work.sum
+/go/
+*.exe
+*.so
+debug
+
+# Binary
+agentbrowser
 
 # IDE
 .idea/
 .vscode/
-
-# Python
-__pycache__/
-*.pyc
+*.swp
+*.swo
 
 # OS
 .DS_Store
 Thumbs.db
+
+# Logs
+*.log
+logs/
+
+# Temporary files
+tmp/
+temp/
+*.tmp
+
+# Rod browser cache
+.rod/
+
+# Go work
+.go.work

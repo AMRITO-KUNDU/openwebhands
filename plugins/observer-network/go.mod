@@ -1,6 +1,6 @@
 module agentbrowser/plugins/observer-network
 
-go 1.24
+go 1.27.2
 
 require agentbrowser/contracts v0.0.0
 

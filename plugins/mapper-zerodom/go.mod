@@ -1,18 +1,19 @@
 module agentbrowser/plugins/mapper-zerodom
 
-go 1.26
+go 1.27.2
 
 require (
 	agentbrowser/contracts v0.0.0
-	agentbrowser/plugins/browser-chromedp v0.0.0
-	github.com/chromedp/chromedp v0.21.0
+	agentbrowser/plugins/browser-rod v0.0.0
+	github.com/go-rod/rod v0.112.0
 )
 
 require (
-	github.com/chromedp/cdproto v0.157.8 // indirect
-	github.com/go-json-experiment/json v0.0.0-20260214004413-d219187c3433 // indirect
+	github.com/ysmood/goob v0.4.0 // indirect
+	github.com/ysmood/gson v0.7.1 // indirect
+	github.com/ysmood/leakless v0.8.0 // indirect
 )
 
 replace agentbrowser/contracts => ../../contracts
 
-replace agentbrowser/plugins/browser-chromedp => ../browser-chromedp
+replace agentbrowser/plugins/browser-rod => ../browser-rod
