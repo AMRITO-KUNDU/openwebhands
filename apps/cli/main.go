@@ -6,8 +6,10 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"os/signal"
 	"strconv"
 	"strings"
+	"syscall"
 
 	"agentbrowser/contracts"
 	"agentbrowser/kernel"
@@ -20,14 +22,15 @@ import (
 	metrics "agentbrowser/plugins/observer-metrics"
 	observer "agentbrowser/plugins/observer-network"
 	mcp "agentbrowser/plugins/protocol-mcp"
+	socket "agentbrowser/plugins/protocol-socket"
 	session "agentbrowser/plugins/session-state"
 )
 
 // Version is overridden at build time via -ldflags "-X main.Version=...".
 var Version = "dev"
 
-// Config represents the application configuration. Values are resolved in this
-// order of increasing precedence: built-in defaults < config file < env vars.
+// Config holds the application configuration. Precedence:
+// built-in defaults < config file < environment variables.
 type Config struct {
 	BrowserMode string
 	CDPURL      string
@@ -46,9 +49,6 @@ func defaults() Config {
 	}
 }
 
-// applyFile parses a simple flat "key: value" YAML file (the format used by
-// profiles/default.yaml and config.yaml). Nested sections are ignored; only the
-// flat keys the binary understands are read.
 func (c *Config) applyFile(path string) {
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -59,7 +59,7 @@ func (c *Config) applyFile(path string) {
 		if line == "" || strings.HasPrefix(line, "#") || strings.HasPrefix(line, "-") {
 			continue
 		}
-		if len(line) > 0 && (line[0] == ' ' || line[0] == '\t') {
+		if line[0] == ' ' || line[0] == '\t' {
 			continue
 		}
 		parts := strings.SplitN(line, ":", 2)
@@ -116,38 +116,41 @@ func loadConfig(path string) Config {
 }
 
 func main() {
-	configPath := flag.String("config", "", "path to config file (default config.yaml if present)")
-	showVersion := flag.Bool("version", false, "print version and exit")
-	flag.Parse()
-
-	if *showVersion {
-		fmt.Printf("agentbrowser %s\n", Version)
-		return
+	args := os.Args[1:]
+	if len(args) > 0 {
+		switch args[0] {
+		case "serve":
+			runServe(args[1:])
+			return
+		case "help", "-h", "--help":
+			printHelp()
+			return
+		case "version":
+			fmt.Printf("agentbrowser %s\n", Version)
+			return
+		}
+		if clientVerbs[args[0]] {
+			runClient(args)
+			return
+		}
 	}
+	runMCP()
+}
 
-	ctx := context.Background()
-	cfg := loadConfig(*configPath)
+// bootstrap builds the browser, mapper, dispatcher and the session/observer
+// plugins, returning the dependency set every protocol plugin consumes.
+func bootstrap(ctx context.Context, cfg Config) (kernel.Dependencies, func()) {
 	bus := kernel.NewBus()
 
-	log.Printf("agentbrowser %s | browser_mode=%s cdp_url=%s pinchtab_url=%s headless=%v metrics_port=%d",
-		Version, cfg.BrowserMode, cfg.CDPURL, cfg.PinchTabURL, cfg.Headless, cfg.MetricsPort)
-
-	// Browser plugin.
 	browserInst := browser.NewLightpandaBrowser(cfg.CDPURL)
 	if err := browserInst.Launch(ctx, contracts.LaunchConfig{Headless: cfg.Headless}); err != nil {
 		log.Fatalf("failed to configure browser: %v", err)
 	}
-	defer browserInst.Close(ctx)
-
-	// The tab connects to the browser lazily, on first use, so the server can
-	// start (and answer tools/list) before a browser is reachable.
 	tab, err := browserInst.NewTab(ctx)
 	if err != nil {
 		log.Fatalf("failed to create tab: %v", err)
 	}
-	log.Printf("browser connection is lazy; will connect to %s on first tool call", cfg.CDPURL)
 
-	// Mapper and dispatcher.
 	mapperInst := mapper.NewZeroDOMMapper(cfg.PinchTabURL)
 	dispatcher := &Dispatcher{
 		Mapper:         mapperInst,
@@ -165,37 +168,48 @@ func main() {
 		Bus:        bus,
 	}
 
-	// session-state plugin: provides contracts.SessionStore to the rest.
 	sess := &session.SessionState{}
 	if err := sess.Init(ctx, deps); err != nil {
 		log.Fatalf("failed to init session-state: %v", err)
 	}
-	if err := sess.Start(ctx); err != nil {
-		log.Fatalf("failed to start session-state: %v", err)
-	}
-	defer sess.Stop(ctx)
+	_ = sess.Start(ctx)
 	deps.Session = sess
 
-	// Observer plugins: bus subscribers.
 	obs := &observer.NetworkObserver{}
-	if err := obs.Init(ctx, deps); err != nil {
-		log.Fatalf("failed to init observer: %v", err)
-	}
-	if err := obs.Start(ctx); err != nil {
-		log.Fatalf("failed to start observer: %v", err)
-	}
-	defer obs.Stop(ctx)
+	_ = obs.Init(ctx, deps)
+	_ = obs.Start(ctx)
 
 	met := metrics.New(cfg.MetricsPort)
-	if err := met.Init(ctx, deps); err != nil {
-		log.Fatalf("failed to init metrics: %v", err)
-	}
-	if err := met.Start(ctx); err != nil {
-		log.Fatalf("failed to start metrics: %v", err)
-	}
-	defer met.Stop(ctx)
+	_ = met.Init(ctx, deps)
+	_ = met.Start(ctx)
 
-	// MCP protocol plugin (serves stdio; blocks until EOF).
+	cleanup := func() {
+		_ = met.Stop(ctx)
+		_ = obs.Stop(ctx)
+		_ = sess.Stop(ctx)
+		_ = browserInst.Close(ctx)
+	}
+	return deps, cleanup
+}
+
+// runMCP serves the MCP protocol over stdio (the default mode).
+func runMCP() {
+	configPath := flag.String("config", "", "path to config file (default config.yaml if present)")
+	showVersion := flag.Bool("version", false, "print version and exit")
+	flag.Parse()
+
+	if *showVersion {
+		fmt.Printf("agentbrowser %s\n", Version)
+		return
+	}
+
+	ctx := context.Background()
+	cfg := loadConfig(*configPath)
+	log.Printf("agentbrowser %s | mode=mcp browser_mode=%s cdp_url=%s", Version, cfg.BrowserMode, cfg.CDPURL)
+
+	deps, cleanup := bootstrap(ctx, cfg)
+	defer cleanup()
+
 	proto := &mcp.MCPProtocol{}
 	if err := proto.Init(ctx, deps); err != nil {
 		log.Fatalf("failed to initialize MCP protocol: %v", err)
@@ -203,4 +217,69 @@ func main() {
 	if err := proto.Start(ctx); err != nil {
 		log.Fatalf("MCP server error: %v", err)
 	}
+}
+
+// runServe runs the long-lived daemon that the CLI commands talk to.
+func runServe(args []string) {
+	fs := flag.NewFlagSet("serve", flag.ExitOnError)
+	configPath := fs.String("config", "", "path to config file")
+	sockPath := fs.String("socket", "", "unix socket path (default $AGENTBROWSER_SOCK or /tmp/agentbrowser.sock)")
+	_ = fs.Parse(args)
+
+	ctx := context.Background()
+	cfg := loadConfig(*configPath)
+	log.Printf("agentbrowser %s | mode=serve browser_mode=%s cdp_url=%s", Version, cfg.BrowserMode, cfg.CDPURL)
+
+	deps, cleanup := bootstrap(ctx, cfg)
+	defer cleanup()
+
+	path := *sockPath
+	if path == "" {
+		path = socket.DefaultPath()
+	}
+	proto := socket.New(path)
+	if err := proto.Init(ctx, deps); err != nil {
+		log.Fatalf("failed to init CLI protocol: %v", err)
+	}
+	if err := proto.Start(ctx); err != nil {
+		log.Fatalf("failed to start daemon: %v", err)
+	}
+	defer proto.Stop(ctx)
+
+	log.Printf("daemon listening on %s — the browser connects lazily on first command", path)
+
+	sig := make(chan os.Signal, 1)
+	signal.Notify(sig, syscall.SIGINT, syscall.SIGTERM)
+	<-sig
+	log.Printf("shutting down")
+}
+
+func printHelp() {
+	fmt.Print(`agentbrowser — a browser for AI coding agents
+
+Start the daemon once, then drive the web with simple commands:
+
+  agentbrowser serve                 start the daemon (owns the browser session)
+
+Then, from your agent or shell:
+
+  agentbrowser open <url>            go to a URL
+  agentbrowser read [--max-chars N] [--offset N] [--selector CSS]
+  agentbrowser snapshot              accessibility tree (roles + names)
+  agentbrowser map                   interactive elements with refs
+  agentbrowser click <ref>
+  agentbrowser fill <ref> <value>
+  agentbrowser select <ref> <value>
+  agentbrowser check <ref> [--uncheck]
+  agentbrowser upload <ref> <path>
+  agentbrowser submit <ref>
+  agentbrowser wait <js-condition> [--timeout-ms N]
+  agentbrowser back | forward | reload | url
+  agentbrowser tabs [list|open|switch|close] [id]
+  agentbrowser session save <path> | session load <path>
+  agentbrowser ping
+
+Refs are stable across commands, so you can map once and click repeatedly.
+Run with no arguments to serve MCP over stdio instead.
+`)
 }

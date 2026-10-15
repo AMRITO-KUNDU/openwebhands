@@ -1,6 +1,10 @@
 package contracts
 
-import "context"
+import (
+	"context"
+	"fmt"
+	"strings"
+)
 
 type PageMapper interface {
 	// Map returns the page's interactive elements as a compact, indexed list.
@@ -46,6 +50,24 @@ type PageDelta struct {
 // Empty reports whether the delta carries no information at all.
 func (d PageDelta) Empty() bool {
 	return d.FromURL == d.ToURL && len(d.Added) == 0 && len(d.Removed) == 0 && len(d.Changed) == 0
+}
+
+// String renders the delta compactly for a CLI or an LLM.
+func (d PageDelta) String() string {
+	var sb strings.Builder
+	if d.FromURL != d.ToURL && d.ToURL != "" {
+		fmt.Fprintf(&sb, "URL: %s\n", d.ToURL)
+	}
+	for _, e := range d.Added {
+		fmt.Fprintf(&sb, "+[%s] %s '%s'\n", e.Handle, e.Role, e.Name)
+	}
+	for _, e := range d.Removed {
+		fmt.Fprintf(&sb, "-%s '%s'\n", e.Role, e.Name)
+	}
+	for _, e := range d.Changed {
+		fmt.Fprintf(&sb, "~[%s] %s '%s' = %q\n", e.Handle, e.Role, e.Name, e.Value)
+	}
+	return strings.TrimRight(sb.String(), "\n")
 }
 
 // ReadOptions controls how much page text is returned.

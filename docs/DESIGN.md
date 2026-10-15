@@ -144,10 +144,13 @@ session reuse and human handoff.
 ## 7. Deployment
 
 - **One static binary.** `go build -o agentbrowser ./apps/cli`. No runtime deps.
-- **MCP over stdio** today; **HTTP transport** on the roadmap for shared,
-  long-running servers.
-- **CLI + skill** on the roadmap — modern coding agents increasingly prefer a CLI
-  surfaced as a skill over MCP for token efficiency.
+- **MCP over stdio** (default) and a **CLI + daemon** surface for coding agents.
+- **HTTP transport** on the roadmap for shared, long-running servers.
+- **CLI + skill (done).** `agentbrowser serve` runs a daemon that owns the browser
+  session; `agentbrowser open|snapshot|map|click|fill|...` are thin commands. A
+  `skills/agentbrowser/SKILL.md` tells Claude Code / Codex when to reach for it.
+  The framework holds the hard parts — session, waits, element resolution, stable
+  refs — so the agent just clicks and fills, the way a human does.
 - **Docker** included; `config.yaml` + environment variables for configuration.
 - **Anywhere a browser endpoint is reachable**, local or remote, over CDP.
 

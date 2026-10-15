@@ -15,6 +15,7 @@ use (
 	./plugins/session-state
 	./plugins/observer-metrics
 	./plugins/protocol-mcp
+	./plugins/protocol-socket
 	./plugins/protocol-stdio
 )
 

@@ -451,22 +451,7 @@ func deltaText(res contracts.ActionResult) string {
 }
 
 // formatDelta renders a PageDelta compactly.
-func formatDelta(d contracts.PageDelta) string {
-	var sb strings.Builder
-	if d.FromURL != d.ToURL && d.ToURL != "" {
-		fmt.Fprintf(&sb, "URL: %s\n", d.ToURL)
-	}
-	for _, e := range d.Added {
-		fmt.Fprintf(&sb, "+[%s] %s '%s'\n", e.Handle, e.Role, e.Name)
-	}
-	for _, e := range d.Removed {
-		fmt.Fprintf(&sb, "-%s '%s'\n", e.Role, e.Name)
-	}
-	for _, e := range d.Changed {
-		fmt.Fprintf(&sb, "~[%s] %s '%s' = %q\n", e.Handle, e.Role, e.Name, e.Value)
-	}
-	return strings.TrimRight(sb.String(), "\n")
-}
+func formatDelta(d contracts.PageDelta) string { return d.String() }
 
 // formatState formats a PageState as a numbered list.
 func formatState(state contracts.PageState) string {

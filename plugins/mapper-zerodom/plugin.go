@@ -46,6 +46,11 @@ type ZeroDOMMapper struct {
 	HandleMap    map[string]string
 	PinchtabRefs map[string]bool
 	httpClient   *http.Client
+
+	// Stable refs: a role+name identity maps to a ref that persists across Map
+	// calls, so an agent's refs stay valid until the element disappears.
+	refByKey map[string]string
+	nextRef  int
 }
 
 // NewZeroDOMMapper creates a new ZeroDOMMapper.
@@ -55,7 +60,20 @@ func NewZeroDOMMapper(pinchtabURL string) *ZeroDOMMapper {
 		HandleMap:    make(map[string]string),
 		PinchtabRefs: make(map[string]bool),
 		httpClient:   &http.Client{Timeout: 30 * time.Second},
+		refByKey:     make(map[string]string),
 	}
+}
+
+// refFor returns the stable ref for an element identity, assigning a new one on
+// first sight. Refs survive re-renders and repeated Map calls.
+func (m *ZeroDOMMapper) refFor(key string) string {
+	if r, ok := m.refByKey[key]; ok {
+		return r
+	}
+	m.nextRef++
+	r := fmt.Sprintf("%d", m.nextRef)
+	m.refByKey[key] = r
+	return r
 }
 
 // reset clears the shared maps in place. Action plugins hold a reference to
@@ -108,7 +126,6 @@ func (m *ZeroDOMMapper) Map(ctx context.Context, tab contracts.Tab) (contracts.P
 	if err == nil && snapshot != nil {
 		m.reset()
 		var contractElements []contracts.Element
-		handle := 0
 		for _, el := range snapshot.Elements {
 			if !interactiveRoles[el.Role] && !interactiveRoles[el.Tag] {
 				continue
@@ -123,10 +140,9 @@ func (m *ZeroDOMMapper) Map(ctx context.Context, tab contracts.Tab) (contracts.P
 			if name == "" {
 				continue
 			}
-			handle++
-			handleStr := fmt.Sprintf("%d", handle)
+			handleStr := m.refFor(el.Role + "|" + name)
 			m.HandleMap[handleStr] = el.Ref
-			m.PinchtabRefs[el.Ref] = true
+			m.PinchtabRefs[handleStr] = true
 			contractElements = append(contractElements, contracts.Element{
 				Handle: handleStr,
 				Role:   el.Role,
@@ -165,7 +181,6 @@ func (m *ZeroDOMMapper) mapWithRod(ctx context.Context, lightpandaTab *browser.L
 	}
 
 	var contractElements []contracts.Element
-	handle := 0
 	for _, el := range elements {
 		node, err := el.Describe(0, true)
 		if err != nil {
@@ -184,8 +199,7 @@ func (m *ZeroDOMMapper) mapWithRod(ctx context.Context, lightpandaTab *browser.L
 		if err != nil || xpath == "" {
 			continue
 		}
-		handle++
-		handleStr := fmt.Sprintf("%d", handle)
+		handleStr := m.refFor(role + "|" + name)
 		m.HandleMap[handleStr] = xpath
 		m.PinchtabRefs[handleStr] = true
 
@@ -316,7 +330,6 @@ func (m *ZeroDOMMapper) Snapshot(ctx context.Context, tab contracts.Tab) (string
 
 	m.reset()
 	var sb strings.Builder
-	handle := 0
 	for _, n := range resp.Nodes {
 		if n.Ignored {
 			continue
@@ -327,8 +340,7 @@ func (m *ZeroDOMMapper) Snapshot(ctx context.Context, tab contracts.Tab) (string
 			continue
 		}
 		if interactiveRoles[role] {
-			handle++
-			h := fmt.Sprintf("%d", handle)
+			h := m.refFor(role + "|" + name)
 			m.HandleMap[h] = "ax:" + role + "|" + name
 			m.PinchtabRefs[h] = true
 			fmt.Fprintf(&sb, "[%s] %s '%s'\n", h, role, name)
