@@ -1,8 +1,11 @@
 module agentbrowser/plugins/observer-network
 
-go 1.27.2
+go 1.25.5
 
-require agentbrowser/contracts v0.0.0
+require (
+	agentbrowser/contracts v0.0.0
+	agentbrowser/kernel v0.0.0
+)
 
 replace agentbrowser/contracts => ../../contracts
 

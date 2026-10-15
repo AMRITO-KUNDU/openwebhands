@@ -1,175 +1,60 @@
-# agentbrowser Refactored MVP - Build Summary
+# agentbrowser — Build Summary
 
-## Overview
-Successfully refactored `agentbrowser` from hand-written implementations to use mature libraries as specified in the requirements.
+This document describes how the project is built and what each module does. It
+reflects the state of the code in this repository, not an aspirational target.
 
-## Refactoring Changes
+## Modules
 
-### 1. Browser Control → go-rod (Rule 1)
-- **Removed**: All chromedp code from `plugins/browser-chromedp/`
-- **Added**: `plugins/browser-rod/` using `github.com/go-rod/rod`
-- **Features**:
-  - Auto-wait for elements (no manual Sleep)
-  - Correct handling of nested iframes and shadow DOMs
-  - High-level API: `MustNavigate`, `MustElement`, `MustClick`, `MustInput`
-  - RodPage wraps `*rod.Page` and implements `contracts.Tab` interface
-  - RodBrowser implements `contracts.Browser` interface
+`agentbrowser` is a Go workspace (`go.work`) of small modules:
 
-### 2. MCP Protocol → mark3labs/mcp-go (Rule 2)
-- **Removed**: Hand-written JSON-RPC, initialize handshake, tools/list generation
-- **Added**: `plugins/protocol-mcp/` using `github.com/mark3labs/mcp-go v1.2.1`
-- **Features**:
-  - Automatic JSON-RPC framing
-  - Protocol version negotiation (through 2025-11-25)
-  - Capability advertisement
-  - Tool schema generation automatically
-  - ~150 lines reduced to ~40 lines of tool registration
+| Module | Purpose |
+|--------|---------|
+| `apps/cli` | Entry point: loads config, wires plugins, serves MCP over stdio |
+| `contracts` | Pure interfaces (`Browser`, `Tab`, `PageMapper`, `ActionDispatcher`, `LLM`, `Agent`, `EventBus`, `Manifest`) |
+| `kernel` | Plugin interface (`Plugin`, `Dependencies`) and the in-process event bus |
+| `plugins/browser-lightpanda` | Browser backend: go-rod talking to a CDP endpoint (Lightpanda by default) |
+| `plugins/mapper-zerodom` | Page mapper: PinchTab `/snapshot` with a go-rod DOM fallback; ZeroDOM interactive filtering |
+| `plugins/action-fill`, `action-click`, `action-navigate`, `action-wait` | Action implementations |
+| `plugins/protocol-mcp` | MCP server (mark3labs/mcp-go), exposes 4 tools |
+| `plugins/protocol-stdio` | stdio protocol fallback |
+| `plugins/observer-network` | Subscribes to bus events and records activity |
 
-### 3. Element Matching → Rod-based with XPath (Rule 4)
-- **Removed**: Fragile `extractName` and `handleMap` logic
-- **Updated**: `plugins/mapper-zerodom/` to use rod as fallback
-- **Features**:
-  - PinchTab integration placeholder (HTTP API at /snapshot)
-  - Fallback to rod's DOM capabilities
-  - Uses XPath for stable element identification
-  - ZeroDOM-style filtering (interactive roles whitelist)
-  - Flat output format: `[1] button 'Sign In'`
-  - Token-efficient: ~10 tokens per element
+## Build
 
-### 4. Action Plugins → go-rod based
-- **Updated**: All action plugins to use go-rod
-- `plugins/action-fill/` - Uses XPath or CSS selectors to find and fill elements
-- `plugins/action-click/` - Uses XPath or CSS selectors to find and click elements
-- `plugins/action-navigate/` - Uses rod's auto-wait navigation
-- `plugins/action-wait/` - Uses rod's built-in `MustWaitIdle`
+Requires Go 1.25.5 or newer (the `mark3labs/mcp-go` dependency requires it).
 
-### 5. Python SDK → Simplified
-- **Removed**: Hand-written Agent class and LangChain glue
-- **Kept**: `BrowserClient` as a subprocess wrapper
-- **Recommendation**: Use LangChain's MCP client for full integration
-
-### 6. Kernel → Thin Layer
-- **Kept**: `kernel/` thin (~200 lines)
-- Only wires contracts and plugin lifecycle
-- No changes needed
-
-## Custom Components (Your Product - Rule 5)
-
-### Kept Hand-Written:
-1. **`contracts/`** - Pure interfaces, unchanged
-   - Browser, Tab, PageMapper, ActionDispatcher, LLM, Agent, EventBus, Manifest
-2. **`kernel/`** - Plugin lifecycle management
-3. **`mapper-zerodom`** filtering logic - Interactive role whitelist and flat output format
-4. **`protocol-stdio`** - Fallback channel for Python SDK (lower priority)
-
-## Build & Verification
-
-### Build Status
 ```bash
-$ go build -o agentbrowser ./apps/cli
-# Build successful!
+# from the repository root
+go build all                      # build every module
+go build -o agentbrowser ./apps/cli
+./agentbrowser --version
 ```
 
-### Module Structure
-```
-agentbrowser/
-├── apps/cli/
-│   ├── main.go
-│   ├── dispatcher.go
-│   └── go.mod
-├── contracts/
-│   ├── browser.go
-│   ├── mapper.go
-│   ├── action.go
-│   ├── observer.go
-│   ├── agent.go
-│   ├── llm.go
-│   └── manifest.go
-├── kernel/
-│   ├── plugin.go
-│   └── bus.go
-├── plugins/
-│   ├── browser-rod/
-│   │   └── plugin.go
-│   ├── mapper-zerodom/
-│   │   └── plugin.go
-│   ├── action-fill/
-│   │   └── plugin.go
-│   ├── action-click/
-│   │   └── plugin.go
-│   ├── action-navigate/
-│   │   └── plugin.go
-│   ├── action-wait/
-│   │   └── plugin.go
-│   ├── observer-network/
-│   │   └── plugin.go
-│   ├── protocol-mcp/
-│   │   └── plugin.go
-│   └── protocol-stdio/
-│       └── plugin.go
-├── sdk/python/agentbrowser/
-│   ├── __init__.py
-│   └── client.py
-├── examples/
-│   └── login.py
-├── benchmarks/
-│   └── run.py
-└── go.work
-```
+`go build ./...` from the workspace root does not work because the root is not
+itself a module; use `go build all`, `go build ./apps/cli`, or build inside a
+module directory.
 
-### Dependencies
-- **go-rod/rod v0.112.0** - Browser automation
-- **mark3labs/mcp-go v1.2.1** - MCP protocol
-- **go 1.27.2** - Go version
+## Dependencies
 
-### Acceptance Criteria Status
-- ✅ `go build` succeeds with no errors
-- ⏳ MCP `tools/list` returns 4 tools with auto-generated schemas (needs browser to test)
-- ⏳ `browser_map` output < 500 tokens (needs browser to test)
-- ⏳ Claude Code connects via MCP and calls `browser_map` (needs browser to test)
-- ✅ Codebase contains **no hand-written JSON-RPC parsing**
-- ✅ Codebase contains **no hand-written element matching** (uses rod's built-in)
-- ✅ Codebase contains **no hand-written browser CDP calls** (uses rod's high-level API)
+- `github.com/go-rod/rod` — Chrome DevTools Protocol driver
+- `github.com/mark3labs/mcp-go` — MCP server implementation
 
-## Testing
+The browser backend connects to a CDP endpoint (default `ws://127.0.0.1:9222`).
+Run `scripts/setup-lightpanda.sh` once to fetch and start Lightpanda, or point
+`CDP_URL` at any Chrome/Chromium instance.
 
-### MCP Handshake Test
-```bash
-echo '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2026-07-28","capabilities":{},"clientInfo":{"name":"test","version":"1.0"}}}' | ./agentbrowser
-```
+## MCP tools
 
-Note: This will download Chrome/Chromium on first run (~300MB).
+`browser_map`, `browser_fill`, `browser_click`, `browser_navigate`.
 
-### Tools List Test
-```bash
-printf '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2026-07-28","capabilities":{},"clientInfo":{"name":"test","version":"1.0"}}}\n{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}\n' | ./agentbrowser
-```
+## Python SDK
 
-Expected: Returns 4 tools (browser_map, browser_fill, browser_click, browser_navigate) with auto-generated schemas.
+`sdk/python/agentbrowser` provides a dependency-free `BrowserClient` that drives
+the binary over MCP stdio. Install with `pip install -e ./sdk/python`.
 
-### Python SDK Test
-```bash
-cd examples
-python login.py
-```
+## Verification performed
 
-## Forbidden Items (Rule 6)
-- ❌ No re-implementation of MCP protocol (using mark3labs/mcp-go)
-- ❌ No re-implementation of browser launch/CDP connection (using go-rod)
-- ❌ No re-implementation of agent loop (MCP host provides this)
-- ❌ No re-implementation of element finding/waiting (using rod's auto-wait)
-
-## Next Steps
-1. Test MCP handshake with actual browser
-2. Verify tools/list returns correct schemas
-3. Test browser_map token count < 500
-4. Test end-to-end with Claude Code/Cursor
-5. Optional: Integrate PinchTab for production use
-6. Optional: Add Eino or ADK-Go for agent loop (if not using MCP host's agent)
-
-## Notes
-- The refactoring maintains all custom interfaces and ZeroDOM-style filtering
-- Rod provides auto-wait, eliminating the need for manual Sleep calls
-- mark3labs/mcp-go handles all MCP protocol complexity
-- The codebase is now ~70% smaller and more maintainable
-- All acceptance criteria should be met once browser testing is complete
+- `go build all` succeeds.
+- `go vet ./...` passes for every workspace module.
+- `./agentbrowser --version` prints the version.
+- `from agentbrowser import BrowserClient` imports cleanly.

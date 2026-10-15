@@ -181,7 +181,7 @@ REPO_DIR="$HOME/agentbrowser"
 if [ -d "$REPO_DIR" ]; then
     echo -e "${YELLOW}⚠️  agentbrowser directory already exists. Pulling latest changes...${NC}"
     cd "$REPO_DIR"
-    git pull origin main
+    git pull origin master
 else
     echo -e "${YELLOW}📤 Cloning repository...${NC}"
     git clone https://github.com/AMRITO-KUNDU/agentbrowser.git "$REPO_DIR"

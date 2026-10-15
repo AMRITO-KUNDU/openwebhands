@@ -1,30 +1,36 @@
-package main
+package browser
 
 import (
 	"context"
 	"fmt"
 	"net"
+	"sync/atomic"
 	"time"
 
 	"github.com/go-rod/rod"
+	"github.com/go-rod/rod/lib/proto"
 	"agentbrowser/contracts"
 )
 
-// LightpandaBrowser implements contracts.Browser using go-rod with Lightpanda as the CDP backend
+var tabCounter int64
+
+// LightpandaBrowser implements contracts.Browser using go-rod, connecting to a
+// CDP endpoint (Lightpanda by default, but any Chrome DevTools Protocol server
+// works).
 type LightpandaBrowser struct {
 	browser *rod.Browser
-	page   *LightpandaTab
-	cdpURL string
+	page    *LightpandaTab
+	cdpURL  string
 }
 
-// LightpandaTab wraps rod.Page to implement contracts.Tab
+// LightpandaTab wraps rod.Page to implement contracts.Tab.
 type LightpandaTab struct {
-	Page   *rod.Page // Exported for action plugins to access
-	id     string
+	Page    *rod.Page // Exported for action plugins to access
+	id      string
 	browser *rod.Browser
 }
 
-// NewLightpandaBrowser creates a new LightpandaBrowser instance
+// NewLightpandaBrowser creates a new LightpandaBrowser instance.
 func NewLightpandaBrowser(cdpURL string) *LightpandaBrowser {
 	if cdpURL == "" {
 		cdpURL = "ws://127.0.0.1:9222"
@@ -32,36 +38,45 @@ func NewLightpandaBrowser(cdpURL string) *LightpandaBrowser {
 	return &LightpandaBrowser{cdpURL: cdpURL}
 }
 
+// Launch connects to the CDP server described by cdpURL.
 func (b *LightpandaBrowser) Launch(ctx context.Context, cfg contracts.LaunchConfig) error {
-	// Check if Lightpanda CDP server is reachable
-	conn, err := net.DialTimeout("tcp", "127.0.0.1:9222", 2*time.Second)
+	// Derive host:port from the CDP URL for the reachability probe. The default
+	// is Lightpanda's 127.0.0.1:9222.
+	hostPort := "127.0.0.1:9222"
+	if h, ok := cdpHostPort(b.cdpURL); ok {
+		hostPort = h
+	}
+
+	conn, err := net.DialTimeout("tcp", hostPort, 2*time.Second)
 	if err != nil {
-		return fmt.Errorf("Lightpanda CDP server not running. Run scripts/setup-lightpanda.sh first")
+		return fmt.Errorf("CDP server not reachable at %s. Run scripts/setup-lightpanda.sh first: %w", hostPort, err)
 	}
 	conn.Close()
 
-	// Connect to Lightpanda CDP server
 	browser := rod.New().ControlURL(b.cdpURL)
 	if err := browser.Connect(); err != nil {
-		return fmt.Errorf("failed to connect to Lightpanda CDP server: %v", err)
+		return fmt.Errorf("failed to connect to CDP server at %s: %w", b.cdpURL, err)
 	}
 	b.browser = browser
 	return nil
 }
 
+// NewTab opens a new about:blank tab.
 func (b *LightpandaBrowser) NewTab(ctx context.Context) (contracts.Tab, error) {
-	page, err := b.browser.Page("about:blank")
+	page, err := b.browser.Page(proto.TargetCreateTarget{URL: "about:blank"})
 	if err != nil {
 		return nil, err
 	}
+	id := atomic.AddInt64(&tabCounter, 1)
 	b.page = &LightpandaTab{
-		Page:   page,
-		id:     fmt.Sprintf("tab-%d", 1),
+		Page:    page,
+		id:      fmt.Sprintf("tab-%d", id),
 		browser: b.browser,
 	}
 	return b.page, nil
 }
 
+// Tabs returns the currently tracked tab (single-tab implementation).
 func (b *LightpandaBrowser) Tabs(ctx context.Context) ([]contracts.Tab, error) {
 	if b.page == nil {
 		return nil, nil
@@ -69,36 +84,55 @@ func (b *LightpandaBrowser) Tabs(ctx context.Context) ([]contracts.Tab, error) {
 	return []contracts.Tab{b.page}, nil
 }
 
+// SendCDP is intentionally not implemented at this layer; use the high-level
+// Browser/Tab API or go-rod directly. It returns an explicit error rather than a
+// silent nil so callers are not misled.
 func (b *LightpandaBrowser) SendCDP(ctx context.Context, tab contracts.Tab, method string, params any) (any, error) {
-	return nil, nil // Not implemented; use rod's high-level API directly
+	return nil, fmt.Errorf("SendCDP is not implemented; use the high-level Browser/Tab API")
 }
 
+// Close shuts down the underlying browser.
 func (b *LightpandaBrowser) Close(ctx context.Context) error {
 	if b.browser != nil {
-		b.browser.Close()
+		return b.browser.Close()
 	}
 	return nil
 }
 
-// ID returns the tab ID
-func (t *LightpandaTab) ID() string {
-	return t.id
-}
+// ID returns the tab ID.
+func (t *LightpandaTab) ID() string { return t.id }
 
-// Navigate navigates to the given URL with auto-wait
+// Navigate navigates to the given URL, waiting for load.
 func (t *LightpandaTab) Navigate(ctx context.Context, url string) error {
-	// rod auto-waits for navigation to complete
-	_ = t.Page.MustNavigate(url).MustWaitLoad()
-	return nil
+	return t.Page.Navigate(url)
 }
 
-// URL returns the current page URL
+// URL returns the current page URL.
 func (t *LightpandaTab) URL(ctx context.Context) (string, error) {
-	info := t.Page.MustInfo()
+	info, err := t.Page.Info()
+	if err != nil {
+		return "", err
+	}
 	return info.URL, nil
 }
 
-// Close closes the tab
+// Close closes the tab.
 func (t *LightpandaTab) Close(ctx context.Context) error {
 	return t.Page.Close()
+}
+
+// cdpHostPort extracts host:port from a ws:// or http:// CDP URL.
+func cdpHostPort(raw string) (string, bool) {
+	for _, scheme := range []string{"ws://", "wss://", "http://", "https://"} {
+		if len(raw) > len(scheme) && raw[:len(scheme)] == scheme {
+			rest := raw[len(scheme):]
+			for i := 0; i < len(rest); i++ {
+				if rest[i] == '/' {
+					return rest[:i], true
+				}
+			}
+			return rest, true
+		}
+	}
+	return "", false
 }

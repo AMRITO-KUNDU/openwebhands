@@ -59,7 +59,6 @@ agentbrowser/
 │   ├── ARCHITECTURE.md   # This file
 │   ├── DEVELOPMENT.md   # Development guide
 │   ├── PLUGINS.md       # Plugin development
-│   └── MCP.md           # MCP protocol details
 │
 ├── go.work              # Go workspace
 ├── go.work.sum          # Go workspace checksums
@@ -97,8 +96,8 @@ agentbrowser/
 │  │  Browser Plugin      │    │  Mapper Plugin    │    │  MCP        │ │
 │  │  (browser-lightpanda)       │    │  (mapper-zerodom) │    │  Protocol   │ │
 │  │                     │    │                  │    │  (protocol-  │ │
-│  │  - RodBrowser       │    │  - ZeroDOMMapper  │    │   mcp)       │ │
-│  │  - RodPage          │    │  - HandleMap      │    │            │ │
+│  │  - LightpandaBrowser       │    │  - ZeroDOMMapper  │    │   mcp)       │ │
+│  │  - LightpandaTab          │    │  - HandleMap      │    │            │ │
 │  │                     │    │                  │    │  - Tools:   │ │
 │  └─────────────────────┘    └─────────────────┘    │   * browser_ │ │
 │         │                  │                 map        │ │

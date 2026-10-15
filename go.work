@@ -1,4 +1,4 @@
-go 1.27.2
+go 1.25.5
 
 use (
 	./apps/cli
@@ -8,9 +8,13 @@ use (
 	./plugins/action-fill
 	./plugins/action-navigate
 	./plugins/action-wait
-	./plugins/browser-rod
+	./plugins/browser-lightpanda
 	./plugins/mapper-zerodom
 	./plugins/observer-network
 	./plugins/protocol-mcp
 	./plugins/protocol-stdio
 )
+
+// golang.org/x/text is served from its canonical GitHub mirror so the
+// workspace also resolves in restricted networks. The code is identical.
+replace golang.org/x/text => github.com/golang/text v0.14.0

@@ -2,7 +2,7 @@
 
 **The Standard Browser Automation Framework for AI Agents**
 
-[![Go Version](https://img.shields.io/badge/go-1.27.2-blue.svg)](https://go.dev)
+[![Go Version](https://img.shields.io/badge/go-1.25.5-blue.svg)](https://go.dev)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](https://opensource.org/licenses/MIT)
 [![MCP Compatible](https://img.shields.io/badge/MCP-2026%2F07%2F28-ff69b4.svg)](https://modelcontextprotocol.io)
 [![GitHub Stars](https://img.shields.io/github/stars/AMRITO-KUNDU/agentbrowser?style=social)](https://github.com/AMRITO-KUNDU/agentbrowser)
@@ -76,14 +76,14 @@
 
 ```bash
 # Run the one-click installer
-curl -fsSL https://raw.githubusercontent.com/AMRITO-KUNDU/agentbrowser/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/AMRITO-KUNDU/agentbrowser/master/install.sh | bash
 ```
 
 #### Windows (PowerShell)
 
 ```powershell
 # Run the one-click installer
-iwr https://raw.githubusercontent.com/AMRITO-KUNDU/agentbrowser/main/install.ps1 -UseBasicParsing | iex
+iwr https://raw.githubusercontent.com/AMRITO-KUNDU/agentbrowser/master/install.ps1 -UseBasicParsing | iex
 ```
 
 #### Manual Installation
@@ -147,7 +147,7 @@ python examples/login.py
 
 | Requirement | Version | Install Link |
 |-------------|---------|--------------|
-| **Go** | 1.27.2+ | [https://go.dev/dl/](https://go.dev/dl/) |
+| **Go** | 1.25.5+ | [https://go.dev/dl/](https://go.dev/dl/) |
 | **Git** | Latest | [https://git-scm.com/downloads](https://git-scm.com/downloads) |
 | **Chrome/Chromium** | Latest | [https://www.google.com/chrome/](https://www.google.com/chrome/) |
 | **Python** (optional) | 3.10+ | [https://www.python.org/downloads/](https://www.python.org/downloads/) |

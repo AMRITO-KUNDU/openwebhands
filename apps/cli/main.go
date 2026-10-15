@@ -2,101 +2,166 @@ package main
 
 import (
 	"context"
+	"flag"
+	"fmt"
 	"log"
 	"os"
+	"strings"
 
 	"agentbrowser/contracts"
 	"agentbrowser/kernel"
+	click "agentbrowser/plugins/action-click"
+	fill "agentbrowser/plugins/action-fill"
+	navigate "agentbrowser/plugins/action-navigate"
 	browser "agentbrowser/plugins/browser-lightpanda"
 	mapper "agentbrowser/plugins/mapper-zerodom"
-	fill "agentbrowser/plugins/action-fill"
-	click "agentbrowser/plugins/action-click"
-	navigate "agentbrowser/plugins/action-navigate"
+	observer "agentbrowser/plugins/observer-network"
 	mcp "agentbrowser/plugins/protocol-mcp"
 )
 
-// Config represents the application configuration
+// Version is overridden at build time via -ldflags "-X main.Version=...".
+var Version = "dev"
+
+// Config represents the application configuration. Values are resolved in this
+// order of increasing precedence: built-in defaults < config file < env vars.
 type Config struct {
-	BrowserMode string `yaml:"browser_mode"` // "lightpanda" or "chrome"
-	CDPURL      string `yaml:"cdp_url"`      // default: ws://127.0.0.1:9222
+	BrowserMode string
+	CDPURL      string
+	PinchTabURL string
+	Headless    bool
 }
 
-func loadConfig() Config {
-	// Load configuration from environment variables or use defaults
-	cfg := Config{
-		BrowserMode: os.Getenv("BROWSER_MODE"),
-		CDPURL:      os.Getenv("CDP_URL"),
+func defaults() Config {
+	return Config{
+		BrowserMode: "lightpanda",
+		CDPURL:      "ws://127.0.0.1:9222",
+		PinchTabURL: "http://127.0.0.1:8080",
+		Headless:    true,
 	}
-	
-	// Set defaults
-	if cfg.BrowserMode == "" {
-		cfg.BrowserMode = "lightpanda"
+}
+
+// applyFile parses a simple flat "key: value" YAML file (the format used by
+// profiles/default.yaml and config.yaml). Nested sections are ignored; only the
+// flat keys the binary understands are read. This keeps the binary dependency
+// free while still honouring the documented config file.
+func (c *Config) applyFile(path string) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return
 	}
-	if cfg.CDPURL == "" {
-		cfg.CDPURL = "ws://127.0.0.1:9222"
+	for _, line := range strings.Split(string(data), "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasPrefix(line, "#") || strings.HasPrefix(line, "-") {
+			continue
+		}
+		// Ignore indented (nested) lines.
+		if len(line) > 0 && (line[0] == ' ' || line[0] == '\t') {
+			continue
+		}
+		parts := strings.SplitN(line, ":", 2)
+		if len(parts) != 2 {
+			continue
+		}
+		key := strings.TrimSpace(parts[0])
+		val := strings.Trim(strings.TrimSpace(parts[1]), "\"'")
+		switch key {
+		case "browser_mode":
+			c.BrowserMode = val
+		case "cdp_url":
+			c.CDPURL = val
+		case "pinchtab_url":
+			c.PinchTabURL = val
+		case "headless":
+			c.Headless = val == "true"
+		}
 	}
-	
+}
+
+func (c *Config) applyEnv() {
+	if v := os.Getenv("BROWSER_MODE"); v != "" {
+		c.BrowserMode = v
+	}
+	if v := os.Getenv("CDP_URL"); v != "" {
+		c.CDPURL = v
+	}
+	if v := os.Getenv("PINCHTAB_URL"); v != "" {
+		c.PinchTabURL = v
+	}
+	if v := os.Getenv("HEADLESS"); v != "" {
+		c.Headless = v == "true"
+	}
+}
+
+func loadConfig(path string) Config {
+	cfg := defaults()
+	if path == "" {
+		path = "config.yaml"
+	}
+	cfg.applyFile(path)
+	cfg.applyEnv()
 	return cfg
 }
 
 func main() {
-	ctx := context.Background()
-	bus := kernel.NewBus()
+	configPath := flag.String("config", "", "path to config file (default config.yaml if present)")
+	showVersion := flag.Bool("version", false, "print version and exit")
+	flag.Parse()
 
-	// Load configuration
-	cfg := loadConfig()
-
-	// PinchTab URL - in production, this would be the URL where PinchTab server is running
-	// For now, we'll use a default value. In production, make this configurable.
-	pinchtabURL := os.Getenv("PINCHTAB_URL")
-	if pinchtabURL == "" {
-		pinchtabURL = "http://127.0.0.1:8080"
-		log.Printf("Warning: PINCHTAB_URL not set, using default: %s", pinchtabURL)
+	if *showVersion {
+		fmt.Printf("agentbrowser %s\n", Version)
+		return
 	}
 
-	// Log the selected browser mode
-	log.Printf("Browser mode: %s, CDP URL: %s", cfg.BrowserMode, cfg.CDPURL)
-	
-	// Initialize Lightpanda browser (only supported backend currently)
-	browserInst := browser.NewLightpandaBrowser(cfg.CDPURL)
+	ctx := context.Background()
+	cfg := loadConfig(*configPath)
+	bus := kernel.NewBus()
 
-	if err := browserInst.Launch(ctx, contracts.LaunchConfig{
-		Headless: true,
-	}); err != nil {
-		log.Fatalf("Failed to launch browser: %v", err)
+	log.Printf("agentbrowser %s | browser_mode=%s cdp_url=%s pinchtab_url=%s headless=%v",
+		Version, cfg.BrowserMode, cfg.CDPURL, cfg.PinchTabURL, cfg.Headless)
+
+	// Browser plugin.
+	browserInst := browser.NewLightpandaBrowser(cfg.CDPURL)
+	if err := browserInst.Launch(ctx, contracts.LaunchConfig{Headless: cfg.Headless}); err != nil {
+		log.Fatalf("failed to launch browser: %v", err)
 	}
 	defer browserInst.Close(ctx)
 
-	// Create a new tab
 	tab, err := browserInst.NewTab(ctx)
 	if err != nil {
-		log.Fatalf("Failed to create tab: %v", err)
+		log.Fatalf("failed to create tab: %v", err)
 	}
 
-	// Initialize mapper with PinchTab client
-	mapperInst := mapper.NewZeroDOMMapper(pinchtabURL)
-
-	// Initialize dispatcher with handle map from mapper
-	// The action plugins will use the mapper's HandleMap to resolve handles to PinchTab refs
+	// Mapper and dispatcher.
+	mapperInst := mapper.NewZeroDOMMapper(cfg.PinchTabURL)
 	dispatcher := &Dispatcher{
 		FillAction:     &fill.FillAction{HandleMap: mapperInst.HandleMap},
 		ClickAction:    &click.ClickAction{HandleMap: mapperInst.HandleMap},
 		NavigateAction: &navigate.NavigateAction{},
 	}
 
-	// Initialize MCP protocol
-	proto := &mcp.MCPProtocol{}
-	if err := proto.Init(ctx, kernel.Dependencies{
+	deps := kernel.Dependencies{
 		Browser:    browserInst,
 		Mapper:     mapperInst,
 		Dispatcher: dispatcher,
 		Tab:        tab,
 		Bus:        bus,
-	}); err != nil {
-		log.Fatalf("Failed to initialize MCP protocol: %v", err)
 	}
 
-	// Start MCP server
+	// Observer plugin (subscribes to bus events).
+	obs := &observer.NetworkObserver{}
+	if err := obs.Init(ctx, deps); err != nil {
+		log.Fatalf("failed to init observer: %v", err)
+	}
+	if err := obs.Start(ctx); err != nil {
+		log.Fatalf("failed to start observer: %v", err)
+	}
+	defer obs.Stop(ctx)
+
+	// MCP protocol plugin (serves stdio; blocks until EOF).
+	proto := &mcp.MCPProtocol{}
+	if err := proto.Init(ctx, deps); err != nil {
+		log.Fatalf("failed to initialize MCP protocol: %v", err)
+	}
 	if err := proto.Start(ctx); err != nil {
 		log.Fatalf("MCP server error: %v", err)
 	}

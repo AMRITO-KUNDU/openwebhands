@@ -909,7 +909,7 @@ mapper:
   token_budget: 500
 
 plugins:
-  browser: browser-rod
+  browser: browser-lightpanda
   mapper: mapper-zerodom
   protocol: protocol-mcp
   actions:
@@ -988,7 +988,7 @@ import (
     "fmt"
     "agentbrowser/contracts"
     "agentbrowser/kernel"
-    "agentbrowser/plugins/browser-rod"
+    "agentbrowser/plugins/browser-lightpanda"
     "agentbrowser/plugins/mapper-zerodom"
     "agentbrowser/plugins/action-fill"
     "agentbrowser/plugins/action-click"
@@ -1000,7 +1000,7 @@ func main() {
     bus := kernel.NewBus()
 
     // Initialize browser
-    browser := &rod.RodBrowser{}
+    browser := &rod.LightpandaBrowser{}
     if err := browser.Launch(ctx, contracts.LaunchConfig{Headless: true}); err != nil {
         panic(err)
     }

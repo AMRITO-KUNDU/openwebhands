@@ -158,7 +158,7 @@ $repoDir = "$env:USERPROFILE\agentbrowser"
 if (Test-Path $repoDir) {
     Write-Host "$Yellow⚠️  agentbrowser directory already exists. Pulling latest changes...$Reset" -ForegroundColor Yellow
     Set-Location $repoDir
-    git pull origin main
+    git pull origin master
 } else {
     Write-Host "$Yellow📤 Cloning repository...$Reset" -ForegroundColor Yellow
     git clone https://github.com/AMRITO-KUNDU/agentbrowser.git $repoDir

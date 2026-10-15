@@ -500,7 +500,7 @@ We follow a consistent commit message format based on [Conventional Commits](htt
 - `chore`: Changes to the build process or auxiliary tools and libraries such as documentation generation
 
 **Scopes:** (optional)
-- The scope should be the name of the affected package or module (e.g., `browser-rod`, `mapper-zerodom`, `protocol-mcp`, `sdk/python`)
+- The scope should be the name of the affected package or module (e.g., `browser-lightpanda`, `mapper-zerodom`, `protocol-mcp`, `sdk/python`)
 
 **Subject:**
 - Use the imperative mood ("Add feature" not "Added feature")
@@ -520,7 +520,7 @@ We follow a consistent commit message format based on [Conventional Commits](htt
 ### Examples
 
 ```
-feat(browser-rod): add support for custom Chrome flags
+feat(browser-lightpanda): add support for custom Chrome flags
 
 This commit adds support for configuring Chrome with custom flags
 through the LaunchConfig struct. This allows users to pass additional

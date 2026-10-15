@@ -1,0 +1,8 @@
+# agentbrowser configuration.
+# Values are read as flat keys; environment variables override this file.
+# See README.md for the full list of environment variables.
+
+browser_mode: lightpanda          # lightpanda | chrome
+cdp_url: ws://127.0.0.1:9222      # Chrome DevTools Protocol endpoint
+pinchtab_url: http://127.0.0.1:8080
+headless: true

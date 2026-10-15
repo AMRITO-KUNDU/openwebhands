@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/mark3labs/mcp-go/mcp"
 	"github.com/mark3labs/mcp-go/server"
@@ -11,7 +12,8 @@ import (
 	"agentbrowser/kernel"
 )
 
-// MCPProtocol implements kernel.Plugin and provides MCP server using mark3labs/mcp-go
+// MCPProtocol implements kernel.Plugin and provides an MCP server built on
+// mark3labs/mcp-go.
 type MCPProtocol struct {
 	browser    contracts.Browser
 	mapper     contracts.PageMapper
@@ -41,11 +43,23 @@ func (p *MCPProtocol) Init(ctx context.Context, deps kernel.Dependencies) error 
 	return nil
 }
 
+// publish emits an event on the bus if one is wired.
+func (p *MCPProtocol) publish(topic string, payload map[string]any) {
+	if p.bus == nil {
+		return
+	}
+	p.bus.Publish(topic, contracts.Event{
+		Topic:     topic,
+		Timestamp: time.Now(),
+		Source:    p.Name(),
+		Payload:   payload,
+	})
+}
+
 func (p *MCPProtocol) Start(ctx context.Context) error {
-	// Create MCP server with name and version
 	s := server.NewMCPServer("agentbrowser", "0.1.0")
 
-	// browser_map tool - returns interactive elements as numbered list
+	// browser_map
 	s.AddTool(mcp.NewTool("browser_map",
 		mcp.WithDescription("Return the current page's interactive elements as a numbered list. Call this first to see what you can interact with."),
 	), func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
@@ -56,7 +70,7 @@ func (p *MCPProtocol) Start(ctx context.Context) error {
 		return mcp.NewToolResultText(formatState(state)), nil
 	})
 
-	// browser_fill tool - fills an element with a value
+	// browser_fill
 	s.AddTool(mcp.NewTool("browser_fill",
 		mcp.WithDescription("Fill element [handle] with a value. Use the handle from browser_map."),
 		mcp.WithString("handle", mcp.Required(), mcp.Description("Element handle from browser_map")),
@@ -71,10 +85,11 @@ func (p *MCPProtocol) Start(ctx context.Context) error {
 		if err != nil {
 			return nil, err
 		}
-		return mcp.NewToolResultText(formatDelta(result.Delta)), nil
+		p.publish("action.after", map[string]any{"action": "fill", "handle": handle, "ok": result.OK})
+		return mcp.NewToolResultText(result.Message), nil
 	})
 
-	// browser_click tool - clicks an element
+	// browser_click
 	s.AddTool(mcp.NewTool("browser_click",
 		mcp.WithDescription("Click element [handle]. Returns a delta showing what changed."),
 		mcp.WithString("handle", mcp.Required(), mcp.Description("Element handle from browser_map")),
@@ -87,10 +102,11 @@ func (p *MCPProtocol) Start(ctx context.Context) error {
 		if err != nil {
 			return nil, err
 		}
-		return mcp.NewToolResultText(formatDelta(result.Delta)), nil
+		p.publish("action.after", map[string]any{"action": "click", "handle": handle, "ok": result.OK})
+		return mcp.NewToolResultText(result.Message), nil
 	})
 
-	// browser_navigate tool - navigates to a URL
+	// browser_navigate
 	s.AddTool(mcp.NewTool("browser_navigate",
 		mcp.WithDescription("Navigate to a URL. Returns the new page URL and title."),
 		mcp.WithString("url", mcp.Required(), mcp.Description("URL to navigate to")),
@@ -104,37 +120,24 @@ func (p *MCPProtocol) Start(ctx context.Context) error {
 			return nil, err
 		}
 		pageURL, _ := p.tab.URL(ctx)
-		return mcp.NewToolResultText(fmt.Sprintf("URL: %s, Title: %s", pageURL, result.Message)), nil
+		info := fmt.Sprintf("URL: %s", pageURL)
+		if result.Message != "" {
+			info = fmt.Sprintf("URL: %s, Title: %s", pageURL, result.Message)
+		}
+		p.publish("navigate.after", map[string]any{"url": pageURL})
+		return mcp.NewToolResultText(info), nil
 	})
 
-	// Start the MCP server with stdio transport
 	return server.ServeStdio(s)
 }
 
-func (p *MCPProtocol) Stop(ctx context.Context) error {
-	return nil
-}
+func (p *MCPProtocol) Stop(ctx context.Context) error { return nil }
 
-// formatState formats a PageState as a numbered list
+// formatState formats a PageState as a numbered list.
 func formatState(state contracts.PageState) string {
 	var sb strings.Builder
 	for _, e := range state.Elements {
 		sb.WriteString(fmt.Sprintf("[%s] %s '%s'\n", e.Handle, e.Role, e.Name))
-	}
-	return sb.String()
-}
-
-// formatDelta formats a PageDelta as a diff string
-func formatDelta(delta *contracts.PageDelta) string {
-	if delta == nil {
-		return ""
-	}
-	var sb strings.Builder
-	for _, e := range delta.Added {
-		sb.WriteString(fmt.Sprintf("+[%s] %s '%s'\n", e.Handle, e.Role, e.Name))
-	}
-	for _, e := range delta.Removed {
-		sb.WriteString(fmt.Sprintf("-[%s] %s '%s'\n", e.Handle, e.Role, e.Name))
 	}
 	return sb.String()
 }

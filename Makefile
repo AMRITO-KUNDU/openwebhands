@@ -63,7 +63,7 @@ $(BINARY):
 
 # Build all Go modules
 build-all:
-	go build ./...
+	go build all
 
 # Build for Linux (amd64)
 build-linux-amd64:
@@ -96,7 +96,7 @@ build-all-platforms: build-linux build-mac build-windows
 
 # Run Go tests
 test:
-	go test $(GO_TEST_FLAGS) ./...
+	go test $(GO_TEST_FLAGS) all
 
 # Run Go tests with coverage
 test-coverage:
@@ -136,7 +136,7 @@ tidy:
 
 # Run go vet
 vet:
-	go vet ./...
+	@for m in $$(go work edit -json | jq -r '.Use[].DiskPath'); do (cd $$m && go vet ./...); done
 
 # Download all dependencies
 deps:

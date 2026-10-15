@@ -1,6 +1,6 @@
 module agentbrowser/plugins/protocol-stdio
 
-go 1.27.2
+go 1.25.5
 
 require (
 	agentbrowser/contracts v0.0.0
