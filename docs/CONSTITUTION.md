@@ -65,6 +65,15 @@ measured success on real sites. Publish numbers on public benchmarks.
 **XII. Portable memory.** Sessions (cookies + storage) save and restore, so work
 resumes instead of re-authenticating. *(Borrowed from: Playwright storage-state.)*
 
+**XIII. A browser for agents, not an agent.** The framework owns the *how* —
+state, waits, element resolution, refs, sessions, observation. It never owns the
+*what* or the *why*: no goal→steps loop, no autonomous task runner, no built-in
+planner. A caller — a coding agent, a script, a person — decides what to do next;
+we make each step reliable and cheap. Anything that would make us choose the next
+action is out of order, however tempting it looks in a demo. This is the one rule
+that, if broken, makes the project pointless: a second-rate agent is worth less
+than a first-rate browser. *(Our own.)*
+
 ## The capability map — what came from where
 
 | Capability | Borrowed from | Status |
@@ -82,8 +91,12 @@ resumes instead of re-authenticating. *(Borrowed from: Playwright storage-state.
 | MCP over stdio | Playwright MCP, browser-use | done |
 | Per-tool metrics | our own | done |
 | Plugin architecture (contracts/kernel) | our own | done |
-| Vision fallback (OmniParser/SoM) | Skyvern, Magnitude, Microsoft | planned |
-| Structured extract with schema + LLM | Stagehand, browser-use | planned |
+| Event/watchdog layer (console, network, dialogs) | browser-use | done |
+| Screenshot / vision readiness | Playwright MCP, Skyvern | done |
+| Launch mode + proxy / user-agent | Browserbase, Steel | done |
+| Human handoff (`ask`) | Browser MCP's `browser_ask_user` | done |
+| Vision fallback (OmniParser/SoM) | Skyvern, Magnitude, Microsoft | partial — screenshot done, vision model planned |
+| Structured extract with schema + LLM | Stagehand, browser-use | planned (LLM as a function, never a loop) |
 | Stealth / proxies / cloud browsers | browser-use, Steel, Browserbase | planned |
 | Benchmarks (WebVoyager, Online-Mind2Web) | browser-use | planned |
 | Workflow record & deterministic replay | Stagehand | planned |
@@ -92,5 +105,5 @@ resumes instead of re-authenticating. *(Borrowed from: Playwright storage-state.
 
 A new capability is admitted only if it (a) fits behind a `contracts`
 interface, (b) respects the Articles above — in particular I, III, V and VI —
-and (c) can be measured. Anything that would make the project an agent, or
-that requires evading a site's controls, is out of order.
+and (c) can be measured. Anything that would make the project an agent (Article
+XIII), or that requires evading a site's controls (Article VI), is out of order.

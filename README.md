@@ -13,7 +13,9 @@
 
 ## What is agentbrowser?
 
-**agentbrowser** is a **plugin-native, MCP-native browser agent framework** that provides a standardized way for AI agents (like **Claude Code, Cursor, and others**) to interact with web browsers through the **Model Context Protocol (MCP)**.
+**agentbrowser** is a **plugin-native, MCP-native browser for AI agents** — a standardized way for agents (like **Claude Code, Cursor, and others**) to drive a real web browser through the **Model Context Protocol (MCP)**.
+
+It is the browser *for* agents, not another agent. The framework carries the hard parts — page state, waits, element refs, sessions, observation — and the **control loop stays with the caller**. No goal→steps planner, no autonomous task runner (Constitution, Article XIII).
 
 ### Key Features
 

@@ -177,3 +177,28 @@ session reuse and human handoff.
 - **Task success rate** on a fixed set of multi-page + form tasks.
 - **Latency per step** and **cost per task**.
 - **Steps to completion** for a given flow.
+
+## 11. The boundary — a browser *for* agents, not an agent
+
+This is the defining constraint of the project, and it is enforced, not just
+aspired to (Article XIII). The framework owns the *how*; the caller owns the
+*what* and the *why*.
+
+| The framework owns (our job) | The caller owns (not our job) |
+|---|---|
+| Page state: DOM, accessibility tree, refs | Deciding which element to act on next |
+| Waits, retries, re-resolution after re-render | Decomposing a goal into steps |
+| Session, cookies, storage, 2FA primitives | Choosing when to use a credential |
+| Observation: console, network, dialogs | Judging whether the result is correct |
+| Transport: MCP, CLI + daemon, skill | The agent loop itself |
+| Cheap, structured, deterministic output | The reasoning that consumes it |
+
+A "browser agent" decides what to do next. We are the thing it decides *with*.
+Every capability must be a primitive the caller composes — never a decision we
+make on its behalf. If a feature needs to choose the next action, it is out of
+order, however impressive it would look in a demo.
+
+Corollary: an `Agent`, `Task` or `Result` type has no place in `contracts`. The
+extension point for anyone who wants to build an agent on top is the Tool API —
+`Browser`, `Tab`, `PageMapper`, `ActionDispatcher`, `Observer` — not a hook we
+provide for running goals. A test enforces this (`contracts/boundary_test.go`).
