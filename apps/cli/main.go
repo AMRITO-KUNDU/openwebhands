@@ -129,6 +129,12 @@ func main() {
 		case "version":
 			fmt.Printf("agentbrowser %s\n", Version)
 			return
+		case "run":
+			runRecipeCmd(args[1:])
+			return
+		case "bench":
+			runBenchCmd(args[1:])
+			return
 		}
 		if clientVerbs[args[0]] {
 			runClient(args)
@@ -283,6 +289,8 @@ Then, from your agent or shell:
   agentbrowser back | forward | reload | url
   agentbrowser tabs [list|open|switch|close] [id]
   agentbrowser session save <path> | session load <path>
+  agentbrowser run <recipe.json>     run a recorded workflow, PASS/FAIL
+  agentbrowser bench [dir]           score every recipe in a directory
   agentbrowser ping
 
 Refs are stable across commands, so you can map once and click repeatedly.

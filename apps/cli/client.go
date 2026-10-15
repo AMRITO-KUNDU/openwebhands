@@ -1,10 +1,7 @@
 package main
 
 import (
-	"bufio"
-	"encoding/json"
 	"fmt"
-	"net"
 	"os"
 	"strings"
 
@@ -21,32 +18,28 @@ var clientVerbs = map[string]bool{
 	"eval": true, "extract": true, "assert": true, "totp": true,
 }
 
+func dialDaemon() (*socket.Client, error) {
+	c, err := socket.Dial(socket.DefaultPath())
+	if err != nil {
+		return nil, fmt.Errorf("cannot reach the agentbrowser daemon at %s\nstart it with: agentbrowser serve", socket.DefaultPath())
+	}
+	return c, nil
+}
+
 // runClient sends one command to the daemon and prints the reply.
 func runClient(args []string) {
 	req := buildRequest(args[0], args[1:])
 
-	path := socket.DefaultPath()
-	conn, err := net.Dial("unix", path)
+	c, err := dialDaemon()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "cannot reach the agentbrowser daemon at %s\nstart it with: agentbrowser serve\n", path)
+		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
-	defer conn.Close()
+	defer c.Close()
 
-	b, _ := json.Marshal(req)
-	if _, err := conn.Write(append(b, '\n')); err != nil {
+	resp, err := c.Send(req)
+	if err != nil {
 		fmt.Fprintln(os.Stderr, "error:", err)
-		os.Exit(1)
-	}
-	sc := bufio.NewScanner(conn)
-	sc.Buffer(make([]byte, 0, 64*1024), 8*1024*1024)
-	if !sc.Scan() {
-		fmt.Fprintln(os.Stderr, "error: no response from daemon")
-		os.Exit(1)
-	}
-	var resp socket.Response
-	if err := json.Unmarshal(sc.Bytes(), &resp); err != nil {
-		fmt.Fprintln(os.Stderr, "error: bad response:", err)
 		os.Exit(1)
 	}
 	if resp.Text != "" {
@@ -56,6 +49,59 @@ func runClient(args []string) {
 		if resp.Err != "" {
 			fmt.Fprintln(os.Stderr, "error:", resp.Err)
 		}
+		os.Exit(1)
+	}
+}
+
+// runRecipeCmd runs a recipe file and reports the outcome.
+func runRecipeCmd(args []string) {
+	if len(args) == 0 {
+		fmt.Fprintln(os.Stderr, "usage: agentbrowser run <recipe.json>")
+		os.Exit(2)
+	}
+	recipe, err := socket.LoadRecipe(args[0])
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "error:", err)
+		os.Exit(1)
+	}
+	c, err := dialDaemon()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	defer c.Close()
+
+	rep := socket.RunRecipe(c, recipe)
+	fmt.Print(socket.FormatReport(rep))
+	if !rep.OK {
+		os.Exit(1)
+	}
+}
+
+// runBenchCmd runs every recipe in a directory and prints a score.
+func runBenchCmd(args []string) {
+	dir := "recipes"
+	if len(args) > 0 {
+		dir = args[0]
+	}
+	c, err := dialDaemon()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	defer c.Close()
+
+	out, err := socket.BenchDir(c, dir)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "error:", err)
+		os.Exit(1)
+	}
+	for _, rep := range out.Recipes {
+		fmt.Print(socket.FormatReport(rep))
+		fmt.Println()
+	}
+	fmt.Printf("score: %d/%d recipes passed\n", out.Passed, out.Total)
+	if out.Passed != out.Total {
 		os.Exit(1)
 	}
 }
