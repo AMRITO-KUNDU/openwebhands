@@ -197,15 +197,13 @@ func (b *LightpandaBrowser) SetCookies(ctx context.Context, cookies []contracts.
 	return b.client.SetCookies(params)
 }
 
-// Close shuts down the underlying browser.
+// Close detaches from the browser. It deliberately does NOT call
+// Browser.Close(), which sends `Browser.close` over CDP and would kill a browser
+// we merely attached to — such as the user's own Chrome (Constitution, VI).
 func (b *LightpandaBrowser) Close(ctx context.Context) error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if b.client != nil {
-		err := b.client.Close()
-		b.client = nil
-		return err
-	}
+	b.client = nil
 	return nil
 }
 
@@ -259,7 +257,7 @@ func (t *LightpandaTab) Eval(ctx context.Context, js string) (string, error) {
 	if err := t.Ensure(ctx); err != nil {
 		return "", err
 	}
-	res, err := t.Page.Context(ctx).Eval(js)
+	res, err := t.Page.Context(ctx).Eval(asJSFunc(js))
 	if err != nil {
 		return "", err
 	}
@@ -310,7 +308,7 @@ func (t *LightpandaTab) WaitFor(ctx context.Context, condition string, timeout t
 	if timeout <= 0 {
 		timeout = 30 * time.Second
 	}
-	return t.Page.Context(ctx).Timeout(timeout).Wait(&rod.EvalOptions{JS: condition, ByValue: true})
+	return t.Page.Context(ctx).Timeout(timeout).Wait(&rod.EvalOptions{JS: asJSFunc(condition), ByValue: true})
 }
 
 // ResolveElement turns a stored handle identifier into a rod element. Handles:
@@ -331,6 +329,20 @@ func (t *LightpandaTab) ResolveElement(identifier string) (*rod.Element, error) 
 	}
 }
 
+// asJSFunc turns a bare JS expression into a function definition, because the
+// CDP evaluate path calls the script as a function (a bare expression would be
+// invoked as `(<expr>).apply(...)` and fail).
+func asJSFunc(js string) string {
+	c := strings.TrimSpace(js)
+	if c == "" {
+		return c
+	}
+	if strings.HasPrefix(c, "function") || strings.HasPrefix(c, "async") || strings.Contains(c, "=>") {
+		return c
+	}
+	return "() => (" + c + ")"
+}
+
 func splitAX(id string) (role, name string) {
 	body := strings.TrimPrefix(id, "ax:")
 	if i := strings.Index(body, "|"); i >= 0 {
@@ -342,14 +354,21 @@ func splitAX(id string) (role, name string) {
 // findByRoleName locates an element by ARIA role + accessible name using a
 // temporary marker attribute, then clears it.
 func (t *LightpandaTab) findByRoleName(role, name string) (*rod.Element, error) {
+	// Prefer an element whose explicit/computed role matches; fall back to the
+	// first element with the same accessible name. The fallback matters because
+	// implicit roles differ between the DOM (a tag is "a") and the AX tree ("link").
 	js := fmt.Sprintf(`() => {
-		const role = %q, name = %q;
+		const wantRole = %q, wantName = %q;
 		const norm = s => (s || '').trim().replace(/\s+/g, ' ');
+		let byName = null;
 		for (const el of document.querySelectorAll('*')) {
-			const r = el.getAttribute('role') || el.tagName.toLowerCase();
 			const n = norm(el.getAttribute('aria-label') || el.textContent || el.value || '');
-			if (r === role && n === name) { el.setAttribute('data-ab-resolve', '1'); return true; }
+			if (n !== wantName) continue;
+			if (!byName) byName = el;
+			const r = el.getAttribute('role') || el.tagName.toLowerCase();
+			if (wantRole === '*' || r === wantRole) { el.setAttribute('data-ab-resolve', '1'); return true; }
 		}
+		if (byName) { byName.setAttribute('data-ab-resolve', '1'); return true; }
 		return false;
 	}`, role, name)
 

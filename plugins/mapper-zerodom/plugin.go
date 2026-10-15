@@ -47,10 +47,13 @@ type ZeroDOMMapper struct {
 	PinchtabRefs map[string]bool
 	httpClient   *http.Client
 
-	// Stable refs: a role+name identity maps to a ref that persists across Map
-	// calls, so an agent's refs stay valid until the element disappears.
+	// Stable refs: an element identity maps to a ref that persists across Map
+	// calls, so an agent's refs stay valid until the element disappears. Refs are
+	// scoped to a page: they reset when the URL changes, so a fresh page starts
+	// at 1 and recipes are deterministic.
 	refByKey map[string]string
 	nextRef  int
+	lastURL  string
 }
 
 // NewZeroDOMMapper creates a new ZeroDOMMapper.
@@ -74,6 +77,19 @@ func (m *ZeroDOMMapper) refFor(key string) string {
 	r := fmt.Sprintf("%d", m.nextRef)
 	m.refByKey[key] = r
 	return r
+}
+
+// syncPage resets the ref namespace when the page changes, so refs are stable
+// within a page but start at 1 on a new one.
+func (m *ZeroDOMMapper) syncPage(url string) {
+	if url == m.lastURL {
+		return
+	}
+	for k := range m.refByKey {
+		delete(m.refByKey, k)
+	}
+	m.nextRef = 0
+	m.lastURL = url
 }
 
 // reset clears the shared maps in place. Action plugins hold a reference to
@@ -121,6 +137,9 @@ func (m *ZeroDOMMapper) Map(ctx context.Context, tab contracts.Tab) (contracts.P
 	if err := lightpandaTab.Ensure(ctx); err != nil {
 		return contracts.PageState{}, err
 	}
+	if u, err := lightpandaTab.URL(ctx); err == nil {
+		m.syncPage(u)
+	}
 
 	snapshot, err := m.callPinchTab(ctx, "interactive", "compact")
 	if err == nil && snapshot != nil {
@@ -140,7 +159,7 @@ func (m *ZeroDOMMapper) Map(ctx context.Context, tab contracts.Tab) (contracts.P
 			if name == "" {
 				continue
 			}
-			handleStr := m.refFor(el.Role + "|" + name)
+			handleStr := m.refFor(name)
 			m.HandleMap[handleStr] = el.Ref
 			m.PinchtabRefs[handleStr] = true
 			contractElements = append(contractElements, contracts.Element{
@@ -199,7 +218,7 @@ func (m *ZeroDOMMapper) mapWithRod(ctx context.Context, lightpandaTab *browser.L
 		if err != nil || xpath == "" {
 			continue
 		}
-		handleStr := m.refFor(role + "|" + name)
+		handleStr := m.refFor(name)
 		m.HandleMap[handleStr] = xpath
 		m.PinchtabRefs[handleStr] = true
 
@@ -319,6 +338,9 @@ func (m *ZeroDOMMapper) Snapshot(ctx context.Context, tab contracts.Tab) (string
 	if err := lt.Ensure(ctx); err != nil {
 		return "", err
 	}
+	if u, err := lt.URL(ctx); err == nil {
+		m.syncPage(u)
+	}
 	raw, err := lt.Page.Call(ctx, string(lt.Page.SessionID), "Accessibility.getFullAXTree", map[string]any{})
 	if err != nil {
 		return "", fmt.Errorf("accessibility tree: %w", err)
@@ -340,7 +362,7 @@ func (m *ZeroDOMMapper) Snapshot(ctx context.Context, tab contracts.Tab) (string
 			continue
 		}
 		if interactiveRoles[role] {
-			h := m.refFor(role + "|" + name)
+			h := m.refFor(name)
 			m.HandleMap[h] = "ax:" + role + "|" + name
 			m.PinchtabRefs[h] = true
 			fmt.Fprintf(&sb, "[%s] %s '%s'\n", h, role, name)
@@ -413,7 +435,7 @@ type axValue struct {
 }
 
 type axNode struct {
-	NodeID  int     `json:"nodeId"`
+	NodeID  string  `json:"nodeId"`
 	Ignored bool    `json:"ignored"`
 	Role    axValue `json:"role"`
 	Name    axValue `json:"name"`
