@@ -1,0 +1,156 @@
+# agentbrowser — Design: a browser for LLMs
+
+## 1. What this is
+
+`agentbrowser` is a **browser for LLMs**: a single, self-hostable binary that gives
+any AI agent — Claude Code, Codex, Cursor, or a custom one — the ability to move
+around the web the way a person does: navigate across pages, read to understand,
+fill in forms, and get past the messy parts of real sites. It is not a scraper and
+not a test framework. It is the browser layer an agent reaches for.
+
+Three properties define the product:
+
+1. **Token-cheap.** The agent should never pay for a full DOM or a screenshot when
+   a short, structured summary will do.
+2. **Navigation-first.** Reading one page is table stakes. The value is *getting
+   somewhere* — multi-step flows, forms, follow-ups across pages.
+3. **Portable and resilient.** One binary, deployable anywhere (laptop, container,
+   CI, a Go service), that keeps working when a page is slow, changes shape, or
+   needs the user's own logged-in session.
+
+## 2. Design principles
+
+- **Cheap by default.** Every tool returns the smallest useful payload. Text is
+  capped; interactive elements are a flat indexed list; after an action we return
+  only what changed.
+- **Deterministic references.** The agent refers to elements by a stable handle,
+  never by authoring a selector or reading pixels.
+- **Signal over sleep.** Waits are conditions, not fixed delays.
+- **Be the human's browser.** The most reliable way to browse like a human is to
+  *use the human's browser* — attach over CDP to their signed-in Chrome, so logins,
+  cookies, and 2FA already work.
+- **One binary.** No Node, no Python runtime on the deployment target.
+
+## 3. Architecture
+
+```
+MCP client / CLI / HTTP
+        │
+        ▼
+  protocol layer        plugins/protocol-mcp (stdio MCP server)
+        │
+        ▼
+  kernel (Bus)          events: action.after, navigate.after
+        │
+        ├── mapper          plugins/mapper-zerodom   page → indexed elements / text
+        ├── dispatcher      plugins/action-*         fill / click / navigate
+        └── observer        plugins/observer-network bus subscriber
+        │
+        ▼
+  browser backend       plugins/browser-lightpanda  go-rod over CDP
+        │
+        ▼
+  Chrome / Chromium / Lightpanda  (local or remote, over CDP)
+```
+
+`contracts/` holds the interfaces; `kernel/` the plugin lifecycle and event bus;
+`apps/cli` wires them. The browser backend speaks Chrome DevTools Protocol, so it
+can launch a fresh browser *or* attach to one that is already running
+(`CDP_URL=ws://127.0.0.1:9222`) — the same mechanism that lets it drive the user's
+real, logged-in Chrome.
+
+## 4. The token model (the core)
+
+This is where a browser for LLMs wins or loses.
+
+- **`browser_map`** returns only interactive elements, as a flat numbered list:
+  `[3] textbox 'Email'`. Not nested JSON, no attributes the agent didn't ask for.
+  Target: under ~500 tokens for a typical page.
+- **`browser_read`** returns the page's *text*, capped (`max_chars`, default 8000)
+  and pageable (`offset`), so an agent can understand a long page without
+  ingesting all of it. Reading is what enables navigation decisions.
+- **Delta after action.** After `click`/`fill`/`navigate`, the ideal response is
+  the *change* (added/removed elements, new URL), not the whole page again.
+  `contracts.PageDelta` is the mechanism; wiring it into every action response is
+  on the roadmap.
+- **Budgets.** Every payload carries a token estimate so the host can budget.
+
+## 5. Capability surface
+
+Implemented (v0.2):
+
+| Tool | Purpose |
+|------|---------|
+| `browser_navigate` | Go to a URL |
+| `browser_read` | Read page text (capped, pageable) |
+| `browser_map` | List interactive elements (indexed) |
+| `browser_fill` | Fill a field by handle |
+| `browser_click` | Click an element by handle |
+| `browser_wait` | Wait for a JS condition (resilience) |
+| `browser_back` / `browser_forward` | History navigation |
+| `browser_reload` | Reload |
+
+Roadmap (planned):
+
+- `browser_select`, `browser_check`, `browser_upload`, `browser_submit` — full
+  form coverage.
+- `browser_tabs` — open/list/switch/close tabs (multi-page work).
+- `browser_extract` — targeted extraction with a schema (ask a question of the
+  page, return just the answer).
+- `browser_ask_user` — human handoff for 2FA / CAPTCHA / approval.
+- `browser_screenshot` — only when visual context is genuinely needed.
+
+## 6. Resilience model
+
+What "bulletproof" means here — reliability against real sites, not evading
+security controls:
+
+- **Attach to a live session.** Reusing the user's Chrome means SSO, cookies, and
+  2FA are already satisfied.
+- **Waits, not sleeps.** `browser_wait` blocks on a real condition.
+- **Re-resolve elements.** Handles are re-resolved by role + name on each use, so
+  a re-rendered page doesn't break a flow.
+- **Retries and reconnects.** Transient CDP/network failures are retried; the
+  browser connection is re-established rather than the process dying.
+- **Verification.** Actions report what changed so the agent can confirm, not
+  assume.
+- **Watchdogs (planned).** Background subscribers on the event bus for crashes,
+  popups, downloads, and dialogs — the pattern that makes long runs stable.
+
+Explicitly **out of scope**: defeating bot-detection or CAPTCHAs. That is an arms
+race that violates sites' terms and breaks continuously. The supported answer is
+session reuse and human handoff.
+
+## 7. Deployment
+
+- **One static binary.** `go build -o agentbrowser ./apps/cli`. No runtime deps.
+- **MCP over stdio** today; **HTTP transport** on the roadmap for shared,
+  long-running servers.
+- **CLI + skill** on the roadmap — modern coding agents increasingly prefer a CLI
+  surfaced as a skill over MCP for token efficiency.
+- **Docker** included; `config.yaml` + environment variables for configuration.
+- **Anywhere a browser endpoint is reachable**, local or remote, over CDP.
+
+## 8. Security & ethics
+
+- Runs with the user's own session only by the user's own configuration.
+- Domain allow/block lists, per-domain sensitive data, and screenshot-free
+  operation are on the roadmap.
+- No detection evasion, no CAPTCHA solving.
+
+## 9. Roadmap
+
+- **v0.2 (done):** builds clean; navigation (back/forward/reload), `browser_read`,
+  `browser_wait`, token-capped reads.
+- **v0.3:** delta-only action responses; full form tools; tabs; re-resolve handles.
+- **v0.4:** `browser_extract` with schema; HTTP transport; CLI + skill; attach to
+  an existing Chrome profile.
+- **v1.0:** watchdogs, domain policy, observability (metrics/logs), benchmarks
+  published, stable tool surface.
+
+## 10. How we measure success
+
+- **Tokens per completed task** (lower is better) — the headline metric.
+- **Task success rate** on a fixed set of multi-page + form tasks.
+- **Latency per step** and **cost per task**.
+- **Steps to completion** for a given flow.

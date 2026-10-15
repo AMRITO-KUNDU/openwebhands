@@ -3,8 +3,17 @@ package contracts
 import "context"
 
 type PageMapper interface {
+	// Map returns the page's interactive elements as a compact, indexed list.
 	Map(ctx context.Context, tab Tab) (PageState, error)
+
+	// Diff computes the difference between two page states, so an agent can be
+	// told only what changed rather than re-reading the whole page.
 	Diff(before, after PageState) PageDelta
+
+	// Read returns the page's readable text (not just interactive elements),
+	// capped at a token budget. This is what lets an agent understand a page
+	// well enough to decide where to navigate next.
+	Read(ctx context.Context, tab Tab, opts ReadOptions) (PageContent, error)
 }
 
 type PageState struct {
@@ -26,4 +35,25 @@ type PageDelta struct {
 	Added   []Element
 	Removed []Element
 	Changed []Element
+}
+
+// ReadOptions controls how much page text is returned.
+type ReadOptions struct {
+	// MaxChars caps the returned text (default 8000). The agent can page
+	// further with Offset.
+	MaxChars int
+	// Offset starts reading from this character position, for long pages.
+	Offset int
+	// Selector restricts reading to a subtree (CSS selector, default "body").
+	Selector string
+}
+
+// PageContent is readable page text plus its cost.
+type PageContent struct {
+	URL       string
+	Title     string
+	Text      string
+	Tokens    int
+	Truncated bool
+	TotalChars int
 }

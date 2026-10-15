@@ -121,6 +121,30 @@ func (t *LightpandaTab) Close(ctx context.Context) error {
 	return t.Page.Close()
 }
 
+// Back navigates to the previous page in history.
+func (t *LightpandaTab) Back(ctx context.Context) error {
+	return t.Page.NavigateBack()
+}
+
+// Forward navigates to the next page in history.
+func (t *LightpandaTab) Forward(ctx context.Context) error {
+	return t.Page.NavigateForward()
+}
+
+// Reload reloads the current page.
+func (t *LightpandaTab) Reload(ctx context.Context) error {
+	return t.Page.Reload()
+}
+
+// WaitFor blocks until `condition` (a JS expression) is truthy or the timeout
+// elapses. Use it instead of fixed sleeps to make navigation resilient.
+func (t *LightpandaTab) WaitFor(ctx context.Context, condition string, timeout time.Duration) error {
+	if timeout <= 0 {
+		timeout = 30 * time.Second
+	}
+	return t.Page.Context(ctx).Timeout(timeout).Wait(&rod.EvalOptions{JS: condition, ByValue: true})
+}
+
 // cdpHostPort extracts host:port from a ws:// or http:// CDP URL.
 func cdpHostPort(raw string) (string, bool) {
 	for _, scheme := range []string{"ws://", "wss://", "http://", "https://"} {

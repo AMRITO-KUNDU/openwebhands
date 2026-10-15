@@ -128,6 +128,84 @@ func (p *MCPProtocol) Start(ctx context.Context) error {
 		return mcp.NewToolResultText(info), nil
 	})
 
+	// browser_read - readable page text, capped by a token budget
+	s.AddTool(mcp.NewTool("browser_read",
+		mcp.WithDescription("Read the current page's text (for understanding where to go next, not just interactive elements). Text is capped; page through long content with offset."),
+		mcp.WithInteger("max_chars", mcp.Description("Maximum characters to return (default 8000)")),
+		mcp.WithInteger("offset", mcp.Description("Start reading from this character offset")),
+		mcp.WithString("selector", mcp.Description("CSS selector to restrict reading (default body)")),
+	), func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		content, err := p.mapper.Read(ctx, p.tab, contracts.ReadOptions{
+			MaxChars: req.GetInt("max_chars", 0),
+			Offset:   req.GetInt("offset", 0),
+			Selector: req.GetString("selector", ""),
+		})
+		if err != nil {
+			return nil, err
+		}
+		var sb strings.Builder
+		fmt.Fprintf(&sb, "URL: %s\nTitle: %s\n", content.URL, content.Title)
+		sb.WriteString(content.Text)
+		if content.Truncated {
+			fmt.Fprintf(&sb, "\n\n[truncated at %d of %d chars; continue with offset=%d]",
+				len(content.Text), content.TotalChars, len(content.Text))
+		}
+		return mcp.NewToolResultText(sb.String()), nil
+	})
+
+	// browser_wait - wait for a page condition (resilience, not guessing)
+	s.AddTool(mcp.NewTool("browser_wait",
+		mcp.WithDescription("Wait until a JavaScript expression is truthy (e.g. \"document.querySelector('#done') !== null\") or the timeout elapses. Prefer this to guessing/sleeping."),
+		mcp.WithString("condition", mcp.Required(), mcp.Description("JavaScript expression that becomes truthy when the page is ready")),
+		mcp.WithInteger("timeout_ms", mcp.Description("Timeout in milliseconds (default 30000)")),
+	), func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		condition := req.GetString("condition", "")
+		if condition == "" {
+			return nil, fmt.Errorf("condition is required")
+		}
+		timeout := time.Duration(req.GetInt("timeout_ms", 30000)) * time.Millisecond
+		if err := p.tab.WaitFor(ctx, condition, timeout); err != nil {
+			return nil, err
+		}
+		return mcp.NewToolResultText("condition met"), nil
+	})
+
+	// browser_back
+	s.AddTool(mcp.NewTool("browser_back",
+		mcp.WithDescription("Go back to the previous page in history."),
+	), func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		if err := p.tab.Back(ctx); err != nil {
+			return nil, err
+		}
+		u, _ := p.tab.URL(ctx)
+		p.publish("navigate.after", map[string]any{"url": u, "action": "back"})
+		return mcp.NewToolResultText("URL: " + u), nil
+	})
+
+	// browser_forward
+	s.AddTool(mcp.NewTool("browser_forward",
+		mcp.WithDescription("Go forward to the next page in history."),
+	), func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		if err := p.tab.Forward(ctx); err != nil {
+			return nil, err
+		}
+		u, _ := p.tab.URL(ctx)
+		p.publish("navigate.after", map[string]any{"url": u, "action": "forward"})
+		return mcp.NewToolResultText("URL: " + u), nil
+	})
+
+	// browser_reload
+	s.AddTool(mcp.NewTool("browser_reload",
+		mcp.WithDescription("Reload the current page."),
+	), func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		if err := p.tab.Reload(ctx); err != nil {
+			return nil, err
+		}
+		u, _ := p.tab.URL(ctx)
+		p.publish("navigate.after", map[string]any{"url": u, "action": "reload"})
+		return mcp.NewToolResultText("URL: " + u), nil
+	})
+
 	return server.ServeStdio(s)
 }
 

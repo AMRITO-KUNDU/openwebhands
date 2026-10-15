@@ -225,6 +225,62 @@ func getElementName(el *rod.Element) string {
 	return ""
 }
 
+// Read returns the page's readable text, capped at a token budget. This is what
+// lets an agent understand a page well enough to decide where to go next —
+// navigation, not just scraping.
+func (m *ZeroDOMMapper) Read(ctx context.Context, tab contracts.Tab, opts contracts.ReadOptions) (contracts.PageContent, error) {
+	lightpandaTab, ok := tab.(*browser.LightpandaTab)
+	if !ok {
+		return contracts.PageContent{}, fmt.Errorf("tab is not a LightpandaTab")
+	}
+
+	url, _ := lightpandaTab.URL(ctx)
+	title := ""
+	if info, err := lightpandaTab.Page.Info(); err == nil && info != nil {
+		title = info.Title
+	}
+
+	selector := "body"
+	if opts.Selector != "" {
+		selector = opts.Selector
+	}
+	el, err := lightpandaTab.Page.Element(selector)
+	if err != nil {
+		return contracts.PageContent{}, fmt.Errorf("reading %q: %w", selector, err)
+	}
+	text, err := el.Text()
+	if err != nil {
+		return contracts.PageContent{}, err
+	}
+
+	total := len(text)
+	if opts.Offset > 0 {
+		if opts.Offset >= total {
+			text = ""
+		} else {
+			text = text[opts.Offset:]
+		}
+	}
+	max := opts.MaxChars
+	if max <= 0 {
+		max = 8000
+	}
+	truncated := false
+	if len(text) > max {
+		text = text[:max]
+		truncated = true
+	}
+
+	return contracts.PageContent{
+		URL:        url,
+		Title:      title,
+		Text:       text,
+		Tokens:     len(text) / 4,
+		Truncated:  truncated,
+		TotalChars: total,
+	}, nil
+}
+
 // Diff computes the difference between two page states.
 func (m *ZeroDOMMapper) Diff(before, after contracts.PageState) contracts.PageDelta {
 	beforeSet := map[string]contracts.Element{}

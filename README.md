@@ -249,7 +249,7 @@ GOOGLE_CHROME_BIN=/usr/bin/google-chrome-stable ./agentbrowser
 
 ### MCP Tools
 
-agentbrowser exposes **4 MCP tools** that AI agents can use:
+agentbrowser exposes MCP tools that AI agents can use. See [docs/DESIGN.md](docs/DESIGN.md) for the design and roadmap.
 
 #### 1. browser_map
 
@@ -302,6 +302,29 @@ Navigates to a URL.
 ```json
 {"url": "https://example.com/login"}
 ```
+
+#### 5. browser_read
+
+Reads the page's text (capped and pageable), so an agent can understand a page —
+not just list its elements — and decide where to go next.
+
+**Parameters:**
+- `max_chars` (optional): max characters to return (default 8000)
+- `offset` (optional): start reading from this character offset
+- `selector` (optional): CSS selector to restrict reading (default `body`)
+
+#### 6. browser_wait
+
+Waits until a JavaScript expression is truthy (or a timeout elapses) — resilience
+instead of guessing.
+
+**Parameters:**
+- `condition` (required): JS expression that becomes truthy when ready
+- `timeout_ms` (optional): timeout in milliseconds (default 30000)
+
+#### 7-9. browser_back / browser_forward / browser_reload
+
+History navigation and reload, for moving across multiple pages.
 
 ### Python SDK
 
