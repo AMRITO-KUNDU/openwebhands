@@ -7,6 +7,7 @@ require (
 	agentbrowser/kernel v0.0.0
 	agentbrowser/plugins/action-click v0.0.0
 	agentbrowser/plugins/action-fill v0.0.0
+	agentbrowser/plugins/action-form v0.0.0
 	agentbrowser/plugins/action-navigate v0.0.0
 	agentbrowser/plugins/browser-lightpanda v0.0.0
 	agentbrowser/plugins/mapper-zerodom v0.0.0
@@ -41,6 +42,8 @@ replace agentbrowser/plugins/browser-lightpanda => ../../plugins/browser-lightpa
 replace agentbrowser/plugins/mapper-zerodom => ../../plugins/mapper-zerodom
 
 replace agentbrowser/plugins/action-fill => ../../plugins/action-fill
+
+replace agentbrowser/plugins/action-form => ../../plugins/action-form
 
 replace agentbrowser/plugins/action-click => ../../plugins/action-click
 

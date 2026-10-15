@@ -22,7 +22,8 @@ var tabCounter int64
 type LightpandaBrowser struct {
 	mu       sync.Mutex
 	client   *rod.Browser
-	page     *LightpandaTab
+	tabs     []*LightpandaTab
+	current  *LightpandaTab
 	cdpURL   string
 	headless bool
 }
@@ -75,19 +76,75 @@ func (b *LightpandaBrowser) connect(ctx context.Context) error {
 	return nil
 }
 
-// NewTab returns a lazily-initialised tab (no browser connection yet).
+// NewTab creates a lazily-initialised tab and makes it current.
 func (b *LightpandaBrowser) NewTab(ctx context.Context) (contracts.Tab, error) {
 	id := atomic.AddInt64(&tabCounter, 1)
-	b.page = &LightpandaTab{id: fmt.Sprintf("tab-%d", id), browser: b}
-	return b.page, nil
+	t := &LightpandaTab{id: fmt.Sprintf("tab-%d", id), browser: b}
+	b.mu.Lock()
+	b.tabs = append(b.tabs, t)
+	b.current = t
+	b.mu.Unlock()
+	return t, nil
 }
 
-// Tabs returns the currently tracked tab.
+// OpenTab is an alias for NewTab.
+func (b *LightpandaBrowser) OpenTab(ctx context.Context) (contracts.Tab, error) {
+	return b.NewTab(ctx)
+}
+
+// Tabs returns all open tabs.
 func (b *LightpandaBrowser) Tabs(ctx context.Context) ([]contracts.Tab, error) {
-	if b.page == nil {
-		return nil, nil
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	out := make([]contracts.Tab, 0, len(b.tabs))
+	for _, t := range b.tabs {
+		out = append(out, t)
 	}
-	return []contracts.Tab{b.page}, nil
+	return out, nil
+}
+
+// CurrentTab returns the active tab.
+func (b *LightpandaBrowser) CurrentTab(ctx context.Context) (contracts.Tab, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.current == nil {
+		return nil, fmt.Errorf("no open tab")
+	}
+	return b.current, nil
+}
+
+// SwitchTab makes the tab with the given id current.
+func (b *LightpandaBrowser) SwitchTab(ctx context.Context, id string) error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	for _, t := range b.tabs {
+		if t.id == id {
+			b.current = t
+			return nil
+		}
+	}
+	return fmt.Errorf("no tab with id %q", id)
+}
+
+// CloseTab closes the tab with the given id.
+func (b *LightpandaBrowser) CloseTab(ctx context.Context, id string) error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	for i, t := range b.tabs {
+		if t.id == id {
+			_ = t.Close(ctx)
+			b.tabs = append(b.tabs[:i], b.tabs[i+1:]...)
+			if b.current == t {
+				if len(b.tabs) > 0 {
+					b.current = b.tabs[len(b.tabs)-1]
+				} else {
+					b.current = nil
+				}
+			}
+			return nil
+		}
+	}
+	return fmt.Errorf("no tab with id %q", id)
 }
 
 // SendCDP is intentionally not implemented at this layer; use the high-level

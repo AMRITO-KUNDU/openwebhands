@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"sort"
 	"strings"
 	"time"
 
@@ -411,28 +412,50 @@ type axResponse struct {
 	Nodes []axNode `json:"nodes"`
 }
 
-// Diff computes the difference between two page states.
+// Diff computes the difference between two page states. Elements are identified
+// by role + accessible name (stable across re-renders), not by the per-call
+// handle, so the delta is meaningful between two Map calls.
 func (m *ZeroDOMMapper) Diff(before, after contracts.PageState) contracts.PageDelta {
+	key := func(e contracts.Element) string { return e.Role + "|" + e.Name }
+
 	beforeSet := map[string]contracts.Element{}
 	for _, e := range before.Elements {
-		beforeSet[e.Handle] = e
+		beforeSet[key(e)] = e
 	}
 	afterSet := map[string]contracts.Element{}
 	for _, e := range after.Elements {
-		afterSet[e.Handle] = e
+		afterSet[key(e)] = e
 	}
-	var delta contracts.PageDelta
-	for h, e := range afterSet {
-		if _, ok := beforeSet[h]; !ok {
+
+	delta := contracts.PageDelta{FromURL: before.URL, ToURL: after.URL}
+	for k, e := range afterSet {
+		if _, ok := beforeSet[k]; !ok {
 			delta.Added = append(delta.Added, e)
 		}
 	}
-	for h, e := range beforeSet {
-		if _, ok := afterSet[h]; !ok {
+	for k, e := range beforeSet {
+		if _, ok := afterSet[k]; !ok {
 			delta.Removed = append(delta.Removed, e)
 		}
 	}
+	for k, a := range afterSet {
+		if b, ok := beforeSet[k]; ok && a.Value != b.Value {
+			delta.Changed = append(delta.Changed, a)
+		}
+	}
+	sortElems(delta.Added)
+	sortElems(delta.Removed)
+	sortElems(delta.Changed)
 	return delta
+}
+
+func sortElems(es []contracts.Element) {
+	sort.Slice(es, func(i, j int) bool {
+		if es[i].Role != es[j].Role {
+			return es[i].Role < es[j].Role
+		}
+		return es[i].Name < es[j].Name
+	})
 }
 
 // GetPinchtabRef returns the PinchTab reference or XPath for a given handle.

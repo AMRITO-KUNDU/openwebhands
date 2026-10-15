@@ -5,6 +5,7 @@ use (
 	./contracts
 	./kernel
 	./plugins/action-click
+	./plugins/action-form
 	./plugins/action-fill
 	./plugins/action-navigate
 	./plugins/action-wait

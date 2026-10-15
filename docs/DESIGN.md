@@ -77,7 +77,7 @@ This is where a browser for LLMs wins or loses.
 
 ## 5. Capability surface
 
-Implemented (v0.4):
+Implemented (v0.5):
 
 | Tool | Purpose |
 |------|---------|
@@ -90,7 +90,16 @@ Implemented (v0.4):
 | `browser_wait` | Wait for a JS condition (resilience) |
 | `browser_back` / `browser_forward` | History navigation |
 | `browser_reload` | Reload |
+| `browser_select` | Select a dropdown option by text or value |
+| `browser_check` | Set a checkbox or radio |
+| `browser_upload` | Set files on a file input |
+| `browser_submit` | Submit the enclosing form |
+| `browser_tabs` | list / open / switch / close tabs |
 | `browser_storage_save` / `browser_storage_load` | Persist and restore a session (cookies + localStorage) |
+
+Actions return a **delta-only response**: after a click, fill, navigate, select,
+check, upload or submit, the result carries just what changed (added, removed and
+changed elements, plus the URL transition) rather than the whole page again.
 
 Plugins also provide observability: `observer-metrics` exposes Prometheus
 `/metrics` and `/healthz` with per-tool call counts, latency and token totals;
@@ -153,7 +162,7 @@ session reuse and human handoff.
 
 - **v0.2 (done):** builds clean; navigation (back/forward/reload), `browser_read`,
   `browser_wait`, token-capped reads.
-- **v0.3:** delta-only action responses; full form tools; tabs; re-resolve handles.
+- **v0.3 (done):** delta-only action responses; full form tools; tabs; re-resolve handles.
 - **v0.4:** `browser_extract` with schema; HTTP transport; CLI + skill; attach to
   an existing Chrome profile.
 - **v1.0:** watchdogs, domain policy, observability (metrics/logs), benchmarks

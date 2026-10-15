@@ -88,7 +88,7 @@ func (p *MCPProtocol) Start(ctx context.Context) error {
 			return nil, err
 		}
 		p.publish("action.after", map[string]any{"action": "fill", "handle": handle, "ok": result.OK})
-		return mcp.NewToolResultText(result.Message), nil
+		return mcp.NewToolResultText(resultText(result)), nil
 	})
 
 	// browser_click
@@ -105,7 +105,7 @@ func (p *MCPProtocol) Start(ctx context.Context) error {
 			return nil, err
 		}
 		p.publish("action.after", map[string]any{"action": "click", "handle": handle, "ok": result.OK})
-		return mcp.NewToolResultText(result.Message), nil
+		return mcp.NewToolResultText(resultText(result)), nil
 	})
 
 	// browser_navigate
@@ -122,12 +122,12 @@ func (p *MCPProtocol) Start(ctx context.Context) error {
 			return nil, err
 		}
 		pageURL, _ := p.tab.URL(ctx)
-		info := fmt.Sprintf("URL: %s", pageURL)
-		if result.Message != "" {
-			info = fmt.Sprintf("URL: %s, Title: %s", pageURL, result.Message)
-		}
 		p.publish("navigate.after", map[string]any{"url": pageURL})
-		return mcp.NewToolResultText(info), nil
+		out := "URL: " + pageURL
+		if d := deltaText(result); d != "" {
+			out += "\n" + d
+		}
+		return mcp.NewToolResultText(out), nil
 	})
 
 	// browser_read - readable page text, capped by a token budget
@@ -257,6 +257,144 @@ func (p *MCPProtocol) Start(ctx context.Context) error {
 		return mcp.NewToolResultText("session restored from " + path), nil
 	})
 
+	// browser_select
+	s.AddTool(mcp.NewTool("browser_select",
+		mcp.WithDescription("Select an option in a dropdown by visible text or value. Returns only what changed."),
+		mcp.WithString("handle", mcp.Required(), mcp.Description("Element handle from browser_map/browser_snapshot")),
+		mcp.WithString("value", mcp.Required(), mcp.Description("Option text or value to select")),
+	), func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		handle := req.GetString("handle", "")
+		value := req.GetString("value", "")
+		if handle == "" || value == "" {
+			return nil, fmt.Errorf("handle and value are required")
+		}
+		res, err := p.dispatcher.Select(ctx, p.tab, handle, value)
+		if err != nil {
+			return nil, err
+		}
+		p.publish("action.after", map[string]any{"action": "select", "handle": handle, "ok": res.OK})
+		return mcp.NewToolResultText(resultText(res)), nil
+	})
+
+	// browser_check
+	s.AddTool(mcp.NewTool("browser_check",
+		mcp.WithDescription("Set a checkbox or radio to a state (default: check it)."),
+		mcp.WithString("handle", mcp.Required(), mcp.Description("Element handle from browser_map/browser_snapshot")),
+		mcp.WithBoolean("checked", mcp.Description("Desired state (default true)")),
+	), func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		handle := req.GetString("handle", "")
+		if handle == "" {
+			return nil, fmt.Errorf("handle is required")
+		}
+		checked := req.GetBool("checked", true)
+		res, err := p.dispatcher.Check(ctx, p.tab, handle, checked)
+		if err != nil {
+			return nil, err
+		}
+		p.publish("action.after", map[string]any{"action": "check", "handle": handle, "ok": res.OK})
+		return mcp.NewToolResultText(resultText(res)), nil
+	})
+
+	// browser_upload
+	s.AddTool(mcp.NewTool("browser_upload",
+		mcp.WithDescription("Set files on a file input."),
+		mcp.WithString("handle", mcp.Required(), mcp.Description("Element handle of the file input")),
+		mcp.WithString("path", mcp.Required(), mcp.Description("File path to upload")),
+	), func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		handle := req.GetString("handle", "")
+		path := req.GetString("path", "")
+		if handle == "" || path == "" {
+			return nil, fmt.Errorf("handle and path are required")
+		}
+		res, err := p.dispatcher.Upload(ctx, p.tab, handle, path)
+		if err != nil {
+			return nil, err
+		}
+		p.publish("action.after", map[string]any{"action": "upload", "handle": handle, "ok": res.OK})
+		return mcp.NewToolResultText(resultText(res)), nil
+	})
+
+	// browser_submit
+	s.AddTool(mcp.NewTool("browser_submit",
+		mcp.WithDescription("Submit the form containing the given element. Returns only what changed."),
+		mcp.WithString("handle", mcp.Required(), mcp.Description("Element handle inside the form")),
+	), func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		handle := req.GetString("handle", "")
+		if handle == "" {
+			return nil, fmt.Errorf("handle is required")
+		}
+		res, err := p.dispatcher.Submit(ctx, p.tab, handle)
+		if err != nil {
+			return nil, err
+		}
+		p.publish("action.after", map[string]any{"action": "submit", "handle": handle, "ok": res.OK})
+		return mcp.NewToolResultText(resultText(res)), nil
+	})
+
+	// browser_tabs
+	s.AddTool(mcp.NewTool("browser_tabs",
+		mcp.WithDescription("Manage tabs: list, open, switch or close. Multi-page work happens across tabs."),
+		mcp.WithString("action", mcp.Required(), mcp.Description("list | open | switch | close")),
+		mcp.WithString("id", mcp.Description("Tab id, for switch and close")),
+	), func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		action := req.GetString("action", "list")
+		switch action {
+		case "list":
+			tabs, err := p.browser.Tabs(ctx)
+			if err != nil {
+				return nil, err
+			}
+			curID := ""
+			if cur, err := p.browser.CurrentTab(ctx); err == nil && cur != nil {
+				curID = cur.ID()
+			}
+			var sb strings.Builder
+			for _, t := range tabs {
+				mark := " "
+				if t.ID() == curID {
+					mark = "*"
+				}
+				fmt.Fprintf(&sb, "%s %s\n", mark, t.ID())
+			}
+			return mcp.NewToolResultText(strings.TrimRight(sb.String(), "\n")), nil
+		case "open":
+			t, err := p.browser.OpenTab(ctx)
+			if err != nil {
+				return nil, err
+			}
+			p.tab = t
+			return mcp.NewToolResultText("opened " + t.ID()), nil
+		case "switch":
+			id := req.GetString("id", "")
+			if id == "" {
+				return nil, fmt.Errorf("id is required")
+			}
+			if err := p.browser.SwitchTab(ctx, id); err != nil {
+				return nil, err
+			}
+			if t, err := p.browser.CurrentTab(ctx); err == nil {
+				p.tab = t
+			}
+			return mcp.NewToolResultText("switched to " + id), nil
+		case "close":
+			id := req.GetString("id", "")
+			if id == "" {
+				return nil, fmt.Errorf("id is required")
+			}
+			if err := p.browser.CloseTab(ctx, id); err != nil {
+				return nil, err
+			}
+			if t, err := p.browser.CurrentTab(ctx); err == nil {
+				p.tab = t
+			} else {
+				p.tab = nil
+			}
+			return mcp.NewToolResultText("closed " + id), nil
+		default:
+			return nil, fmt.Errorf("unknown action %q (want list|open|switch|close)", action)
+		}
+	})
+
 	return server.ServeStdio(s)
 }
 
@@ -290,6 +428,44 @@ func (p *MCPProtocol) metricsMiddleware(next server.ToolHandlerFunc) server.Tool
 		})
 		return res, err
 	}
+}
+
+// resultText formats an action result plus its page delta (a delta-only
+// response: the caller sees what changed, not the whole page again).
+func resultText(res contracts.ActionResult) string {
+	s := res.Message
+	if d := deltaText(res); d != "" {
+		if s != "" {
+			s += "\n"
+		}
+		s += d
+	}
+	return s
+}
+
+func deltaText(res contracts.ActionResult) string {
+	if res.Delta == nil || res.Delta.Empty() {
+		return ""
+	}
+	return formatDelta(*res.Delta)
+}
+
+// formatDelta renders a PageDelta compactly.
+func formatDelta(d contracts.PageDelta) string {
+	var sb strings.Builder
+	if d.FromURL != d.ToURL && d.ToURL != "" {
+		fmt.Fprintf(&sb, "URL: %s\n", d.ToURL)
+	}
+	for _, e := range d.Added {
+		fmt.Fprintf(&sb, "+[%s] %s '%s'\n", e.Handle, e.Role, e.Name)
+	}
+	for _, e := range d.Removed {
+		fmt.Fprintf(&sb, "-%s '%s'\n", e.Role, e.Name)
+	}
+	for _, e := range d.Changed {
+		fmt.Fprintf(&sb, "~[%s] %s '%s' = %q\n", e.Handle, e.Role, e.Name, e.Value)
+	}
+	return strings.TrimRight(sb.String(), "\n")
 }
 
 // formatState formats a PageState as a numbered list.

@@ -36,9 +36,16 @@ type Element struct {
 }
 
 type PageDelta struct {
+	FromURL string
+	ToURL   string
 	Added   []Element
 	Removed []Element
 	Changed []Element
+}
+
+// Empty reports whether the delta carries no information at all.
+func (d PageDelta) Empty() bool {
+	return d.FromURL == d.ToURL && len(d.Added) == 0 && len(d.Removed) == 0 && len(d.Changed) == 0
 }
 
 // ReadOptions controls how much page text is returned.

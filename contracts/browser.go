@@ -8,8 +8,15 @@ import (
 type Browser interface {
 	Launch(ctx context.Context, cfg LaunchConfig) error
 	Close(ctx context.Context) error
+
+	// Tabs.
 	NewTab(ctx context.Context) (Tab, error)
+	OpenTab(ctx context.Context) (Tab, error)
 	Tabs(ctx context.Context) ([]Tab, error)
+	CurrentTab(ctx context.Context) (Tab, error)
+	SwitchTab(ctx context.Context, id string) error
+	CloseTab(ctx context.Context, id string) error
+
 	SendCDP(ctx context.Context, tab Tab, method string, params any) (any, error)
 
 	// Cookies back session persistence.

@@ -13,6 +13,7 @@ import (
 	"agentbrowser/kernel"
 	click "agentbrowser/plugins/action-click"
 	fill "agentbrowser/plugins/action-fill"
+	form "agentbrowser/plugins/action-form"
 	navigate "agentbrowser/plugins/action-navigate"
 	browser "agentbrowser/plugins/browser-lightpanda"
 	mapper "agentbrowser/plugins/mapper-zerodom"
@@ -149,9 +150,11 @@ func main() {
 	// Mapper and dispatcher.
 	mapperInst := mapper.NewZeroDOMMapper(cfg.PinchTabURL)
 	dispatcher := &Dispatcher{
+		Mapper:         mapperInst,
 		FillAction:     &fill.FillAction{HandleMap: mapperInst.HandleMap},
 		ClickAction:    &click.ClickAction{HandleMap: mapperInst.HandleMap},
 		NavigateAction: &navigate.NavigateAction{},
+		FormAction:     &form.FormAction{HandleMap: mapperInst.HandleMap},
 	}
 
 	deps := kernel.Dependencies{
