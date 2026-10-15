@@ -7,6 +7,7 @@ package socket
 import (
 	"bufio"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"net"
@@ -39,6 +40,7 @@ type Protocol struct {
 	mapper     contracts.PageMapper
 	dispatcher contracts.ActionDispatcher
 	session    contracts.SessionStore
+	observer   contracts.Observer
 	tab        contracts.Tab
 	listener   net.Listener
 }
@@ -77,6 +79,12 @@ func (p *Protocol) Init(ctx context.Context, deps kernel.Dependencies) error {
 	p.dispatcher = deps.Dispatcher
 	p.session = deps.Session
 	p.tab = deps.Tab
+	p.observer = deps.Observer
+	if p.observer == nil {
+		if obs, ok := deps.Tab.(contracts.Observer); ok {
+			p.observer = obs
+		}
+	}
 	return nil
 }
 
@@ -261,6 +269,33 @@ func (p *Protocol) dispatch(ctx context.Context, req Request) Response {
 			return Response{Err: err.Error()}
 		}
 		return Response{OK: true, Text: code}
+
+	case "screenshot":
+		png, err := p.tab.Screenshot(ctx, argBool(req, "full_page", false))
+		if err != nil {
+			return Response{Err: err.Error()}
+		}
+		return Response{OK: true, Text: base64.StdEncoding.EncodeToString(png)}
+	case "console":
+		if p.observer == nil {
+			return Response{Err: "observer not available"}
+		}
+		return Response{OK: true, Text: contracts.FormatConsole(p.observer.Console())}
+	case "network":
+		if p.observer == nil {
+			return Response{Err: "observer not available"}
+		}
+		return Response{OK: true, Text: contracts.FormatNetwork(p.observer.Network())}
+	case "dialogs":
+		if p.observer == nil {
+			return Response{Err: "observer not available"}
+		}
+		return Response{OK: true, Text: contracts.FormatDialogs(p.observer.Dialogs())}
+	case "clear_events":
+		if p.observer != nil {
+			p.observer.ClearEvents()
+		}
+		return Response{OK: true, Text: "cleared"}
 
 	case "wait":
 		cond := argStr(req, "condition")

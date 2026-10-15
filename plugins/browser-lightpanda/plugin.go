@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/go-rod/rod"
+	"github.com/go-rod/rod/lib/launcher"
+	"github.com/go-rod/rod/lib/launcher/flags"
 	"github.com/go-rod/rod/lib/proto"
 	"agentbrowser/contracts"
 )
@@ -20,12 +22,16 @@ var tabCounter int64
 // connection is established lazily on first use, so the process starts (and
 // serves tools/list) even before a browser is reachable.
 type LightpandaBrowser struct {
-	mu       sync.Mutex
-	client   *rod.Browser
-	tabs     []*LightpandaTab
-	current  *LightpandaTab
-	cdpURL   string
-	headless bool
+	mu        sync.Mutex
+	client    *rod.Browser
+	tabs      []*LightpandaTab
+	current   *LightpandaTab
+	cdpURL    string
+	headless  bool
+	mode      string
+	proxy     string
+	userAgent string
+	extraArgs []string
 }
 
 // LightpandaTab wraps rod.Page to implement contracts.Tab. Page is populated on
@@ -34,6 +40,13 @@ type LightpandaTab struct {
 	Page    *rod.Page // Exported for action plugins to access
 	id      string
 	browser *LightpandaBrowser
+
+	// Watchdog buffers: what the page did, captured by the event layer.
+	mu        sync.Mutex
+	console   []contracts.ConsoleMessage
+	network   []contracts.NetworkEvent
+	dialogs   []contracts.Dialog
+	maxEvents int
 }
 
 // NewLightpandaBrowser creates a new LightpandaBrowser instance.
@@ -48,6 +61,10 @@ func NewLightpandaBrowser(cdpURL string) *LightpandaBrowser {
 // depends on a browser being up.
 func (b *LightpandaBrowser) Launch(ctx context.Context, cfg contracts.LaunchConfig) error {
 	b.headless = cfg.Headless
+	b.mode = cfg.Mode
+	b.proxy = cfg.Proxy
+	b.userAgent = cfg.UserAgent
+	b.extraArgs = cfg.ExtraArgs
 	return nil
 }
 
@@ -58,6 +75,31 @@ func (b *LightpandaBrowser) connect(ctx context.Context) error {
 	if b.client != nil {
 		return nil
 	}
+	if b.mode == "launch" {
+		l := launcher.New().Headless(b.headless)
+		if b.proxy != "" {
+			l = l.Proxy(b.proxy)
+		}
+		for _, a := range b.extraArgs {
+			name := strings.TrimLeft(a, "-")
+			if i := strings.Index(name, "="); i >= 0 {
+				l = l.Set(flags.Flag(name[:i]), name[i+1:])
+			} else {
+				l = l.Set(flags.Flag(name))
+			}
+		}
+		url, err := l.Launch()
+		if err != nil {
+			return fmt.Errorf("launching browser: %w", err)
+		}
+		client := rod.New().ControlURL(url)
+		if err := client.Connect(); err != nil {
+			return fmt.Errorf("connecting to launched browser: %w", err)
+		}
+		b.client = client
+		return nil
+	}
+
 	hostPort := "127.0.0.1:9222"
 	if h, ok := cdpHostPort(b.cdpURL); ok {
 		hostPort = h
@@ -79,7 +121,7 @@ func (b *LightpandaBrowser) connect(ctx context.Context) error {
 // NewTab creates a lazily-initialised tab and makes it current.
 func (b *LightpandaBrowser) NewTab(ctx context.Context) (contracts.Tab, error) {
 	id := atomic.AddInt64(&tabCounter, 1)
-	t := &LightpandaTab{id: fmt.Sprintf("tab-%d", id), browser: b}
+	t := &LightpandaTab{id: fmt.Sprintf("tab-%d", id), browser: b, maxEvents: 500}
 	b.mu.Lock()
 	b.tabs = append(b.tabs, t)
 	b.current = t
@@ -227,6 +269,8 @@ func (t *LightpandaTab) Ensure(ctx context.Context) error {
 		return err
 	}
 	t.Page = page
+	t.applyUserAgent()
+	t.startWatchers()
 	return nil
 }
 
@@ -309,6 +353,133 @@ func (t *LightpandaTab) WaitFor(ctx context.Context, condition string, timeout t
 		timeout = 30 * time.Second
 	}
 	return t.Page.Context(ctx).Timeout(timeout).Wait(&rod.EvalOptions{JS: asJSFunc(condition), ByValue: true})
+}
+
+// Screenshot captures the page as PNG bytes (the whole page if fullPage).
+func (t *LightpandaTab) Screenshot(ctx context.Context, fullPage bool) ([]byte, error) {
+	if err := t.Ensure(ctx); err != nil {
+		return nil, err
+	}
+	return t.Page.Context(ctx).Screenshot(fullPage, nil)
+}
+
+// Console returns the console messages captured so far.
+func (t *LightpandaTab) Console() []contracts.ConsoleMessage {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	out := make([]contracts.ConsoleMessage, len(t.console))
+	copy(out, t.console)
+	return out
+}
+
+// Network returns the network requests observed so far.
+func (t *LightpandaTab) Network() []contracts.NetworkEvent {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	out := make([]contracts.NetworkEvent, len(t.network))
+	copy(out, t.network)
+	return out
+}
+
+// Dialogs returns the JavaScript dialogs seen so far.
+func (t *LightpandaTab) Dialogs() []contracts.Dialog {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	out := make([]contracts.Dialog, len(t.dialogs))
+	copy(out, t.dialogs)
+	return out
+}
+
+// ClearEvents empties the console, network and dialog buffers.
+func (t *LightpandaTab) ClearEvents() {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.console = nil
+	t.network = nil
+	t.dialogs = nil
+}
+
+// applyUserAgent overrides the user agent over CDP, which works in attach mode
+// too (a launch flag would not).
+func (t *LightpandaTab) applyUserAgent() {
+	if t.browser.userAgent == "" {
+		return
+	}
+	_ = proto.EmulationSetUserAgentOverride{UserAgent: t.browser.userAgent}.Call(t.Page)
+}
+
+// startWatchers subscribes to console, network and dialog events, so the
+// framework records what the page does — and so a blocking dialog is
+// auto-dismissed rather than hanging the run.
+func (t *LightpandaTab) startWatchers() {
+	page := t.Page
+	_ = proto.RuntimeEnable{}.Call(page)
+	_ = proto.NetworkEnable{}.Call(page)
+	_ = proto.PageEnable{}.Call(page)
+
+	page.EachEvent(
+		func(e *proto.RuntimeConsoleAPICalled) {
+			parts := make([]string, 0, len(e.Args))
+			for _, a := range e.Args {
+				parts = append(parts, remoteObjectText(a))
+			}
+			t.recordConsole(string(e.Type), strings.Join(parts, " "))
+		},
+		func(e *proto.NetworkRequestWillBeSent) {
+			if e.Request != nil {
+				t.recordNetwork(e.Request.Method, e.Request.URL)
+			}
+		},
+		func(e *proto.PageJavascriptDialogOpening) {
+			t.recordDialog(string(e.Type), e.Message)
+			// Auto-dismiss: a dialog with no handler stalls page execution.
+			_ = proto.PageHandleJavaScriptDialog{Accept: false, PromptText: ""}.Call(page)
+		},
+	)()
+}
+
+func (t *LightpandaTab) recordConsole(level, text string) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.console = appendCappedConsole(t.console, contracts.ConsoleMessage{Level: level, Text: text, Time: time.Now()}, t.maxEvents)
+}
+
+func (t *LightpandaTab) recordNetwork(method, url string) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.network = appendCappedNetwork(t.network, contracts.NetworkEvent{Method: method, URL: url, Time: time.Now()}, t.maxEvents)
+}
+
+func (t *LightpandaTab) recordDialog(typ, msg string) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.dialogs = append(t.dialogs, contracts.Dialog{Type: typ, Message: msg, Handled: true, Time: time.Now()})
+}
+
+// remoteObjectText renders a console argument to text.
+func remoteObjectText(o *proto.RuntimeRemoteObject) string {
+	if o == nil || o.Value.Nil() {
+		return ""
+	}
+	return o.Value.Str()
+}
+
+// appendCappedConsole appends and trims the buffer to max (0 = unbounded).
+func appendCappedConsole(buf []contracts.ConsoleMessage, m contracts.ConsoleMessage, max int) []contracts.ConsoleMessage {
+	buf = append(buf, m)
+	if max > 0 && len(buf) > max {
+		buf = buf[len(buf)-max:]
+	}
+	return buf
+}
+
+// appendCappedNetwork appends and trims the buffer to max (0 = unbounded).
+func appendCappedNetwork(buf []contracts.NetworkEvent, e contracts.NetworkEvent, max int) []contracts.NetworkEvent {
+	buf = append(buf, e)
+	if max > 0 && len(buf) > max {
+		buf = buf[len(buf)-max:]
+	}
+	return buf
 }
 
 // ResolveElement turns a stored handle identifier into a rod element. Handles:

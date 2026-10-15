@@ -20,6 +20,7 @@ import (
 	navigate "agentbrowser/plugins/action-navigate"
 	browser "agentbrowser/plugins/browser-lightpanda"
 	mapper "agentbrowser/plugins/mapper-zerodom"
+	events "agentbrowser/plugins/observer-events"
 	metrics "agentbrowser/plugins/observer-metrics"
 	observer "agentbrowser/plugins/observer-network"
 	mcp "agentbrowser/plugins/protocol-mcp"
@@ -38,6 +39,11 @@ type Config struct {
 	PinchTabURL string
 	Headless    bool
 	MetricsPort int
+	// Mode is "attach" (default) or "launch".
+	Mode string
+	// Proxy and UserAgent are optional; Proxy needs launch mode.
+	Proxy     string
+	UserAgent string
 }
 
 func defaults() Config {
@@ -47,6 +53,7 @@ func defaults() Config {
 		PinchTabURL: "http://127.0.0.1:8080",
 		Headless:    true,
 		MetricsPort: 9090,
+		Mode:        "attach",
 	}
 }
 
@@ -82,6 +89,12 @@ func (c *Config) applyFile(path string) {
 			if n, err := strconv.Atoi(val); err == nil {
 				c.MetricsPort = n
 			}
+		case "mode":
+			c.Mode = val
+		case "proxy":
+			c.Proxy = val
+		case "user_agent":
+			c.UserAgent = val
 		}
 	}
 }
@@ -103,6 +116,15 @@ func (c *Config) applyEnv() {
 		if n, err := strconv.Atoi(v); err == nil {
 			c.MetricsPort = n
 		}
+	}
+	if v := os.Getenv("BROWSER_LAUNCH_MODE"); v != "" {
+		c.Mode = v
+	}
+	if v := os.Getenv("PROXY_URL"); v != "" {
+		c.Proxy = v
+	}
+	if v := os.Getenv("USER_AGENT"); v != "" {
+		c.UserAgent = v
 	}
 }
 
@@ -135,6 +157,9 @@ func main() {
 		case "bench":
 			runBenchCmd(args[1:])
 			return
+		case "ask":
+			runAsk(args[1:])
+			return
 		}
 		if clientVerbs[args[0]] {
 			runClient(args)
@@ -150,7 +175,12 @@ func bootstrap(ctx context.Context, cfg Config) (kernel.Dependencies, func()) {
 	bus := kernel.NewBus()
 
 	browserInst := browser.NewLightpandaBrowser(cfg.CDPURL)
-	if err := browserInst.Launch(ctx, contracts.LaunchConfig{Headless: cfg.Headless}); err != nil {
+	if err := browserInst.Launch(ctx, contracts.LaunchConfig{
+		Headless:  cfg.Headless,
+		Mode:      cfg.Mode,
+		Proxy:     cfg.Proxy,
+		UserAgent: cfg.UserAgent,
+	}); err != nil {
 		log.Fatalf("failed to configure browser: %v", err)
 	}
 	tab, err := browserInst.NewTab(ctx)
@@ -183,6 +213,13 @@ func bootstrap(ctx context.Context, cfg Config) (kernel.Dependencies, func()) {
 	_ = sess.Start(ctx)
 	deps.Session = sess
 
+	eventsObs := &events.Observer{}
+	if err := eventsObs.Init(ctx, deps); err != nil {
+		log.Fatalf("failed to init observer-events: %v", err)
+	}
+	_ = eventsObs.Start(ctx)
+	deps.Observer = eventsObs
+
 	obs := &observer.NetworkObserver{}
 	_ = obs.Init(ctx, deps)
 	_ = obs.Start(ctx)
@@ -194,6 +231,7 @@ func bootstrap(ctx context.Context, cfg Config) (kernel.Dependencies, func()) {
 	cleanup := func() {
 		_ = met.Stop(ctx)
 		_ = obs.Stop(ctx)
+		_ = eventsObs.Stop(ctx)
 		_ = sess.Stop(ctx)
 		_ = browserInst.Close(ctx)
 	}
@@ -286,6 +324,9 @@ Then, from your agent or shell:
   agentbrowser extract '<json>'      named fields by CSS selector -> JSON
   agentbrowser assert <js-condition> PASS or FAIL
   agentbrowser totp <base32-secret>  current 2FA code
+  agentbrowser screenshot [--full-page] [--out file.png]   save a PNG
+  agentbrowser console | network | dialogs   what the page did
+  agentbrowser ask "<question>"      hand control to a human (2FA, CAPTCHA)
   agentbrowser back | forward | reload | url
   agentbrowser tabs [list|open|switch|close] [id]
   agentbrowser session save <path> | session load <path>

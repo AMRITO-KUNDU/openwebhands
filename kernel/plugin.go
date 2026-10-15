@@ -23,4 +23,5 @@ type Dependencies struct {
 	Bus        contracts.EventBus
 	Tab        contracts.Tab
 	Session    contracts.SessionStore
+	Observer   contracts.Observer
 }

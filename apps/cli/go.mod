@@ -13,6 +13,7 @@ require (
 	agentbrowser/plugins/browser-lightpanda v0.0.0
 	agentbrowser/plugins/mapper-zerodom v0.0.0
 	agentbrowser/plugins/observer-network v0.0.0
+	agentbrowser/plugins/observer-events v0.0.0
 	agentbrowser/plugins/observer-metrics v0.0.0
 	agentbrowser/plugins/session-state v0.0.0
 	agentbrowser/plugins/protocol-mcp v0.0.0
@@ -56,6 +57,8 @@ replace agentbrowser/plugins/action-navigate => ../../plugins/action-navigate
 replace agentbrowser/plugins/action-wait => ../../plugins/action-wait
 
 replace agentbrowser/plugins/observer-network => ../../plugins/observer-network
+
+replace agentbrowser/plugins/observer-events => ../../plugins/observer-events
 
 replace agentbrowser/plugins/session-state => ../../plugins/session-state
 

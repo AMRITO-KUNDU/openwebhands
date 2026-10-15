@@ -13,6 +13,7 @@ use (
 	./plugins/browser-lightpanda
 	./plugins/mapper-zerodom
 	./plugins/observer-network
+	./plugins/observer-events
 	./plugins/session-state
 	./plugins/observer-metrics
 	./plugins/protocol-mcp

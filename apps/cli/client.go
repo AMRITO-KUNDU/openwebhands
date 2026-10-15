@@ -1,6 +1,8 @@
 package main
 
 import (
+	"bufio"
+	"encoding/base64"
 	"fmt"
 	"os"
 	"strings"
@@ -16,6 +18,7 @@ var clientVerbs = map[string]bool{
 	"upload": true, "submit": true, "wait": true, "back": true, "forward": true,
 	"reload": true, "url": true, "tabs": true, "session": true, "ping": true,
 	"eval": true, "extract": true, "assert": true, "totp": true,
+	"screenshot": true, "console": true, "network": true, "dialogs": true,
 }
 
 func dialDaemon() (*socket.Client, error) {
@@ -42,15 +45,54 @@ func runClient(args []string) {
 		fmt.Fprintln(os.Stderr, "error:", err)
 		os.Exit(1)
 	}
-	if resp.Text != "" {
-		fmt.Println(resp.Text)
-	}
 	if !resp.OK {
 		if resp.Err != "" {
 			fmt.Fprintln(os.Stderr, "error:", resp.Err)
 		}
 		os.Exit(1)
 	}
+	if args[0] == "screenshot" {
+		saveScreenshot(req, resp.Text)
+		return
+	}
+	if resp.Text != "" {
+		fmt.Println(resp.Text)
+	}
+}
+
+// runAsk is human handoff: it prints a question and returns what the person
+// types. This is the one thing a headless test tool cannot do — pausing mid-run
+// for a 2FA code or a CAPTCHA (Constitution, VI).
+func runAsk(args []string) {
+	q := strings.Join(args, " ")
+	if q == "" {
+		fmt.Fprintln(os.Stderr, "usage: agentbrowser ask <question>")
+		os.Exit(2)
+	}
+	fmt.Println(q)
+	sc := bufio.NewScanner(os.Stdin)
+	if !sc.Scan() {
+		os.Exit(1)
+	}
+	fmt.Println(sc.Text())
+}
+
+// saveScreenshot decodes a base64 PNG reply and writes it to a file.
+func saveScreenshot(req socket.Request, b64 string) {
+	data, err := base64.StdEncoding.DecodeString(b64)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "error: bad image data:", err)
+		os.Exit(1)
+	}
+	out := "screenshot.png"
+	if v, ok := req.Args["out"]; ok {
+		out = fmt.Sprint(v)
+	}
+	if err := os.WriteFile(out, data, 0o644); err != nil {
+		fmt.Fprintln(os.Stderr, "error:", err)
+		os.Exit(1)
+	}
+	fmt.Printf("saved %s (%d bytes)\n", out, len(data))
 }
 
 // runRecipeCmd runs a recipe file and reports the outcome.

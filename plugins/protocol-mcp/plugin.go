@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"context"
+	"encoding/base64"
 	"fmt"
 	"strings"
 	"time"
@@ -21,6 +22,7 @@ type MCPProtocol struct {
 	tab        contracts.Tab
 	bus        contracts.EventBus
 	session    contracts.SessionStore
+	observer   contracts.Observer
 }
 
 func (p *MCPProtocol) Name() string { return "protocol-mcp" }
@@ -42,6 +44,12 @@ func (p *MCPProtocol) Init(ctx context.Context, deps kernel.Dependencies) error 
 	p.tab = deps.Tab
 	p.bus = deps.Bus
 	p.session = deps.Session
+	p.observer = deps.Observer
+	if p.observer == nil {
+		if obs, ok := deps.Tab.(contracts.Observer); ok {
+			p.observer = obs
+		}
+	}
 	return nil
 }
 
@@ -457,6 +465,48 @@ func (p *MCPProtocol) Start(ctx context.Context) error {
 			return nil, err
 		}
 		return mcp.NewToolResultText(code), nil
+	})
+
+	// browser_screenshot
+	s.AddTool(mcp.NewTool("browser_screenshot",
+		mcp.WithDescription("Capture the page as an image (PNG). The visual fallback for pages the accessibility tree cannot describe."),
+		mcp.WithBoolean("full_page", mcp.Description("Capture the whole page (default false)")),
+	), func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		png, err := p.tab.Screenshot(ctx, req.GetBool("full_page", false))
+		if err != nil {
+			return nil, err
+		}
+		return mcp.NewToolResultImage("screenshot", base64.StdEncoding.EncodeToString(png), "image/png"), nil
+	})
+
+	// browser_console
+	s.AddTool(mcp.NewTool("browser_console",
+		mcp.WithDescription("Return the console messages captured from the page since the last clear — the framework records them so you do not have to."),
+	), func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		if p.observer == nil {
+			return nil, fmt.Errorf("observer not available")
+		}
+		return mcp.NewToolResultText(contracts.FormatConsole(p.observer.Console())), nil
+	})
+
+	// browser_network
+	s.AddTool(mcp.NewTool("browser_network",
+		mcp.WithDescription("Return the network requests observed by the page since the last clear."),
+	), func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		if p.observer == nil {
+			return nil, fmt.Errorf("observer not available")
+		}
+		return mcp.NewToolResultText(contracts.FormatNetwork(p.observer.Network())), nil
+	})
+
+	// browser_dialogs
+	s.AddTool(mcp.NewTool("browser_dialogs",
+		mcp.WithDescription("Return the JavaScript dialogs seen on the page. Dialogs are auto-dismissed so they cannot stall a run."),
+	), func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		if p.observer == nil {
+			return nil, fmt.Errorf("observer not available")
+		}
+		return mcp.NewToolResultText(contracts.FormatDialogs(p.observer.Dialogs())), nil
 	})
 
 	return server.ServeStdio(s)

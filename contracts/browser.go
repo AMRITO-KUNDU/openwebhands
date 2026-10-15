@@ -25,8 +25,9 @@ type Browser interface {
 }
 
 // Tab is the surface an agent drives. It covers navigation (including history),
-// reading state, evaluating script, and waiting for conditions — the primitives a
-// "browser for LLMs" needs to move across multiple pages, not just scrape one.
+// reading state, evaluating script, waiting for conditions, and capturing a
+// screenshot — the primitives a "browser for LLMs" needs to move across multiple
+// pages, not just scrape one.
 type Tab interface {
 	ID() string
 	Navigate(ctx context.Context, url string) error
@@ -45,10 +46,30 @@ type Tab interface {
 	// truthy value, or the timeout elapses. This is the primary resilience tool:
 	// it replaces fixed sleeps with a real signal that the page is ready.
 	WaitFor(ctx context.Context, condition string, timeout time.Duration) error
+
+	// Screenshot captures the page as PNG bytes (the whole page if fullPage).
+	// This is the visual fallback for pages structure cannot describe.
+	Screenshot(ctx context.Context, fullPage bool) ([]byte, error)
 }
 
 type LaunchConfig struct {
 	Headless    bool
 	UserDataDir string
 	ExecPath    string
+
+	// Mode is "attach" (default — connect to an existing CDP endpoint) or
+	// "launch" (start our own browser). Launch mode is required for Proxy and
+	// ExtraArgs, which cannot be applied to a browser we merely attached to.
+	Mode string
+
+	// Proxy is an HTTP/SOCKS proxy URL, e.g. "http://user:pass@host:port".
+	// Honoured in launch mode only.
+	Proxy string
+
+	// UserAgent overrides the browser's user agent. Applied over CDP, so it
+	// works in both attach and launch mode.
+	UserAgent string
+
+	// ExtraArgs are extra browser flags such as "no-sandbox". Launch mode only.
+	ExtraArgs []string
 }
