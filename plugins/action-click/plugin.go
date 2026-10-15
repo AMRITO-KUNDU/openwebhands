@@ -3,6 +3,7 @@ package click
 import (
 	"context"
 
+	"github.com/go-rod/rod"
 	"github.com/go-rod/rod/lib/proto"
 	browser "agentbrowser/plugins/browser-lightpanda"
 	"agentbrowser/contracts"
@@ -27,14 +28,13 @@ func (a *ClickAction) Click(ctx context.Context, tab contracts.Tab, handle strin
 	if err := lt.Ensure(ctx); err != nil {
 		return contracts.ActionResult{OK: false, Message: err.Error()}, err
 	}
-	el, err := lt.ResolveElement(identifier)
+	err := lt.Act(ctx, identifier, func(el *rod.Element) error {
+		if err := el.ScrollIntoView(); err != nil {
+			return err
+		}
+		return el.Click(proto.InputMouseButtonLeft, 1)
+	})
 	if err != nil {
-		return contracts.ActionResult{OK: false, Message: err.Error()}, nil
-	}
-	if err := el.ScrollIntoView(); err != nil {
-		return contracts.ActionResult{OK: false, Message: err.Error()}, nil
-	}
-	if err := el.Click(proto.InputMouseButtonLeft, 1); err != nil {
 		return contracts.ActionResult{OK: false, Message: err.Error()}, nil
 	}
 	return contracts.ActionResult{OK: true, Message: "clicked"}, nil

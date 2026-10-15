@@ -268,7 +268,9 @@ func (t *LightpandaTab) Ensure(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	t.Page = page
+	// Bound every rod wait. rod's default is to wait forever, which turns a
+	// missing element into a hung run — the opposite of bullet-proof.
+	t.Page = page.Timeout(defaultActionTimeout)
 	t.applyUserAgent()
 	t.startWatchers()
 	return nil
@@ -480,6 +482,58 @@ func appendCappedNetwork(buf []contracts.NetworkEvent, e contracts.NetworkEvent,
 		buf = buf[len(buf)-max:]
 	}
 	return buf
+}
+
+const (
+	// defaultActionTimeout bounds every element/page wait.
+	defaultActionTimeout = 30 * time.Second
+	// actionAttempts is how many times an action re-resolves before giving up.
+	actionAttempts = 3
+)
+
+// Act resolves a handle identifier, waits until the element is actionable, and
+// runs fn. On failure it re-resolves and retries: a page that re-renders between
+// Map and Click is the common failure, and re-resolution is the fix. Carrying
+// this is the framework's job, not the caller's (Articles VII and XIII).
+func (t *LightpandaTab) Act(ctx context.Context, identifier string, fn func(*rod.Element) error) error {
+	return retry(ctx, actionAttempts, func() error {
+		if err := t.Ensure(ctx); err != nil {
+			return err
+		}
+		el, err := t.ResolveElement(identifier)
+		if err != nil {
+			return err
+		}
+		if err := el.WaitVisible(); err != nil {
+			return err
+		}
+		if err := el.WaitEnabled(); err != nil {
+			return err
+		}
+		return fn(el)
+	})
+}
+
+// retry runs fn up to attempts times with linear backoff, returning the last
+// error. It is the mechanical part of the resilience layer: a bounded policy,
+// not a decision about what to do (Article XIII).
+func retry(ctx context.Context, attempts int, fn func() error) error {
+	var lastErr error
+	for i := 0; i < attempts; i++ {
+		if i > 0 {
+			select {
+			case <-time.After(time.Duration(150*i) * time.Millisecond):
+			case <-ctx.Done():
+				return ctx.Err()
+			}
+		}
+		if err := fn(); err != nil {
+			lastErr = err
+			continue
+		}
+		return nil
+	}
+	return fmt.Errorf("after %d attempts: %w", attempts, lastErr)
 }
 
 // ResolveElement turns a stored handle identifier into a rod element. Handles:

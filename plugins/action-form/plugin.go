@@ -29,7 +29,18 @@ func (a *FormAction) resolve(ctx context.Context, tab contracts.Tab, handle stri
 	if err := lt.Ensure(ctx); err != nil {
 		return nil, err
 	}
-	return lt.ResolveElement(identifier)
+	el, err := lt.ResolveElement(identifier)
+	if err != nil {
+		return nil, err
+	}
+	// Wait for actionability: a not-yet-ready control should not fail the action.
+	if err := el.WaitVisible(); err != nil {
+		return nil, err
+	}
+	if err := el.WaitEnabled(); err != nil {
+		return nil, err
+	}
+	return el, nil
 }
 
 // Select selects an option in a <select> by visible text, then by value.

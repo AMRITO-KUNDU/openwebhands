@@ -3,6 +3,7 @@ package fill
 import (
 	"context"
 
+	"github.com/go-rod/rod"
 	browser "agentbrowser/plugins/browser-lightpanda"
 	"agentbrowser/contracts"
 )
@@ -26,14 +27,13 @@ func (a *FillAction) Fill(ctx context.Context, tab contracts.Tab, handle string,
 	if err := lt.Ensure(ctx); err != nil {
 		return contracts.ActionResult{OK: false, Message: err.Error()}, err
 	}
-	el, err := lt.ResolveElement(identifier)
+	err := lt.Act(ctx, identifier, func(el *rod.Element) error {
+		if err := el.Focus(); err != nil {
+			return err
+		}
+		return el.Input(value)
+	})
 	if err != nil {
-		return contracts.ActionResult{OK: false, Message: err.Error()}, nil
-	}
-	if err := el.Focus(); err != nil {
-		return contracts.ActionResult{OK: false, Message: err.Error()}, nil
-	}
-	if err := el.Input(value); err != nil {
 		return contracts.ActionResult{OK: false, Message: err.Error()}, nil
 	}
 	return contracts.ActionResult{OK: true, Message: "filled"}, nil

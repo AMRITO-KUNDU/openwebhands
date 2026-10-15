@@ -91,6 +91,7 @@ than a first-rate browser. *(Our own.)*
 | MCP over stdio | Playwright MCP, browser-use | done |
 | Per-tool metrics | our own | done |
 | Plugin architecture (contracts/kernel) | our own | done |
+| Actionability waits + retry / re-resolve | Stagehand, browser-use | done |
 | Event/watchdog layer (console, network, dialogs) | browser-use | done |
 | Screenshot / vision readiness | Playwright MCP, Skyvern | done |
 | Launch mode + proxy / user-agent | Browserbase, Steel | done |

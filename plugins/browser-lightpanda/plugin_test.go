@@ -1,6 +1,8 @@
 package browser
 
 import (
+	"context"
+	"fmt"
 	"testing"
 
 	"agentbrowser/contracts"
@@ -46,5 +48,33 @@ func TestAppendCappedConsole(t *testing.T) {
 	}
 	if buf[0].Text != "c" || buf[2].Text != "e" {
 		t.Fatalf("buffer = %+v, want c..e", buf)
+	}
+}
+
+// TestRetry covers the resilience policy: it re-runs on failure, gives up after
+// the budget, and honours context cancellation.
+func TestRetry(t *testing.T) {
+	ctx := context.Background()
+
+	n := 0
+	if err := retry(ctx, 5, func() error {
+		n++
+		if n < 3 {
+			return fmt.Errorf("not yet")
+		}
+		return nil
+	}); err != nil || n != 3 {
+		t.Fatalf("err=%v n=%d, want success on attempt 3", err, n)
+	}
+
+	calls := 0
+	if err := retry(ctx, 2, func() error { calls++; return fmt.Errorf("boom") }); err == nil || calls != 2 {
+		t.Fatalf("err=%v calls=%d, want failure after 2 attempts", err, calls)
+	}
+
+	cctx, cancel := context.WithCancel(ctx)
+	cancel()
+	if err := retry(cctx, 3, func() error { return fmt.Errorf("x") }); err == nil {
+		t.Fatal("want context error when cancelled")
 	}
 }
