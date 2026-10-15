@@ -6,6 +6,7 @@ use (
 	./kernel
 	./plugins/action-click
 	./plugins/action-form
+	./plugins/action-auth
 	./plugins/action-fill
 	./plugins/action-navigate
 	./plugins/action-wait

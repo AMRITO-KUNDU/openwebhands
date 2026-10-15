@@ -1,0 +1,96 @@
+# The agentbrowser Constitution
+
+A project, like a nation, is stronger when it takes the best of what already
+exists rather than reinventing everything. This document records the ideas we
+borrow, from whom, and why — and the principles we hold regardless of who is
+ahead this year. It is the standing law of the project; features are judged
+against it.
+
+## Preamble
+
+`agentbrowser` is a **browser for AI coding agents**: a single, self-hostable
+binary that lets Claude Code, Codex, Cursor or a custom agent move around the
+web the way a person does — navigate, read, fill, verify — while the framework
+carries the hard parts (session, waits, element resolution, refs). It is a
+*tool*, not another agent: the control loop belongs to the caller.
+
+## The Articles
+
+**I. Structure over pixels.** Read the page as its accessibility tree and DOM,
+not screenshots. Structured, deterministic, cheap, no vision model needed.
+*(Borrowed from: Playwright MCP, browser-use.)*
+
+**II. Numbered, addressable elements.** Every interactive element gets a stable
+ref; the agent says "click 3", never "author a selector". Refs survive
+re-renders and repeated reads. *(Borrowed from: browser-use; our own stability
+layer.)*
+
+**III. Deterministic where you can, AI only where you must.** Prefer plain
+selectors and code; drop to a model only where selectors rot. Extraction by CSS
+selector is deterministic; no LLM required. *(Borrowed from: Stagehand.)*
+
+**IV. Vision is a fallback, not a foundation.** Canvas-heavy and hostile pages
+defeat structure; keep a visual path for those. *(Borrowed from: Skyvern,
+Magnitude. Planned.)*
+
+**V. Cheap by default.** Never pay for the whole page twice. Actions return only
+the **delta**; reads are capped and pageable; outputs carry token estimates.
+*(Our own, informed by browser-use's token discipline.)*
+
+**VI. Be the human's browser.** The durable way past logins is the user's own
+signed-in session, plus native 2FA. We do **not** evade bot-detection or solve
+CAPTCHAs to "beat" a site. *(Borrowed from: Playwright storage-state, Skyvern's
+TOTP; the ethics are our own.)*
+
+**VII. Verify, don't assume.** Every action can be checked (`assert`); the agent
+confirms the result rather than guessing. *(Borrowed from: Playwright MCP's
+assertions.)*
+
+**VIII. One binary, deployable anywhere.** Go, no runtime, static build; the
+browser connects lazily so the server starts before a browser exists.
+*(Our own.)*
+
+**IX. Many surfaces, one core.** The same engine is served over **MCP**, a
+**CLI + daemon**, and a **skill** file — because coding agents increasingly
+prefer CLI + skills, while MCP suits persistent agentic loops. *(Borrowed from:
+browser-use's harness, and Microsoft's own guidance.)*
+
+**X. Extensible by contract.** Everything is a plugin behind an interface
+(`contracts` + `kernel`); the core never hard-codes a capability. *(Our own.)*
+
+**XI. Evidence over claims.** A browser framework is only as good as its
+measured success on real sites. Publish numbers on public benchmarks.
+*(Borrowed from: browser-use's benchmark culture. Planned.)*
+
+**XII. Portable memory.** Sessions (cookies + storage) save and restore, so work
+resumes instead of re-authenticating. *(Borrowed from: Playwright storage-state.)*
+
+## The capability map — what came from where
+
+| Capability | Borrowed from | Status |
+|---|---|---|
+| Accessibility-tree perception | Playwright MCP, browser-use | done |
+| Indexed interactive elements + stable refs | browser-use (+ our stability) | done |
+| Delta-only action responses | our own | done |
+| Deterministic extract by selector | Stagehand | done |
+| Eval / scripting primitive | Playwright MCP | done |
+| Assertions (PASS/FAIL) | Playwright MCP | done |
+| Session save/restore | Playwright storage-state | done |
+| Native TOTP 2FA | Skyvern | done |
+| Tabs, history, reload | Playwright MCP | done |
+| CLI + daemon + skill | browser-use harness, MS guidance | done |
+| MCP over stdio | Playwright MCP, browser-use | done |
+| Per-tool metrics | our own | done |
+| Plugin architecture (contracts/kernel) | our own | done |
+| Vision fallback (OmniParser/SoM) | Skyvern, Magnitude, Microsoft | planned |
+| Structured extract with schema + LLM | Stagehand, browser-use | planned |
+| Stealth / proxies / cloud browsers | browser-use, Steel, Browserbase | planned |
+| Benchmarks (WebVoyager, Online-Mind2Web) | browser-use | planned |
+| Workflow record & deterministic replay | Stagehand | planned |
+
+## Amendment
+
+A new capability is admitted only if it (a) fits behind a `contracts`
+interface, (b) respects the Articles above — in particular I, III, V and VI —
+and (c) can be measured. Anything that would make the project an agent, or
+that requires evading a site's controls, is out of order.

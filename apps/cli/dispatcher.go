@@ -2,7 +2,10 @@ package main
 
 import (
 	"context"
+	"fmt"
+	"strings"
 
+	authPkg "agentbrowser/plugins/action-auth"
 	clickPkg "agentbrowser/plugins/action-click"
 	fillPkg "agentbrowser/plugins/action-fill"
 	formPkg "agentbrowser/plugins/action-form"
@@ -19,6 +22,7 @@ type Dispatcher struct {
 	ClickAction    *clickPkg.ClickAction
 	NavigateAction *navigatePkg.NavigateAction
 	FormAction     *formPkg.FormAction
+	AuthAction     *authPkg.AuthAction
 }
 
 // withDelta runs an action and attaches the page delta it produced.
@@ -84,4 +88,44 @@ func (d *Dispatcher) Submit(ctx context.Context, tab contracts.Tab, handle strin
 	return d.withDelta(ctx, tab, func() (contracts.ActionResult, error) {
 		return d.FormAction.Submit(ctx, tab, handle)
 	})
+}
+
+// Eval runs a JavaScript expression and returns its value.
+func (d *Dispatcher) Eval(ctx context.Context, tab contracts.Tab, script string) (string, error) {
+	return tab.Eval(ctx, script)
+}
+
+// Extract pulls named fields out of the page by CSS selector, returning JSON.
+// This is the deterministic (no-LLM) half of structured extraction.
+func (d *Dispatcher) Extract(ctx context.Context, tab contracts.Tab, fieldsJSON string) (string, error) {
+	js := fmt.Sprintf(`() => {
+		const f = %s; const o = {};
+		for (const k in f) {
+			const el = document.querySelector(f[k]);
+			o[k] = el ? ((el.value !== undefined && el.value !== '') ? el.value : (el.textContent || '')).trim() : null;
+		}
+		return JSON.stringify(o);
+	}`, fieldsJSON)
+	return tab.Eval(ctx, js)
+}
+
+// Assert evaluates a JavaScript condition and reports PASS or FAIL.
+func (d *Dispatcher) Assert(ctx context.Context, tab contracts.Tab, condition string) (contracts.ActionResult, error) {
+	js := fmt.Sprintf(`() => ( %s ) ? "1" : "0"`, condition)
+	out, err := tab.Eval(ctx, js)
+	if err != nil {
+		return contracts.ActionResult{OK: false, Message: err.Error()}, err
+	}
+	if strings.TrimSpace(out) == "1" {
+		return contracts.ActionResult{OK: true, Message: "PASS"}, nil
+	}
+	return contracts.ActionResult{OK: false, Message: "FAIL"}, nil
+}
+
+// TOTP generates a 2FA code from a base32 secret.
+func (d *Dispatcher) TOTP(secret string) (string, error) {
+	if d.AuthAction == nil {
+		return "", fmt.Errorf("auth action not configured")
+	}
+	return d.AuthAction.TOTP(secret)
 }

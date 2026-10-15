@@ -13,6 +13,7 @@ import (
 
 	"agentbrowser/contracts"
 	"agentbrowser/kernel"
+	auth "agentbrowser/plugins/action-auth"
 	click "agentbrowser/plugins/action-click"
 	fill "agentbrowser/plugins/action-fill"
 	form "agentbrowser/plugins/action-form"
@@ -158,6 +159,7 @@ func bootstrap(ctx context.Context, cfg Config) (kernel.Dependencies, func()) {
 		ClickAction:    &click.ClickAction{HandleMap: mapperInst.HandleMap},
 		NavigateAction: &navigate.NavigateAction{},
 		FormAction:     &form.FormAction{HandleMap: mapperInst.HandleMap},
+		AuthAction:     &auth.AuthAction{},
 	}
 
 	deps := kernel.Dependencies{
@@ -274,6 +276,10 @@ Then, from your agent or shell:
   agentbrowser upload <ref> <path>
   agentbrowser submit <ref>
   agentbrowser wait <js-condition> [--timeout-ms N]
+  agentbrowser eval <js>             run JS, print its value
+  agentbrowser extract '<json>'      named fields by CSS selector -> JSON
+  agentbrowser assert <js-condition> PASS or FAIL
+  agentbrowser totp <base32-secret>  current 2FA code
   agentbrowser back | forward | reload | url
   agentbrowser tabs [list|open|switch|close] [id]
   agentbrowser session save <path> | session load <path>

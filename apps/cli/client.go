@@ -18,6 +18,7 @@ var clientVerbs = map[string]bool{
 	"elements": true, "click": true, "fill": true, "select": true, "check": true,
 	"upload": true, "submit": true, "wait": true, "back": true, "forward": true,
 	"reload": true, "url": true, "tabs": true, "session": true, "ping": true,
+	"eval": true, "extract": true, "assert": true, "totp": true,
 }
 
 // runClient sends one command to the daemon and prints the reply.
@@ -113,9 +114,21 @@ func buildRequest(verb string, rest []string) socket.Request {
 		if len(pos) > 1 {
 			req.Args["path"] = pos[1]
 		}
-	case "wait":
+	case "wait", "assert":
 		if len(pos) > 0 {
 			req.Args["condition"] = pos[0]
+		}
+	case "eval":
+		if len(pos) > 0 {
+			req.Args["script"] = pos[0]
+		}
+	case "extract":
+		if len(pos) > 0 {
+			req.Args["fields"] = pos[0]
+		}
+	case "totp":
+		if len(pos) > 0 {
+			req.Args["secret"] = pos[0]
 		}
 	case "tabs":
 		if len(pos) > 0 {

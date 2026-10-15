@@ -221,6 +221,47 @@ func (p *Protocol) dispatch(ctx context.Context, req Request) Response {
 		res, err := p.dispatcher.Submit(ctx, p.tab, argStr(req, "ref"))
 		return p.action(res, err, "submitted")
 
+	case "eval":
+		script := argStr(req, "script")
+		if script == "" {
+			return Response{Err: "script is required"}
+		}
+		out, err := p.dispatcher.Eval(ctx, p.tab, script)
+		if err != nil {
+			return Response{Err: err.Error()}
+		}
+		return Response{OK: true, Text: out}
+	case "extract":
+		fields := argStr(req, "fields")
+		if fields == "" {
+			return Response{Err: "fields is required"}
+		}
+		out, err := p.dispatcher.Extract(ctx, p.tab, fields)
+		if err != nil {
+			return Response{Err: err.Error()}
+		}
+		return Response{OK: true, Text: out}
+	case "assert":
+		cond := argStr(req, "condition")
+		if cond == "" {
+			return Response{Err: "condition is required"}
+		}
+		res, err := p.dispatcher.Assert(ctx, p.tab, cond)
+		if err != nil {
+			return Response{Err: err.Error()}
+		}
+		return Response{OK: res.OK, Text: res.Message}
+	case "totp":
+		secret := argStr(req, "secret")
+		if secret == "" {
+			return Response{Err: "secret is required"}
+		}
+		code, err := p.dispatcher.TOTP(secret)
+		if err != nil {
+			return Response{Err: err.Error()}
+		}
+		return Response{OK: true, Text: code}
+
 	case "wait":
 		cond := argStr(req, "condition")
 		if cond == "" {

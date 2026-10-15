@@ -395,6 +395,70 @@ func (p *MCPProtocol) Start(ctx context.Context) error {
 		}
 	})
 
+	// browser_eval
+	s.AddTool(mcp.NewTool("browser_eval",
+		mcp.WithDescription("Run a JavaScript expression in the page and return its value. The deterministic primitive for reading structured data (e.g. `() => JSON.stringify([...])`)."),
+		mcp.WithString("script", mcp.Required(), mcp.Description("JavaScript expression to evaluate")),
+	), func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		script := req.GetString("script", "")
+		if script == "" {
+			return nil, fmt.Errorf("script is required")
+		}
+		out, err := p.dispatcher.Eval(ctx, p.tab, script)
+		if err != nil {
+			return nil, err
+		}
+		return mcp.NewToolResultText(out), nil
+	})
+
+	// browser_extract
+	s.AddTool(mcp.NewTool("browser_extract",
+		mcp.WithDescription("Extract named fields from the page by CSS selector. Pass a JSON object mapping field names to selectors, e.g. {\"title\":\"h1\",\"price\":\".price\"}. Returns JSON."),
+		mcp.WithString("fields", mcp.Required(), mcp.Description("JSON object of {field: cssSelector}")),
+	), func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		fields := req.GetString("fields", "")
+		if fields == "" {
+			return nil, fmt.Errorf("fields is required")
+		}
+		out, err := p.dispatcher.Extract(ctx, p.tab, fields)
+		if err != nil {
+			return nil, err
+		}
+		return mcp.NewToolResultText(out), nil
+	})
+
+	// browser_assert
+	s.AddTool(mcp.NewTool("browser_assert",
+		mcp.WithDescription("Evaluate a JavaScript condition and return PASS or FAIL. Use it to verify an action worked."),
+		mcp.WithString("condition", mcp.Required(), mcp.Description("JavaScript expression expected to be truthy, e.g. document.querySelector('#done')")),
+	), func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		condition := req.GetString("condition", "")
+		if condition == "" {
+			return nil, fmt.Errorf("condition is required")
+		}
+		res, err := p.dispatcher.Assert(ctx, p.tab, condition)
+		if err != nil {
+			return nil, err
+		}
+		return mcp.NewToolResultText(res.Message), nil
+	})
+
+	// browser_totp
+	s.AddTool(mcp.NewTool("browser_totp",
+		mcp.WithDescription("Generate the current 2FA code (RFC 6238 TOTP) from a base32 secret, to fill a two-factor prompt. Fill it with browser_fill."),
+		mcp.WithString("secret", mcp.Required(), mcp.Description("Base32 TOTP secret")),
+	), func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		secret := req.GetString("secret", "")
+		if secret == "" {
+			return nil, fmt.Errorf("secret is required")
+		}
+		code, err := p.dispatcher.TOTP(secret)
+		if err != nil {
+			return nil, err
+		}
+		return mcp.NewToolResultText(code), nil
+	})
+
 	return server.ServeStdio(s)
 }
 
