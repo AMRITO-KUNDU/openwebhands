@@ -2,48 +2,40 @@ package click
 
 import (
 	"context"
-	"fmt"
-	"github.com/go-rod/rod"
+
+	"github.com/go-rod/rod/lib/proto"
 	browser "agentbrowser/plugins/browser-lightpanda"
 	"agentbrowser/contracts"
 )
 
-// ClickAction implements contracts.ActionDispatcher.Click using go-rod
+// ClickAction implements contracts.ActionDispatcher.Click using go-rod.
 type ClickAction struct {
-	HandleMap map[string]string // maps handle to XPath or PinchTab ref
+	HandleMap map[string]string // handle -> XPath / "ax:role|name" / PinchTab ref
 }
 
-// Click clicks an element identified by handle
+// Click clicks an element identified by handle.
 func (a *ClickAction) Click(ctx context.Context, tab contracts.Tab, handle string) (contracts.ActionResult, error) {
-	lightpandaTab, ok := tab.(*browser.LightpandaTab)
+	lt, ok := tab.(*browser.LightpandaTab)
 	if !ok {
 		return contracts.ActionResult{OK: false, Message: "tab is not a LightpandaTab"}, nil
 	}
-
-	// Get XPath or PinchTab ref from handle
 	identifier, ok := a.HandleMap[handle]
 	if !ok {
 		return contracts.ActionResult{OK: false, Message: "handle not found"}, nil
 	}
 
-	// Try to find element by XPath
-	var el *rod.Element
-	
-	// If identifier starts with "/", it's an XPath
-	if len(identifier) > 0 && identifier[0] == '/' {
-		el = lightpandaTab.Page.MustElementX(identifier)
-	} else {
-		// Otherwise, try as PinchTab ref using CSS selector (for future PinchTab integration)
-		selector := fmt.Sprintf("[data-pinchtab-ref=\"%s\"]", identifier)
-		el = lightpandaTab.Page.MustElement(selector)
+	if err := lt.Ensure(ctx); err != nil {
+		return contracts.ActionResult{OK: false, Message: err.Error()}, err
 	}
-
-	if el == nil {
-		return contracts.ActionResult{OK: false, Message: "element not found"}, nil
+	el, err := lt.ResolveElement(identifier)
+	if err != nil {
+		return contracts.ActionResult{OK: false, Message: err.Error()}, nil
 	}
-
-	// Scroll to element and click
-	el.MustScrollIntoView().MustClick()
-
+	if err := el.ScrollIntoView(); err != nil {
+		return contracts.ActionResult{OK: false, Message: err.Error()}, nil
+	}
+	if err := el.Click(proto.InputMouseButtonLeft, 1); err != nil {
+		return contracts.ActionResult{OK: false, Message: err.Error()}, nil
+	}
 	return contracts.ActionResult{OK: true, Message: "clicked"}, nil
 }

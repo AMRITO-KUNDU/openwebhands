@@ -99,6 +99,9 @@ func (m *ZeroDOMMapper) Map(ctx context.Context, tab contracts.Tab) (contracts.P
 	if !ok {
 		return contracts.PageState{}, fmt.Errorf("tab is not a LightpandaTab")
 	}
+	if err := lightpandaTab.Ensure(ctx); err != nil {
+		return contracts.PageState{}, err
+	}
 
 	snapshot, err := m.callPinchTab(ctx, "interactive", "compact")
 	if err == nil && snapshot != nil {
@@ -233,6 +236,9 @@ func (m *ZeroDOMMapper) Read(ctx context.Context, tab contracts.Tab, opts contra
 	if !ok {
 		return contracts.PageContent{}, fmt.Errorf("tab is not a LightpandaTab")
 	}
+	if err := lightpandaTab.Ensure(ctx); err != nil {
+		return contracts.PageContent{}, err
+	}
 
 	url, _ := lightpandaTab.URL(ctx)
 	title := ""
@@ -287,12 +293,16 @@ func (m *ZeroDOMMapper) Read(ctx context.Context, tab contracts.Tab, opts contra
 	}, nil
 }
 
-// Snapshot returns the page's accessibility tree as compact text (role + name)
-// via CDP — the engine-native, LLM-friendly view of a page.
+// Snapshot returns the page's accessibility tree as compact text. Interactive
+// elements get a numbered handle that browser_click/browser_fill can use (they
+// resolve by role + accessible name); other named nodes are listed for context.
 func (m *ZeroDOMMapper) Snapshot(ctx context.Context, tab contracts.Tab) (string, error) {
 	lt, ok := tab.(*browser.LightpandaTab)
 	if !ok {
 		return "", fmt.Errorf("tab is not a LightpandaTab")
+	}
+	if err := lt.Ensure(ctx); err != nil {
+		return "", err
 	}
 	raw, err := lt.Page.Call(ctx, string(lt.Page.SessionID), "Accessibility.getFullAXTree", map[string]any{})
 	if err != nil {
@@ -302,7 +312,10 @@ func (m *ZeroDOMMapper) Snapshot(ctx context.Context, tab contracts.Tab) (string
 	if err := json.Unmarshal(raw, &resp); err != nil {
 		return "", fmt.Errorf("parsing accessibility tree: %w", err)
 	}
+
+	m.reset()
 	var sb strings.Builder
+	handle := 0
 	for _, n := range resp.Nodes {
 		if n.Ignored {
 			continue
@@ -312,7 +325,15 @@ func (m *ZeroDOMMapper) Snapshot(ctx context.Context, tab contracts.Tab) (string
 		if name == "" || role == "" || role == "generic" || role == "none" || role == "InlineTextBox" {
 			continue
 		}
-		fmt.Fprintf(&sb, "%s '%s'\n", role, name)
+		if interactiveRoles[role] {
+			handle++
+			h := fmt.Sprintf("%d", handle)
+			m.HandleMap[h] = "ax:" + role + "|" + name
+			m.PinchtabRefs[h] = true
+			fmt.Fprintf(&sb, "[%s] %s '%s'\n", h, role, name)
+		} else {
+			fmt.Fprintf(&sb, "  %s '%s'\n", role, name)
+		}
 	}
 	return sb.String(), nil
 }

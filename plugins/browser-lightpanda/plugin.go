@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"net"
+	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -14,20 +16,23 @@ import (
 
 var tabCounter int64
 
-// LightpandaBrowser implements contracts.Browser using go-rod, connecting to a
-// CDP endpoint (Lightpanda by default, but any Chrome DevTools Protocol server
-// works).
+// LightpandaBrowser implements contracts.Browser using go-rod over CDP. The
+// connection is established lazily on first use, so the process starts (and
+// serves tools/list) even before a browser is reachable.
 type LightpandaBrowser struct {
-	browser *rod.Browser
-	page    *LightpandaTab
-	cdpURL  string
+	mu       sync.Mutex
+	client   *rod.Browser
+	page     *LightpandaTab
+	cdpURL   string
+	headless bool
 }
 
-// LightpandaTab wraps rod.Page to implement contracts.Tab.
+// LightpandaTab wraps rod.Page to implement contracts.Tab. Page is populated on
+// first use (see Ensure).
 type LightpandaTab struct {
 	Page    *rod.Page // Exported for action plugins to access
 	id      string
-	browser *rod.Browser
+	browser *LightpandaBrowser
 }
 
 // NewLightpandaBrowser creates a new LightpandaBrowser instance.
@@ -38,45 +43,46 @@ func NewLightpandaBrowser(cdpURL string) *LightpandaBrowser {
 	return &LightpandaBrowser{cdpURL: cdpURL}
 }
 
-// Launch connects to the CDP server described by cdpURL.
+// Launch records configuration. The connection is deferred, so startup never
+// depends on a browser being up.
 func (b *LightpandaBrowser) Launch(ctx context.Context, cfg contracts.LaunchConfig) error {
-	// Derive host:port from the CDP URL for the reachability probe. The default
-	// is Lightpanda's 127.0.0.1:9222.
+	b.headless = cfg.Headless
+	return nil
+}
+
+// connect establishes the CDP connection if it is not already open.
+func (b *LightpandaBrowser) connect(ctx context.Context) error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.client != nil {
+		return nil
+	}
 	hostPort := "127.0.0.1:9222"
 	if h, ok := cdpHostPort(b.cdpURL); ok {
 		hostPort = h
 	}
-
-	conn, err := net.DialTimeout("tcp", hostPort, 2*time.Second)
+	conn, err := net.DialTimeout("tcp", hostPort, 3*time.Second)
 	if err != nil {
 		return fmt.Errorf("CDP server not reachable at %s. Run scripts/setup-lightpanda.sh first: %w", hostPort, err)
 	}
 	conn.Close()
 
-	browser := rod.New().ControlURL(b.cdpURL)
-	if err := browser.Connect(); err != nil {
+	client := rod.New().ControlURL(b.cdpURL)
+	if err := client.Connect(); err != nil {
 		return fmt.Errorf("failed to connect to CDP server at %s: %w", b.cdpURL, err)
 	}
-	b.browser = browser
+	b.client = client
 	return nil
 }
 
-// NewTab opens a new about:blank tab.
+// NewTab returns a lazily-initialised tab (no browser connection yet).
 func (b *LightpandaBrowser) NewTab(ctx context.Context) (contracts.Tab, error) {
-	page, err := b.browser.Page(proto.TargetCreateTarget{URL: "about:blank"})
-	if err != nil {
-		return nil, err
-	}
 	id := atomic.AddInt64(&tabCounter, 1)
-	b.page = &LightpandaTab{
-		Page:    page,
-		id:      fmt.Sprintf("tab-%d", id),
-		browser: b.browser,
-	}
+	b.page = &LightpandaTab{id: fmt.Sprintf("tab-%d", id), browser: b}
 	return b.page, nil
 }
 
-// Tabs returns the currently tracked tab (single-tab implementation).
+// Tabs returns the currently tracked tab.
 func (b *LightpandaBrowser) Tabs(ctx context.Context) ([]contracts.Tab, error) {
 	if b.page == nil {
 		return nil, nil
@@ -85,18 +91,17 @@ func (b *LightpandaBrowser) Tabs(ctx context.Context) ([]contracts.Tab, error) {
 }
 
 // SendCDP is intentionally not implemented at this layer; use the high-level
-// Browser/Tab API or go-rod directly. It returns an explicit error rather than a
-// silent nil so callers are not misled.
+// Browser/Tab API or go-rod directly.
 func (b *LightpandaBrowser) SendCDP(ctx context.Context, tab contracts.Tab, method string, params any) (any, error) {
 	return nil, fmt.Errorf("SendCDP is not implemented; use the high-level Browser/Tab API")
 }
 
 // GetCookies returns all cookies visible to the browser.
 func (b *LightpandaBrowser) GetCookies(ctx context.Context) ([]contracts.Cookie, error) {
-	if b.browser == nil {
-		return nil, fmt.Errorf("browser not connected")
+	if err := b.connect(ctx); err != nil {
+		return nil, err
 	}
-	cs, err := b.browser.GetCookies()
+	cs, err := b.client.GetCookies()
 	if err != nil {
 		return nil, err
 	}
@@ -117,8 +122,8 @@ func (b *LightpandaBrowser) GetCookies(ctx context.Context) ([]contracts.Cookie,
 
 // SetCookies applies cookies to the browser.
 func (b *LightpandaBrowser) SetCookies(ctx context.Context, cookies []contracts.Cookie) error {
-	if b.browser == nil {
-		return fmt.Errorf("browser not connected")
+	if err := b.connect(ctx); err != nil {
+		return err
 	}
 	params := make([]*proto.NetworkCookieParam, 0, len(cookies))
 	for _, c := range cookies {
@@ -132,27 +137,59 @@ func (b *LightpandaBrowser) SetCookies(ctx context.Context, cookies []contracts.
 			Expires:  proto.TimeSinceEpoch(c.Expires),
 		})
 	}
-	return b.browser.SetCookies(params)
+	return b.client.SetCookies(params)
 }
 
 // Close shuts down the underlying browser.
 func (b *LightpandaBrowser) Close(ctx context.Context) error {
-	if b.browser != nil {
-		return b.browser.Close()
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.client != nil {
+		err := b.client.Close()
+		b.client = nil
+		return err
 	}
 	return nil
 }
 
-// ID returns the tab ID.
+// ---- Tab ----
+
+// Ensure connects (if needed) and opens the page on first use.
+func (t *LightpandaTab) Ensure(ctx context.Context) error {
+	if t.Page != nil {
+		return nil
+	}
+	if err := t.browser.connect(ctx); err != nil {
+		return err
+	}
+	t.browser.mu.Lock()
+	defer t.browser.mu.Unlock()
+	if t.Page != nil {
+		return nil
+	}
+	page, err := t.browser.client.Page(proto.TargetCreateTarget{URL: "about:blank"})
+	if err != nil {
+		return err
+	}
+	t.Page = page
+	return nil
+}
+
 func (t *LightpandaTab) ID() string { return t.id }
 
-// Navigate navigates to the given URL, waiting for load.
+// Navigate navigates to the given URL.
 func (t *LightpandaTab) Navigate(ctx context.Context, url string) error {
+	if err := t.Ensure(ctx); err != nil {
+		return err
+	}
 	return t.Page.Navigate(url)
 }
 
 // URL returns the current page URL.
 func (t *LightpandaTab) URL(ctx context.Context) (string, error) {
+	if err := t.Ensure(ctx); err != nil {
+		return "", err
+	}
 	info, err := t.Page.Info()
 	if err != nil {
 		return "", err
@@ -162,6 +199,9 @@ func (t *LightpandaTab) URL(ctx context.Context) (string, error) {
 
 // Eval runs a JavaScript expression and returns its value as a string.
 func (t *LightpandaTab) Eval(ctx context.Context, js string) (string, error) {
+	if err := t.Ensure(ctx); err != nil {
+		return "", err
+	}
 	res, err := t.Page.Context(ctx).Eval(js)
 	if err != nil {
 		return "", err
@@ -174,31 +214,101 @@ func (t *LightpandaTab) Eval(ctx context.Context, js string) (string, error) {
 
 // Close closes the tab.
 func (t *LightpandaTab) Close(ctx context.Context) error {
+	if t.Page == nil {
+		return nil
+	}
 	return t.Page.Close()
 }
 
 // Back navigates to the previous page in history.
 func (t *LightpandaTab) Back(ctx context.Context) error {
+	if err := t.Ensure(ctx); err != nil {
+		return err
+	}
 	return t.Page.NavigateBack()
 }
 
 // Forward navigates to the next page in history.
 func (t *LightpandaTab) Forward(ctx context.Context) error {
+	if err := t.Ensure(ctx); err != nil {
+		return err
+	}
 	return t.Page.NavigateForward()
 }
 
 // Reload reloads the current page.
 func (t *LightpandaTab) Reload(ctx context.Context) error {
+	if err := t.Ensure(ctx); err != nil {
+		return err
+	}
 	return t.Page.Reload()
 }
 
 // WaitFor blocks until `condition` (a JS expression) is truthy or the timeout
-// elapses. Use it instead of fixed sleeps to make navigation resilient.
+// elapses.
 func (t *LightpandaTab) WaitFor(ctx context.Context, condition string, timeout time.Duration) error {
+	if err := t.Ensure(ctx); err != nil {
+		return err
+	}
 	if timeout <= 0 {
 		timeout = 30 * time.Second
 	}
 	return t.Page.Context(ctx).Timeout(timeout).Wait(&rod.EvalOptions{JS: condition, ByValue: true})
+}
+
+// ResolveElement turns a stored handle identifier into a rod element. Handles:
+//
+//	"/xpath..."   → XPath lookup
+//	"ax:role|name" → resolve by ARIA role + accessible name (re-resolves after
+//	                 a re-render, so it survives DOM churn)
+//	otherwise     → PinchTab ref (data-pinchtab-ref attribute)
+func (t *LightpandaTab) ResolveElement(identifier string) (*rod.Element, error) {
+	switch {
+	case strings.HasPrefix(identifier, "/"):
+		return t.Page.ElementX(identifier)
+	case strings.HasPrefix(identifier, "ax:"):
+		role, name := splitAX(identifier)
+		return t.findByRoleName(role, name)
+	default:
+		return t.Page.Element(fmt.Sprintf("[data-pinchtab-ref=%q]", identifier))
+	}
+}
+
+func splitAX(id string) (role, name string) {
+	body := strings.TrimPrefix(id, "ax:")
+	if i := strings.Index(body, "|"); i >= 0 {
+		return body[:i], body[i+1:]
+	}
+	return body, ""
+}
+
+// findByRoleName locates an element by ARIA role + accessible name using a
+// temporary marker attribute, then clears it.
+func (t *LightpandaTab) findByRoleName(role, name string) (*rod.Element, error) {
+	js := fmt.Sprintf(`() => {
+		const role = %q, name = %q;
+		const norm = s => (s || '').trim().replace(/\s+/g, ' ');
+		for (const el of document.querySelectorAll('*')) {
+			const r = el.getAttribute('role') || el.tagName.toLowerCase();
+			const n = norm(el.getAttribute('aria-label') || el.textContent || el.value || '');
+			if (r === role && n === name) { el.setAttribute('data-ab-resolve', '1'); return true; }
+		}
+		return false;
+	}`, role, name)
+
+	res, err := t.Page.Eval(js)
+	if err != nil {
+		return nil, err
+	}
+	if res == nil || !res.Value.Bool() {
+		return nil, fmt.Errorf("no element with role=%q name=%q", role, name)
+	}
+	el, err := t.Page.Element("[data-ab-resolve]")
+	if err != nil {
+		return nil, err
+	}
+	_, _ = t.Page.Eval("() => { const e = document.querySelector('[data-ab-resolve]'); if (e) e.removeAttribute('data-ab-resolve'); return true; }")
+	return el, nil
 }
 
 // cdpHostPort extracts host:port from a ws:// or http:// CDP URL.

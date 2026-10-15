@@ -134,14 +134,17 @@ func main() {
 	// Browser plugin.
 	browserInst := browser.NewLightpandaBrowser(cfg.CDPURL)
 	if err := browserInst.Launch(ctx, contracts.LaunchConfig{Headless: cfg.Headless}); err != nil {
-		log.Fatalf("failed to launch browser: %v", err)
+		log.Fatalf("failed to configure browser: %v", err)
 	}
 	defer browserInst.Close(ctx)
 
+	// The tab connects to the browser lazily, on first use, so the server can
+	// start (and answer tools/list) before a browser is reachable.
 	tab, err := browserInst.NewTab(ctx)
 	if err != nil {
 		log.Fatalf("failed to create tab: %v", err)
 	}
+	log.Printf("browser connection is lazy; will connect to %s on first tool call", cfg.CDPURL)
 
 	// Mapper and dispatcher.
 	mapperInst := mapper.NewZeroDOMMapper(cfg.PinchTabURL)

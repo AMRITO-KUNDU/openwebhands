@@ -59,7 +59,7 @@ func (p *MCPProtocol) publish(topic string, payload map[string]any) {
 }
 
 func (p *MCPProtocol) Start(ctx context.Context) error {
-	s := server.NewMCPServer("agentbrowser", "0.1.0")
+	s := server.NewMCPServer("agentbrowser", "0.1.0", server.WithToolHandlerMiddleware(p.metricsMiddleware))
 
 	// browser_map
 	s.AddTool(mcp.NewTool("browser_map",
@@ -261,6 +261,36 @@ func (p *MCPProtocol) Start(ctx context.Context) error {
 }
 
 func (p *MCPProtocol) Stop(ctx context.Context) error { return nil }
+
+// metricsMiddleware times every tool call and publishes a tool.call event for
+// the observability plugin. It also records the size of the returned text as a
+// rough token count.
+func (p *MCPProtocol) metricsMiddleware(next server.ToolHandlerFunc) server.ToolHandlerFunc {
+	return func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		name := req.Params.Name
+		start := time.Now()
+		res, err := next(ctx, req)
+		status := "ok"
+		if err != nil {
+			status = "error"
+		}
+		tokens := 0
+		if res != nil {
+			for _, c := range res.Content {
+				if tc, ok := c.(mcp.TextContent); ok {
+					tokens += len(tc.Text)
+				}
+			}
+		}
+		p.publish("tool.call", map[string]any{
+			"tool":        name,
+			"duration_ms": time.Since(start).Milliseconds(),
+			"status":      status,
+			"tokens":      tokens / 4,
+		})
+		return res, err
+	}
+}
 
 // formatState formats a PageState as a numbered list.
 func formatState(state contracts.PageState) string {

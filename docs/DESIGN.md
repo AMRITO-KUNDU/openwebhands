@@ -77,7 +77,7 @@ This is where a browser for LLMs wins or loses.
 
 ## 5. Capability surface
 
-Implemented (v0.3):
+Implemented (v0.4):
 
 | Tool | Purpose |
 |------|---------|
@@ -93,7 +93,13 @@ Implemented (v0.3):
 | `browser_storage_save` / `browser_storage_load` | Persist and restore a session (cookies + localStorage) |
 
 Plugins also provide observability: `observer-metrics` exposes Prometheus
-`/metrics` and `/healthz`; `observer-network` logs bus events.
+`/metrics` and `/healthz` with per-tool call counts, latency and token totals;
+`observer-network` logs bus events.
+
+The browser connects **lazily** on first use, so the server starts and answers
+`tools/list` before a browser is reachable. `browser_snapshot` handles are
+clickable: elements are resolved by ARIA role + accessible name, which survives
+DOM churn (the re-resolve resilience item).
 
 Roadmap (planned):
 
