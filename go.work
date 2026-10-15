@@ -11,6 +11,8 @@ use (
 	./plugins/browser-lightpanda
 	./plugins/mapper-zerodom
 	./plugins/observer-network
+	./plugins/session-state
+	./plugins/observer-metrics
 	./plugins/protocol-mcp
 	./plugins/protocol-stdio
 )

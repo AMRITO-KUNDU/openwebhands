@@ -77,18 +77,23 @@ This is where a browser for LLMs wins or loses.
 
 ## 5. Capability surface
 
-Implemented (v0.2):
+Implemented (v0.3):
 
 | Tool | Purpose |
 |------|---------|
 | `browser_navigate` | Go to a URL |
-| `browser_read` | Read page text (capped, pageable) |
+| `browser_read` | Read page text (capped, pageable); prefers the engine's native Markdown |
+| `browser_snapshot` | Accessibility tree as compact text (roles + names) |
 | `browser_map` | List interactive elements (indexed) |
 | `browser_fill` | Fill a field by handle |
 | `browser_click` | Click an element by handle |
 | `browser_wait` | Wait for a JS condition (resilience) |
 | `browser_back` / `browser_forward` | History navigation |
 | `browser_reload` | Reload |
+| `browser_storage_save` / `browser_storage_load` | Persist and restore a session (cookies + localStorage) |
+
+Plugins also provide observability: `observer-metrics` exposes Prometheus
+`/metrics` and `/healthz`; `observer-network` logs bus events.
 
 Roadmap (planned):
 

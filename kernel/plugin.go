@@ -13,6 +13,8 @@ type Plugin interface {
 	Stop(ctx context.Context) error
 }
 
+// Dependencies is the dependency-injection surface handed to every plugin at
+// Init. Add a capability here and any plugin can consume it.
 type Dependencies struct {
 	Browser    contracts.Browser
 	Mapper     contracts.PageMapper
@@ -20,4 +22,5 @@ type Dependencies struct {
 	LLM        contracts.LLM
 	Bus        contracts.EventBus
 	Tab        contracts.Tab
+	Session    contracts.SessionStore
 }

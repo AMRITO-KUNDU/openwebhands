@@ -240,6 +240,12 @@ func (m *ZeroDOMMapper) Read(ctx context.Context, tab contracts.Tab, opts contra
 		title = info.Title
 	}
 
+	// Prefer the engine's native Markdown (Lightpanda's LP domain) when present —
+	// no external HTML-to-Markdown step, and it reflects post-JS state.
+	if md, ok := nativeMarkdown(ctx, lightpandaTab); ok && strings.TrimSpace(md) != "" {
+		return fitContent(url, title, md, opts), nil
+	}
+
 	selector := "body"
 	if opts.Selector != "" {
 		selector = opts.Selector
@@ -279,6 +285,109 @@ func (m *ZeroDOMMapper) Read(ctx context.Context, tab contracts.Tab, opts contra
 		Truncated:  truncated,
 		TotalChars: total,
 	}, nil
+}
+
+// Snapshot returns the page's accessibility tree as compact text (role + name)
+// via CDP — the engine-native, LLM-friendly view of a page.
+func (m *ZeroDOMMapper) Snapshot(ctx context.Context, tab contracts.Tab) (string, error) {
+	lt, ok := tab.(*browser.LightpandaTab)
+	if !ok {
+		return "", fmt.Errorf("tab is not a LightpandaTab")
+	}
+	raw, err := lt.Page.Call(ctx, string(lt.Page.SessionID), "Accessibility.getFullAXTree", map[string]any{})
+	if err != nil {
+		return "", fmt.Errorf("accessibility tree: %w", err)
+	}
+	var resp axResponse
+	if err := json.Unmarshal(raw, &resp); err != nil {
+		return "", fmt.Errorf("parsing accessibility tree: %w", err)
+	}
+	var sb strings.Builder
+	for _, n := range resp.Nodes {
+		if n.Ignored {
+			continue
+		}
+		role := asString(n.Role.Value)
+		name := asString(n.Name.Value)
+		if name == "" || role == "" || role == "generic" || role == "none" || role == "InlineTextBox" {
+			continue
+		}
+		fmt.Fprintf(&sb, "%s '%s'\n", role, name)
+	}
+	return sb.String(), nil
+}
+
+// nativeMarkdown asks the browser engine for Markdown directly (Lightpanda).
+func nativeMarkdown(ctx context.Context, tab *browser.LightpandaTab) (string, bool) {
+	raw, err := tab.Page.Call(ctx, string(tab.Page.SessionID), "LP.getMarkdown", map[string]any{})
+	if err != nil {
+		return "", false
+	}
+	var s string
+	if json.Unmarshal(raw, &s) == nil && s != "" {
+		return s, true
+	}
+	var obj struct {
+		Markdown string `json:"markdown"`
+	}
+	if json.Unmarshal(raw, &obj) == nil && obj.Markdown != "" {
+		return obj.Markdown, true
+	}
+	return "", false
+}
+
+// fitContent applies offset and the token budget to page text.
+func fitContent(url, title, text string, opts contracts.ReadOptions) contracts.PageContent {
+	total := len(text)
+	if opts.Offset > 0 {
+		if opts.Offset >= total {
+			text = ""
+		} else {
+			text = text[opts.Offset:]
+		}
+	}
+	max := opts.MaxChars
+	if max <= 0 {
+		max = 8000
+	}
+	truncated := false
+	if len(text) > max {
+		text = text[:max]
+		truncated = true
+	}
+	return contracts.PageContent{
+		URL:        url,
+		Title:      title,
+		Text:       text,
+		Tokens:     len(text) / 4,
+		Truncated:  truncated,
+		TotalChars: total,
+	}
+}
+
+// asString extracts a string from a CDP value union.
+func asString(v any) string {
+	if s, ok := v.(string); ok {
+		return s
+	}
+	return ""
+}
+
+type axValue struct {
+	Type  string `json:"type"`
+	Value any    `json:"value"`
+}
+
+type axNode struct {
+	NodeID  int     `json:"nodeId"`
+	Ignored bool    `json:"ignored"`
+	Role    axValue `json:"role"`
+	Name    axValue `json:"name"`
+	Value   axValue `json:"value"`
+}
+
+type axResponse struct {
+	Nodes []axNode `json:"nodes"`
 }
 
 // Diff computes the difference between two page states.

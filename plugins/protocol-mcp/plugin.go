@@ -20,6 +20,7 @@ type MCPProtocol struct {
 	dispatcher contracts.ActionDispatcher
 	tab        contracts.Tab
 	bus        contracts.EventBus
+	session    contracts.SessionStore
 }
 
 func (p *MCPProtocol) Name() string { return "protocol-mcp" }
@@ -40,6 +41,7 @@ func (p *MCPProtocol) Init(ctx context.Context, deps kernel.Dependencies) error 
 	p.dispatcher = deps.Dispatcher
 	p.tab = deps.Tab
 	p.bus = deps.Bus
+	p.session = deps.Session
 	return nil
 }
 
@@ -204,6 +206,55 @@ func (p *MCPProtocol) Start(ctx context.Context) error {
 		u, _ := p.tab.URL(ctx)
 		p.publish("navigate.after", map[string]any{"url": u, "action": "reload"})
 		return mcp.NewToolResultText("URL: " + u), nil
+	})
+
+	// browser_snapshot - accessibility tree as compact text
+	s.AddTool(mcp.NewTool("browser_snapshot",
+		mcp.WithDescription("Return the page's accessibility tree as compact text (roles + names). An engine-native, LLM-friendly view of a page for understanding it."),
+	), func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		txt, err := p.mapper.Snapshot(ctx, p.tab)
+		if err != nil {
+			return nil, err
+		}
+		return mcp.NewToolResultText(txt), nil
+	})
+
+	// browser_storage_save - persist cookies + localStorage
+	s.AddTool(mcp.NewTool("browser_storage_save",
+		mcp.WithDescription("Save the current session (cookies + localStorage) to a file, so it can be restored later instead of logging in again."),
+		mcp.WithString("path", mcp.Required(), mcp.Description("File path to write the session to")),
+	), func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		if p.session == nil {
+			return nil, fmt.Errorf("session store is not available")
+		}
+		path := req.GetString("path", "")
+		if path == "" {
+			return nil, fmt.Errorf("path is required")
+		}
+		st, err := p.session.Save(ctx, path)
+		if err != nil {
+			return nil, err
+		}
+		p.publish("session.saved", map[string]any{"path": path, "cookies": len(st.Cookies)})
+		return mcp.NewToolResultText(fmt.Sprintf("saved %d cookies to %s", len(st.Cookies), path)), nil
+	})
+
+	// browser_storage_load - restore a saved session
+	s.AddTool(mcp.NewTool("browser_storage_load",
+		mcp.WithDescription("Restore a previously saved session (cookies + localStorage) from a file."),
+		mcp.WithString("path", mcp.Required(), mcp.Description("File path to read the session from")),
+	), func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		if p.session == nil {
+			return nil, fmt.Errorf("session store is not available")
+		}
+		path := req.GetString("path", "")
+		if path == "" {
+			return nil, fmt.Errorf("path is required")
+		}
+		if err := p.session.Load(ctx, path); err != nil {
+			return nil, err
+		}
+		return mcp.NewToolResultText("session restored from " + path), nil
 	})
 
 	return server.ServeStdio(s)

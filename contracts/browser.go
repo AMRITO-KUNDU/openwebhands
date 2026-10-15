@@ -11,11 +11,15 @@ type Browser interface {
 	NewTab(ctx context.Context) (Tab, error)
 	Tabs(ctx context.Context) ([]Tab, error)
 	SendCDP(ctx context.Context, tab Tab, method string, params any) (any, error)
+
+	// Cookies back session persistence.
+	GetCookies(ctx context.Context) ([]Cookie, error)
+	SetCookies(ctx context.Context, cookies []Cookie) error
 }
 
 // Tab is the surface an agent drives. It covers navigation (including history),
-// reading state, and waiting for conditions — the primitives a "browser for
-// LLMs" needs to move across multiple pages, not just scrape one.
+// reading state, evaluating script, and waiting for conditions — the primitives a
+// "browser for LLMs" needs to move across multiple pages, not just scrape one.
 type Tab interface {
 	ID() string
 	Navigate(ctx context.Context, url string) error
@@ -26,6 +30,9 @@ type Tab interface {
 	Back(ctx context.Context) error
 	Forward(ctx context.Context) error
 	Reload(ctx context.Context) error
+
+	// Eval runs a JavaScript expression and returns its value as a string.
+	Eval(ctx context.Context, js string) (string, error)
 
 	// WaitFor blocks until the JavaScript expression `condition` evaluates to a
 	// truthy value, or the timeout elapses. This is the primary resilience tool:

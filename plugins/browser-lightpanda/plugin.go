@@ -91,6 +91,50 @@ func (b *LightpandaBrowser) SendCDP(ctx context.Context, tab contracts.Tab, meth
 	return nil, fmt.Errorf("SendCDP is not implemented; use the high-level Browser/Tab API")
 }
 
+// GetCookies returns all cookies visible to the browser.
+func (b *LightpandaBrowser) GetCookies(ctx context.Context) ([]contracts.Cookie, error) {
+	if b.browser == nil {
+		return nil, fmt.Errorf("browser not connected")
+	}
+	cs, err := b.browser.GetCookies()
+	if err != nil {
+		return nil, err
+	}
+	out := make([]contracts.Cookie, 0, len(cs))
+	for _, c := range cs {
+		out = append(out, contracts.Cookie{
+			Name:     c.Name,
+			Value:    c.Value,
+			Domain:   c.Domain,
+			Path:     c.Path,
+			Expires:  float64(c.Expires),
+			HTTPOnly: c.HTTPOnly,
+			Secure:   c.Secure,
+		})
+	}
+	return out, nil
+}
+
+// SetCookies applies cookies to the browser.
+func (b *LightpandaBrowser) SetCookies(ctx context.Context, cookies []contracts.Cookie) error {
+	if b.browser == nil {
+		return fmt.Errorf("browser not connected")
+	}
+	params := make([]*proto.NetworkCookieParam, 0, len(cookies))
+	for _, c := range cookies {
+		params = append(params, &proto.NetworkCookieParam{
+			Name:     c.Name,
+			Value:    c.Value,
+			Domain:   c.Domain,
+			Path:     c.Path,
+			HTTPOnly: c.HTTPOnly,
+			Secure:   c.Secure,
+			Expires:  proto.TimeSinceEpoch(c.Expires),
+		})
+	}
+	return b.browser.SetCookies(params)
+}
+
 // Close shuts down the underlying browser.
 func (b *LightpandaBrowser) Close(ctx context.Context) error {
 	if b.browser != nil {
@@ -114,6 +158,18 @@ func (t *LightpandaTab) URL(ctx context.Context) (string, error) {
 		return "", err
 	}
 	return info.URL, nil
+}
+
+// Eval runs a JavaScript expression and returns its value as a string.
+func (t *LightpandaTab) Eval(ctx context.Context, js string) (string, error) {
+	res, err := t.Page.Context(ctx).Eval(js)
+	if err != nil {
+		return "", err
+	}
+	if res == nil {
+		return "", nil
+	}
+	return res.Value.Str(), nil
 }
 
 // Close closes the tab.

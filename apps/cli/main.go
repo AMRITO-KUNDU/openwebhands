@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"strconv"
 	"strings"
 
 	"agentbrowser/contracts"
@@ -15,8 +16,10 @@ import (
 	navigate "agentbrowser/plugins/action-navigate"
 	browser "agentbrowser/plugins/browser-lightpanda"
 	mapper "agentbrowser/plugins/mapper-zerodom"
+	metrics "agentbrowser/plugins/observer-metrics"
 	observer "agentbrowser/plugins/observer-network"
 	mcp "agentbrowser/plugins/protocol-mcp"
+	session "agentbrowser/plugins/session-state"
 )
 
 // Version is overridden at build time via -ldflags "-X main.Version=...".
@@ -29,6 +32,7 @@ type Config struct {
 	CDPURL      string
 	PinchTabURL string
 	Headless    bool
+	MetricsPort int
 }
 
 func defaults() Config {
@@ -37,13 +41,13 @@ func defaults() Config {
 		CDPURL:      "ws://127.0.0.1:9222",
 		PinchTabURL: "http://127.0.0.1:8080",
 		Headless:    true,
+		MetricsPort: 9090,
 	}
 }
 
 // applyFile parses a simple flat "key: value" YAML file (the format used by
 // profiles/default.yaml and config.yaml). Nested sections are ignored; only the
-// flat keys the binary understands are read. This keeps the binary dependency
-// free while still honouring the documented config file.
+// flat keys the binary understands are read.
 func (c *Config) applyFile(path string) {
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -54,7 +58,6 @@ func (c *Config) applyFile(path string) {
 		if line == "" || strings.HasPrefix(line, "#") || strings.HasPrefix(line, "-") {
 			continue
 		}
-		// Ignore indented (nested) lines.
 		if len(line) > 0 && (line[0] == ' ' || line[0] == '\t') {
 			continue
 		}
@@ -73,6 +76,10 @@ func (c *Config) applyFile(path string) {
 			c.PinchTabURL = val
 		case "headless":
 			c.Headless = val == "true"
+		case "metrics_port":
+			if n, err := strconv.Atoi(val); err == nil {
+				c.MetricsPort = n
+			}
 		}
 	}
 }
@@ -89,6 +96,11 @@ func (c *Config) applyEnv() {
 	}
 	if v := os.Getenv("HEADLESS"); v != "" {
 		c.Headless = v == "true"
+	}
+	if v := os.Getenv("METRICS_PORT"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil {
+			c.MetricsPort = n
+		}
 	}
 }
 
@@ -116,8 +128,8 @@ func main() {
 	cfg := loadConfig(*configPath)
 	bus := kernel.NewBus()
 
-	log.Printf("agentbrowser %s | browser_mode=%s cdp_url=%s pinchtab_url=%s headless=%v",
-		Version, cfg.BrowserMode, cfg.CDPURL, cfg.PinchTabURL, cfg.Headless)
+	log.Printf("agentbrowser %s | browser_mode=%s cdp_url=%s pinchtab_url=%s headless=%v metrics_port=%d",
+		Version, cfg.BrowserMode, cfg.CDPURL, cfg.PinchTabURL, cfg.Headless, cfg.MetricsPort)
 
 	// Browser plugin.
 	browserInst := browser.NewLightpandaBrowser(cfg.CDPURL)
@@ -147,7 +159,18 @@ func main() {
 		Bus:        bus,
 	}
 
-	// Observer plugin (subscribes to bus events).
+	// session-state plugin: provides contracts.SessionStore to the rest.
+	sess := &session.SessionState{}
+	if err := sess.Init(ctx, deps); err != nil {
+		log.Fatalf("failed to init session-state: %v", err)
+	}
+	if err := sess.Start(ctx); err != nil {
+		log.Fatalf("failed to start session-state: %v", err)
+	}
+	defer sess.Stop(ctx)
+	deps.Session = sess
+
+	// Observer plugins: bus subscribers.
 	obs := &observer.NetworkObserver{}
 	if err := obs.Init(ctx, deps); err != nil {
 		log.Fatalf("failed to init observer: %v", err)
@@ -156,6 +179,15 @@ func main() {
 		log.Fatalf("failed to start observer: %v", err)
 	}
 	defer obs.Stop(ctx)
+
+	met := metrics.New(cfg.MetricsPort)
+	if err := met.Init(ctx, deps); err != nil {
+		log.Fatalf("failed to init metrics: %v", err)
+	}
+	if err := met.Start(ctx); err != nil {
+		log.Fatalf("failed to start metrics: %v", err)
+	}
+	defer met.Stop(ctx)
 
 	// MCP protocol plugin (serves stdio; blocks until EOF).
 	proto := &mcp.MCPProtocol{}
