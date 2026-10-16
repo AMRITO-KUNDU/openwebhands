@@ -2,6 +2,7 @@ package browser
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net"
@@ -579,7 +580,7 @@ func (t *LightpandaTab) Act(ctx context.Context, identifier string, fn func(*rod
 		if err := t.Ensure(ctx); err != nil {
 			return err
 		}
-		el, err := t.ResolveElement(identifier)
+		el, err := t.ResolveElement(ctx, identifier)
 		if err != nil {
 			return err
 		}
@@ -617,20 +618,57 @@ func retry(ctx context.Context, attempts int, fn func() error) error {
 
 // ResolveElement turns a stored handle identifier into a rod element. Handles:
 //
-//	"/xpath..."   → XPath lookup
+//	"/xpath..."    → XPath lookup
 //	"ax:role|name" → resolve by ARIA role + accessible name (re-resolves after
-//	                 a re-render, so it survives DOM churn)
-//	otherwise     → PinchTab ref (data-pinchtab-ref attribute)
-func (t *LightpandaTab) ResolveElement(identifier string) (*rod.Element, error) {
+//	                  a re-render, so it survives DOM churn)
+//	"deep:[...]"   → walk into iframes / shadow roots to the element
+//	otherwise      → PinchTab ref (data-pinchtab-ref attribute)
+func (t *LightpandaTab) ResolveElement(ctx context.Context, identifier string) (*rod.Element, error) {
 	switch {
 	case strings.HasPrefix(identifier, "/"):
 		return t.Page.ElementX(identifier)
 	case strings.HasPrefix(identifier, "ax:"):
 		role, name := splitAX(identifier)
 		return t.findByRoleName(role, name)
+	case strings.HasPrefix(identifier, contracts.DeepPrefix):
+		return t.resolveDeep(ctx, identifier)
 	default:
 		return t.Page.Element(fmt.Sprintf("[data-pinchtab-ref=%q]", identifier))
 	}
+}
+
+// resolveDeep resolves a deep: locator — an element reached through iframes
+// and/or shadow roots — into a real rod element via its CDP object id. Because
+// it is a real element, ordinary mouse and keyboard actions work on it.
+func (t *LightpandaTab) resolveDeep(ctx context.Context, identifier string) (*rod.Element, error) {
+	steps, ok := contracts.DecodeDeep(identifier)
+	if !ok {
+		return nil, fmt.Errorf("bad deep locator")
+	}
+	stepsJSON, err := json.Marshal(steps)
+	if err != nil {
+		return nil, err
+	}
+	js := fmt.Sprintf(`() => {
+		let root = document;
+		const steps = %s;
+		for (const st of steps) {
+			const el = root.querySelector(st.s);
+			if (!el) return null;
+			if (st.t === 'f') { root = el.contentDocument; if (!root) return null; }
+			else if (st.t === 's') { root = el.shadowRoot; if (!root) return null; }
+			else { root = el; }
+		}
+		return root;
+	}`, string(stepsJSON))
+	res, err := t.Page.Evaluate(&rod.EvalOptions{JS: js, ByValue: false})
+	if err != nil {
+		return nil, err
+	}
+	if res == nil || res.ObjectID == "" {
+		return nil, fmt.Errorf("deep element not found")
+	}
+	return t.Page.ElementFromObject(res)
 }
 
 // asJSFunc turns a bare JS expression into a function definition, because the

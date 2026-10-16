@@ -29,7 +29,7 @@ func (a *FormAction) resolve(ctx context.Context, tab contracts.Tab, handle stri
 	if err := lt.Ensure(ctx); err != nil {
 		return nil, err
 	}
-	el, err := lt.ResolveElement(identifier)
+	el, err := lt.ResolveElement(ctx, identifier)
 	if err != nil {
 		return nil, err
 	}

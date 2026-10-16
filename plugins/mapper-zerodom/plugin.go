@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -92,69 +93,111 @@ func (m *ZeroDOMMapper) syncPage(url string) {
 	m.lastURL = url
 }
 
-// Find searches the page for elements matching query and returns them with
-// stable refs. by is "text" (default), "regex" or "role". It is a locator
-// primitive: it reports what matches and never decides which to use — that
-// choice belongs to the caller (Article XIII).
-func (m *ZeroDOMMapper) Find(ctx context.Context, tab contracts.Tab, query, by string) ([]contracts.Element, error) {
-	if by == "" {
-		by = "text"
-	}
-	js := fmt.Sprintf(`() => {
-		const q = %q, by = %q;
-		const norm = s => (s || '').trim().replace(/\s+/g, ' ');
-		const re = by === 'regex' ? new RegExp(q, 'i') : null;
-		const xp = el => {
-			if (el.id) return '//*[@id="' + el.id + '"]';
-			const parts = [];
-			while (el && el.nodeType === 1 && el !== document.documentElement) {
-				let i = 1, s = el.previousElementSibling;
-				while (s) { if (s.tagName === el.tagName) i++; s = s.previousElementSibling; }
-				parts.unshift(el.tagName.toLowerCase() + '[' + i + ']');
-				el = el.parentElement;
-			}
-			return '/html/' + parts.join('/');
-		};
-		const out = [];
-		for (const el of document.querySelectorAll('*')) {
+// deepScanJS walks the document, every open shadow root and every same-origin
+// iframe, and returns interactive elements with a re-resolvable step path. This
+// is what lets the mapper see past the top document (Article I, extended).
+const deepScanJS = `() => {
+	const tags = new Set(['a','button','input','select','textarea','option']);
+	const roles = new Set(['button','link','textbox','checkbox','radio','combobox','menuitem','tab','switch','searchbox','slider','spinbutton']);
+	const norm = s => (s || '').trim().replace(/\s+/g, ' ');
+	const cssPath = el => {
+		const parts = [];
+		while (el && el.nodeType === 1) {
+			const tag = el.tagName.toLowerCase();
+			let i = 1, s = el.previousElementSibling;
+			while (s) { if (s.tagName === el.tagName) i++; s = s.previousElementSibling; }
+			parts.unshift(tag + ':nth-of-type(' + i + ')');
+			el = el.parentElement;
+		}
+		return parts.join(' > ');
+	};
+	const out = [];
+	const walk = (root, steps, depth) => {
+		if (depth > 6 || out.length >= 80) return;
+		let els;
+		try { els = root.querySelectorAll('*'); } catch (e) { return; }
+		for (const el of els) {
+			if (out.length >= 80) return;
 			const tag = el.tagName.toLowerCase();
 			const role = el.getAttribute('role') || tag;
 			const name = norm(el.getAttribute('aria-label') || el.value || el.textContent || '');
-			let hit = false;
-			if (by === 'role') hit = role === q;
-			else if (by === 'regex') hit = re.test(name);
-			else hit = name.includes(q);
-			if (!hit || !name) continue;
-			out.push({ role: role, name: name, xpath: xp(el) });
-			if (out.length >= 25) break;
+			if ((tags.has(tag) || roles.has(role)) && name) {
+				out.push({ role: role, name: name, steps: steps.concat([{ t: 'e', s: cssPath(el) }]) });
+			}
+			if (el.shadowRoot) walk(el.shadowRoot, steps.concat([{ t: 's', s: cssPath(el) }]), depth + 1);
+			if (tag === 'iframe') {
+				try { const d = el.contentDocument; if (d) walk(d, steps.concat([{ t: 'f', s: cssPath(el) }]), depth + 1); } catch (e) {}
+			}
 		}
-		return JSON.stringify(out);
-	}`, query, by)
+	};
+	walk(document, [], 0);
+	return JSON.stringify(out);
+}`
 
-	raw, err := tab.Eval(ctx, js)
+type deepElem struct {
+	Role  string               `json:"role"`
+	Name  string               `json:"name"`
+	Steps []contracts.DeepStep `json:"steps"`
+}
+
+// deepScan returns every interactive element reachable through shadow roots and
+// same-origin iframes, each with a step path that can be re-resolved later.
+func (m *ZeroDOMMapper) deepScan(ctx context.Context, tab contracts.Tab) ([]deepElem, error) {
+	raw, err := tab.Eval(ctx, deepScanJS)
 	if err != nil {
 		return nil, err
 	}
 	if raw == "" {
 		return nil, nil
 	}
-	var found []struct {
-		Role  string `json:"role"`
-		Name  string `json:"name"`
-		XPath string `json:"xpath"`
+	var out []deepElem
+	if err := json.Unmarshal([]byte(raw), &out); err != nil {
+		return nil, fmt.Errorf("parsing deep scan: %w", err)
 	}
-	if err := json.Unmarshal([]byte(raw), &found); err != nil {
-		return nil, fmt.Errorf("parsing find results: %w", err)
+	return out, nil
+}
+
+// Find searches the page for elements matching query and returns them with
+// stable refs. by is "text" (default), "regex" or "role". It is a locator
+// primitive: it reports what matches and never decides which to use — that
+// choice belongs to the caller (Article XIII). It sees into shadow roots and
+// same-origin iframes.
+func (m *ZeroDOMMapper) Find(ctx context.Context, tab contracts.Tab, query, by string) ([]contracts.Element, error) {
+	if by == "" {
+		by = "text"
 	}
-	out := make([]contracts.Element, 0, len(found))
-	for _, f := range found {
-		ref := m.refFor(f.Name)
-		m.HandleMap[ref] = f.XPath
+	all, err := m.deepScan(ctx, tab)
+	if err != nil {
+		return nil, err
+	}
+	var re *regexp.Regexp
+	if by == "regex" {
+		re, err = regexp.Compile("(?i)" + query)
+		if err != nil {
+			return nil, fmt.Errorf("bad regex: %w", err)
+		}
+	}
+	out := make([]contracts.Element, 0, 8)
+	for _, d := range all {
+		var hit bool
+		switch by {
+		case "role":
+			hit = d.Role == query
+		case "regex":
+			hit = re.MatchString(d.Name)
+		default:
+			hit = strings.Contains(d.Name, query)
+		}
+		if !hit {
+			continue
+		}
+		ref := m.refFor(d.Name)
+		m.HandleMap[ref] = contracts.EncodeDeep(d.Steps)
 		m.PinchtabRefs[ref] = true
-		out = append(out, contracts.Element{
-			Handle: ref, Role: f.Role, Name: f.Name,
-			Attrs: map[string]string{"xpath": f.XPath},
-		})
+		out = append(out, contracts.Element{Handle: ref, Role: d.Role, Name: d.Name})
+		if len(out) >= 25 {
+			break
+		}
 	}
 	return out, nil
 }
@@ -296,6 +339,28 @@ func (m *ZeroDOMMapper) mapWithRod(ctx context.Context, lightpandaTab *browser.L
 			Value:  node.NodeValue,
 			Attrs:  map[string]string{"xpath": xpath},
 		})
+	}
+
+	// Deep pass: elements inside shadow roots and same-origin iframes, which a
+	// top-document query cannot reach.
+	seen := make(map[string]bool, len(contractElements))
+	for _, e := range contractElements {
+		seen[e.Name] = true
+	}
+	if deep, derr := m.deepScan(ctx, lightpandaTab); derr == nil {
+		for _, d := range deep {
+			if len(d.Steps) <= 1 || seen[d.Name] {
+				continue // top-level is already covered by the rod pass
+			}
+			seen[d.Name] = true
+			h := m.refFor(d.Name)
+			m.HandleMap[h] = contracts.EncodeDeep(d.Steps)
+			m.PinchtabRefs[h] = true
+			contractElements = append(contractElements, contracts.Element{
+				Handle: h, Role: d.Role, Name: d.Name,
+				Attrs: map[string]string{"deep": "true"},
+			})
+		}
 	}
 
 	return contracts.PageState{

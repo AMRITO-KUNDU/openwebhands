@@ -22,8 +22,9 @@ not screenshots. Structured, deterministic, cheap, no vision model needed.
 
 **II. Numbered, addressable elements.** Every interactive element gets a stable
 ref; the agent says "click 3", never "author a selector". Refs survive
-re-renders and repeated reads. *(Borrowed from: browser-use; our own stability
-layer.)*
+re-renders and repeated reads — and reach past the top document, into iframes
+and shadow roots, because that is where real sites hide their controls.
+*(Borrowed from: browser-use; our own stability and depth layer.)*
 
 **III. Deterministic where you can, AI only where you must.** Prefer plain
 selectors and code; drop to a model only where selectors rot. Extraction by CSS
@@ -95,6 +96,7 @@ than a first-rate browser. *(Our own.)*
 | Semantic find / observe | Stagehand, Playwright MCP | done |
 | Request blocking (determinism) | Playwright MCP | done (full mock planned) |
 | Device emulation | Playwright MCP, Chrome DevTools MCP | done |
+| Deep locators (iframes, shadow DOM) | Playwright MCP, Stagehand | done |
 | PDF export | Playwright MCP | done |
 | Event/watchdog layer (console, network, dialogs) | browser-use | done |
 | Screenshot / vision readiness | Playwright MCP, Skyvern | done |

@@ -33,7 +33,7 @@ behaviour, not browser behaviour.
 | **Actionability waits + retry/re-resolve** | Stagehand (self-healing), browser-use | **have (v0.11)** | — |
 | **Network interception / mocking** | Playwright MCP | no | **P1** |
 | **Semantic find / observe** | Stagehand, Playwright MCP `find` | no | **P1** |
-| **Deep locators (iframes, shadow DOM)** | Playwright MCP, Stagehand | partial | **P1** |
+| **Deep locators (iframes, shadow DOM)** | Playwright MCP, Stagehand | **have (v0.13)** | — |
 | **HTTP transport + A2A** | Playwright MCP, others | no (stdio only) | **P1** |
 | PDF export | Playwright MCP | no | P2 |
 | Tracing / action recording | Playwright MCP, Chrome DevTools MCP | no | P2 |
@@ -69,9 +69,10 @@ the single biggest ergonomics win for a coding agent: instead of mapping the who
 page, the agent asks "which element is the login button?" Deterministic text/regex
 first; an optional LLM path (LLM-as-function, never a loop) for fuzzy matches.
 
-**4. Deep locators.** Address elements inside iframes and closed shadow DOM.
-Playwright MCP and Stagehand both handle nested frames; ours only reaches the top
-document. Real sites (payment widgets, embedded checkouts) need this.
+**4. Deep locators.** *(done, v0.13)* `map` and `find` now traverse open shadow
+roots and same-origin iframes, and deep handles resolve to a real element so
+normal mouse/keyboard actions work inside them. Closed shadow roots remain out
+of reach, as they are for every rival that reads the DOM.
 
 **5. HTTP transport + A2A.** Today we speak MCP over stdio and a Unix socket. A
 shared HTTP transport lets many agents use one daemon, and A2A lets one agent
