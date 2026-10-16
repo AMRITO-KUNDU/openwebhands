@@ -1,0 +1,13 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: agentbrowser-config
+  namespace: agentbrowser
+data:
+  # The browser runs as a sidecar in the same pod, so this is loopback.
+  CDP_URL: "ws://127.0.0.1:9222"
+  HEADLESS: "true"
+  # Ingress rewrites the Host header; without this the MCP endpoint answers 403.
+  AGENTBROWSER_ALLOW_LOCALHOST: "true"
+  AGENTBROWSER_MAX_WORKSPACES: "50"
+  AGENTBROWSER_WORKSPACE_IDLE_MINUTES: "30"

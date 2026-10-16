@@ -79,6 +79,7 @@ It is the browser *for* agents, not another agent. The framework carries the har
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | The module map. |
 | [docs/PLUGINS.md](docs/PLUGINS.md) | How to write a plugin. |
 | [docs/API.md](docs/API.md) | MCP tools, Go contracts, CLI and Python SDK reference. |
+| [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) | Deploying it: auth, TLS, probes, sizing, scaling and the known limits. |
 | [docs/RUNBOOK.md](docs/RUNBOOK.md) | Run the live end-to-end test against a real browser. |
 | [docs/PRINCIPLES-AUDIT.md](docs/PRINCIPLES-AUDIT.md) | How the code measures against the principles — including the gaps. |
 | [docs/BENCHMARK.md](docs/BENCHMARK.md) | How to produce a measured number. |

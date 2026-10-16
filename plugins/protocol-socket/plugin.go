@@ -147,7 +147,12 @@ func (p *Protocol) Stop(ctx context.Context) error {
 
 func (p *Protocol) serveConn(ctx context.Context, conn net.Conn) {
 	defer conn.Close()
-	ctx = contracts.WithClientID(ctx, fmt.Sprintf("conn-%d", atomic.AddInt64(&connCounter, 1)))
+	id := fmt.Sprintf("conn-%d", atomic.AddInt64(&connCounter, 1))
+	ctx = contracts.WithClientID(ctx, id)
+	// Free this client's workspace (and its tab) when it goes away.
+	if p.workspaces != nil {
+		defer p.workspaces.Release(id)
+	}
 	sc := bufio.NewScanner(conn)
 	sc.Buffer(make([]byte, 0, 64*1024), 8*1024*1024)
 	for sc.Scan() {

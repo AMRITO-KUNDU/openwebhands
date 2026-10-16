@@ -1,0 +1,17 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: agentbrowser
+  namespace: agentbrowser
+  labels:
+    app.kubernetes.io/name: agentbrowser
+spec:
+  selector:
+    app.kubernetes.io/name: agentbrowser
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+    - name: metrics
+      port: 9090
+      targetPort: metrics

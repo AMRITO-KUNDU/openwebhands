@@ -93,6 +93,7 @@ than a first-rate browser. *(Our own.)*
 | MCP over stdio | Playwright MCP, browser-use | done |
 | MCP over Streamable HTTP (shared daemon) | Playwright MCP | done |
 | Per-client workspaces (isolated tab + refs) | — (nobody) | done |
+| Deployment hardening (auth, TLS, probes, limits) | our own | done |
 | Go SDK / embeddable library | — (nobody) | done |
 | Per-tool metrics | our own | done |
 | Plugin architecture (contracts/kernel) | our own | done |

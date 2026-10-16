@@ -18,6 +18,7 @@ downstream of it.
 
 | Document | What it is |
 |---|---|
+| [DEPLOYMENT.md](DEPLOYMENT.md) | Deploying it: auth, TLS, probes, sizing, scaling, upgrading, and the known limits. |
 | [RUNBOOK.md](RUNBOOK.md) | Run the live end-to-end test against a real browser. |
 | [DEVELOPMENT.md](DEVELOPMENT.md) | Local development. |
 | [PRODUCTION.md](PRODUCTION.md) | Deploying it. |

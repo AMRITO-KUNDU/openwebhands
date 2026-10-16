@@ -11,6 +11,32 @@ versions until 1.0.
 
 Nothing yet.
 
+## [0.20.0]
+
+### Added
+- **Enterprise deployment surface** for `mcp-http`: bearer-token authentication
+  (constant-time, `/healthz` and `/readyz` open), optional TLS, request timeouts,
+  an `X-Request-Id` on every response, and a graceful shutdown that drains.
+- **Health and readiness endpoints**, and an `agentbrowser healthcheck` command
+  that works in a distroless image — no shell, no curl.
+- **Workspace lifecycle**: idle workspaces are reaped and their tabs closed, the
+  socket daemon releases a client's workspace on disconnect, and
+  `AGENTBROWSER_MAX_WORKSPACES` caps concurrency. Without this a long-running
+  daemon leaked a tab per client that ever connected.
+- **Deployment artefacts**: a distroless, non-root `Dockerfile` with a
+  healthcheck; `docker-compose.yml` with a Chrome sidecar; and Kubernetes
+  manifests (Deployment with a Chrome sidecar, Service, ConfigMap, Secret, HPA,
+  PDB, NetworkPolicy).
+- **CI**: a release workflow (multi-arch binaries, multi-arch image with
+  provenance and SBOM, checksums) and a security workflow (govulncheck, weekly),
+  plus Dependabot.
+- `docs/DEPLOYMENT.md`, the operator guide.
+
+### Changed
+- `docs/PRODUCTION.md` is now a pointer to `DEPLOYMENT.md`, which is accurate;
+  the old guide described a deployment shape the project did not have.
+- `SECURITY.md` no longer claims the HTTP transport has no authentication.
+
 ## [0.18.0]
 
 ### Added

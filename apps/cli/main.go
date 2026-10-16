@@ -5,12 +5,14 @@ import (
 	"flag"
 	"fmt"
 	"log"
+	"net/http"
 	"os"
 	"os/signal"
 	"strconv"
 	"strings"
 	"sync"
 	"syscall"
+	"time"
 
 	"agentbrowser/contracts"
 	"agentbrowser/kernel"
@@ -42,6 +44,19 @@ type Config struct {
 	// Proxy and UserAgent are optional; Proxy needs launch mode.
 	Proxy     string
 	UserAgent string
+
+	// Deployment limits.
+	// MaxWorkspaces caps concurrent clients (0 = unlimited).
+	MaxWorkspaces int
+	// WorkspaceIdleMinutes frees a client's tab after this much inactivity.
+	WorkspaceIdleMinutes int
+
+	// HTTP transport (agentbrowser mcp-http). Prefer the environment for the
+	// token and keys so they do not appear in `ps`.
+	HTTPToken      string
+	TLSCert        string
+	TLSKey         string
+	AllowLocalhost bool
 }
 
 func defaults() Config {
@@ -52,6 +67,9 @@ func defaults() Config {
 		Headless:    true,
 		MetricsPort: 9090,
 		Mode:        "attach",
+
+		MaxWorkspaces:        0,
+		WorkspaceIdleMinutes: 30,
 	}
 }
 
@@ -93,6 +111,22 @@ func (c *Config) applyFile(path string) {
 			c.Proxy = val
 		case "user_agent":
 			c.UserAgent = val
+		case "max_workspaces":
+			if n, err := strconv.Atoi(val); err == nil {
+				c.MaxWorkspaces = n
+			}
+		case "workspace_idle_minutes":
+			if n, err := strconv.Atoi(val); err == nil {
+				c.WorkspaceIdleMinutes = n
+			}
+		case "http_token":
+			c.HTTPToken = val
+		case "tls_cert":
+			c.TLSCert = val
+		case "tls_key":
+			c.TLSKey = val
+		case "allow_localhost":
+			c.AllowLocalhost = val == "true"
 		}
 	}
 }
@@ -124,6 +158,28 @@ func (c *Config) applyEnv() {
 	if v := os.Getenv("USER_AGENT"); v != "" {
 		c.UserAgent = v
 	}
+	if v := os.Getenv("AGENTBROWSER_MAX_WORKSPACES"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil {
+			c.MaxWorkspaces = n
+		}
+	}
+	if v := os.Getenv("AGENTBROWSER_WORKSPACE_IDLE_MINUTES"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil {
+			c.WorkspaceIdleMinutes = n
+		}
+	}
+	if v := os.Getenv("AGENTBROWSER_HTTP_TOKEN"); v != "" {
+		c.HTTPToken = v
+	}
+	if v := os.Getenv("AGENTBROWSER_TLS_CERT"); v != "" {
+		c.TLSCert = v
+	}
+	if v := os.Getenv("AGENTBROWSER_TLS_KEY"); v != "" {
+		c.TLSKey = v
+	}
+	if v := os.Getenv("AGENTBROWSER_ALLOW_LOCALHOST"); v != "" {
+		c.AllowLocalhost = v == "true"
+	}
 }
 
 func loadConfig(path string) Config {
@@ -145,6 +201,9 @@ func main() {
 			return
 		case "mcp-http":
 			runMCPHTTP(args[1:])
+			return
+		case "healthcheck":
+			runHealthcheck(args[1:])
 			return
 		case "help", "-h", "--help":
 			printHelp()
@@ -180,6 +239,7 @@ type workspace struct {
 	tab        contracts.Tab
 	mapper     contracts.PageMapper
 	dispatcher contracts.ActionDispatcher
+	lastUsed   time.Time
 }
 
 func (w *workspace) Tab() contracts.Tab                     { return w.tab }
@@ -192,34 +252,83 @@ func (w *workspace) Dispatcher() contracts.ActionDispatcher { return w.dispatche
 type workspacePool struct {
 	browser     *browser.LightpandaBrowser
 	pinchTabURL string
+	max         int
 	mu          sync.Mutex
 	byClient    map[string]*workspace
 }
 
-func newWorkspacePool(b *browser.LightpandaBrowser, pinchTabURL string) *workspacePool {
-	return &workspacePool{browser: b, pinchTabURL: pinchTabURL, byClient: map[string]*workspace{}}
+func newWorkspacePool(b *browser.LightpandaBrowser, pinchTabURL string, max int) *workspacePool {
+	return &workspacePool{browser: b, pinchTabURL: pinchTabURL, max: max, byClient: map[string]*workspace{}}
 }
 
 func (p *workspacePool) For(clientID string) (contracts.Workspace, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if w, ok := p.byClient[clientID]; ok {
+		w.lastUsed = time.Now()
 		return w, nil
+	}
+	if p.max > 0 && len(p.byClient) >= p.max {
+		return nil, fmt.Errorf("workspace limit reached (%d) — release clients or raise AGENTBROWSER_MAX_WORKSPACES", p.max)
 	}
 	tab, err := p.browser.NewTab(context.Background())
 	if err != nil {
 		return nil, err
 	}
 	m := mapper.NewZeroDOMMapper(p.pinchTabURL)
-	w := &workspace{tab: tab, mapper: m, dispatcher: newDispatcher(m)}
+	w := &workspace{tab: tab, mapper: m, dispatcher: newDispatcher(m), lastUsed: time.Now()}
 	p.byClient[clientID] = w
 	return w, nil
 }
 
+// Release frees a client's workspace and closes its tab.
 func (p *workspacePool) Release(clientID string) {
 	p.mu.Lock()
-	defer p.mu.Unlock()
+	w, ok := p.byClient[clientID]
 	delete(p.byClient, clientID)
+	p.mu.Unlock()
+	if ok {
+		p.closeWorkspace(w)
+	}
+}
+
+// Reap closes workspaces idle for longer than idleFor and returns how many it
+// released. Without it a long-running daemon leaks a tab and a mapper for every
+// client that ever connected — the failure that only shows up in production.
+func (p *workspacePool) Reap(idleFor time.Duration) int {
+	if idleFor <= 0 {
+		return 0
+	}
+	p.mu.Lock()
+	var stale []*workspace
+	now := time.Now()
+	for id, w := range p.byClient {
+		if now.Sub(w.lastUsed) > idleFor {
+			stale = append(stale, w)
+			delete(p.byClient, id)
+		}
+	}
+	p.mu.Unlock()
+	for _, w := range stale {
+		p.closeWorkspace(w)
+	}
+	return len(stale)
+}
+
+// Len reports how many workspaces are live.
+func (p *workspacePool) Len() int {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return len(p.byClient)
+}
+
+func (p *workspacePool) closeWorkspace(w *workspace) {
+	if w == nil || w.tab == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	_ = p.browser.CloseTab(ctx, w.tab.ID())
 }
 
 // bootstrap builds the browser, mapper, dispatcher and the session/observer
@@ -236,6 +345,7 @@ func bootstrap(ctx context.Context, cfg Config) (kernel.Dependencies, *kernel.Re
 	}); err != nil {
 		log.Fatalf("failed to configure browser: %v", err)
 	}
+	pool := newWorkspacePool(browserInst, cfg.PinchTabURL, cfg.MaxWorkspaces)
 	tab, err := browserInst.NewTab(ctx)
 	if err != nil {
 		log.Fatalf("failed to create tab: %v", err)
@@ -250,7 +360,7 @@ func bootstrap(ctx context.Context, cfg Config) (kernel.Dependencies, *kernel.Re
 		Dispatcher: dispatcher,
 		Tab:        tab,
 		Bus:        bus,
-		Workspaces: newWorkspacePool(browserInst, cfg.PinchTabURL),
+		Workspaces: pool,
 	}
 
 	sess := &session.SessionState{}
@@ -268,7 +378,26 @@ func bootstrap(ctx context.Context, cfg Config) (kernel.Dependencies, *kernel.Re
 		log.Fatalf("plugin startup: %v", err)
 	}
 
+	// Reap idle workspaces: a long-running daemon must not leak a tab and a
+	// mapper for every client that ever connected.
+	reapCtx, stopReap := context.WithCancel(ctx)
+	go func() {
+		t := time.NewTicker(time.Minute)
+		defer t.Stop()
+		for {
+			select {
+			case <-reapCtx.Done():
+				return
+			case <-t.C:
+				if n := pool.Reap(time.Duration(cfg.WorkspaceIdleMinutes) * time.Minute); n > 0 {
+					log.Printf("released %d idle workspace(s); %d live", n, pool.Len())
+				}
+			}
+		}
+	}()
+
 	cleanup := func() {
+		stopReap()
 		reg.Stop(ctx)
 		_ = browserInst.Close(ctx)
 	}
@@ -298,6 +427,28 @@ func runMCP() {
 	}
 }
 
+// runHealthcheck probes the local HTTP transport. It exists so a container has a
+// health probe that needs neither a shell nor curl — the runtime image is
+// distroless.
+func runHealthcheck(args []string) {
+	fs := flag.NewFlagSet("healthcheck", flag.ExitOnError)
+	url := fs.String("url", "http://127.0.0.1:8080/healthz", "health endpoint")
+	_ = fs.Parse(args)
+
+	client := &http.Client{Timeout: 3 * time.Second}
+	resp, err := client.Get(*url)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "healthcheck: %v\n", err)
+		os.Exit(1)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		fmt.Fprintf(os.Stderr, "healthcheck: %s returned %d\n", *url, resp.StatusCode)
+		os.Exit(1)
+	}
+	fmt.Println("ok")
+}
+
 // runMCPHTTP serves the same tool surface over MCP Streamable HTTP, so many
 // agents can share one browser daemon instead of each spawning its own stdio
 // process.
@@ -314,11 +465,26 @@ func runMCPHTTP(args []string) {
 	deps, reg, cleanup := bootstrap(ctx, cfg)
 	defer cleanup()
 
-	if err := reg.Add(ctx, mcphttp.New(*addr), deps); err != nil {
+	proto := mcphttp.New(mcphttp.Config{
+		Addr:           *addr,
+		Token:          cfg.HTTPToken,
+		TLSCert:        cfg.TLSCert,
+		TLSKey:         cfg.TLSKey,
+		AllowLocalhost: cfg.AllowLocalhost,
+		IdleTTL:        time.Duration(cfg.WorkspaceIdleMinutes) * time.Minute,
+	})
+	if err := reg.Add(ctx, proto, deps); err != nil {
 		log.Fatalf("HTTP server error: %v", err)
 	}
 
-	log.Printf("MCP over HTTP listening on %s — the browser connects lazily on first call", *addr)
+	scheme := "http"
+	if cfg.TLSCert != "" {
+		scheme = "https"
+	}
+	if cfg.HTTPToken == "" {
+		log.Printf("WARNING: no AGENTBROWSER_HTTP_TOKEN set — %s://%s/mcp is unauthenticated", scheme, proto.Addr())
+	}
+	log.Printf("MCP over %s listening on %s/mcp — the browser connects lazily on first call", scheme, proto.Addr())
 
 	sig := make(chan os.Signal, 1)
 	signal.Notify(sig, syscall.SIGINT, syscall.SIGTERM)
@@ -363,6 +529,7 @@ Start the daemon once, then drive the web with simple commands:
 
   agentbrowser serve                 start the daemon (owns the browser session)
   agentbrowser mcp-http [--addr :8080]   serve MCP over Streamable HTTP (shared)
+  agentbrowser healthcheck           probe the local /healthz (for containers)
 
 Then, from your agent or shell:
 

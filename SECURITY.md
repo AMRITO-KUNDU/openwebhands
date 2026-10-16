@@ -23,11 +23,12 @@ we work on a fix and will credit you in the release notes unless you ask us not 
   argument.
 - **Credential or session leakage** — cookies, storage or saved sessions leaving
   the machine, or being readable by a page that should not see them.
-- **The HTTP transport** (`mcp-http`): authentication, session isolation between
-  clients, and denial of service. Note that `mcp-http` has **no authentication of
-  its own** — bind it to a trusted network, or put it behind a proxy that
-  authenticates. This is by design, and it is the single most important thing to
-  get right before exposing it.
+- **The HTTP transport** (`mcp-http`): bearer-token authentication
+  (`AGENTBROWSER_HTTP_TOKEN`), TLS, session isolation between clients, and denial
+  of service. An auth bypass, a weak or default token path, a way to reach another
+  client's workspace, or a crash reachable from a request are all in scope. The
+  `/healthz` and `/readyz` probes are intentionally unauthenticated — that is by
+  design, not a finding.
 - **Prompt-injection paths that cross a trust boundary** — for example a page
   causing the tool to act outside the workspace it was given.
 
