@@ -32,12 +32,15 @@ func (o *Observer) Manifest() contracts.Manifest {
 
 // Init binds to whatever implements contracts.Observer — normally the browser tab.
 func (o *Observer) Init(ctx context.Context, deps kernel.Dependencies) error {
-	if deps.Observer != nil {
-		o.src = deps.Observer
-		return nil
-	}
+	// Prefer the tab: it is the real source. deps.Observer may be this very
+	// plugin — the registry hands the same dependencies to everyone — and
+	// delegating to ourselves would recurse.
 	if obs, ok := deps.Tab.(contracts.Observer); ok {
 		o.src = obs
+		return nil
+	}
+	if deps.Observer != nil && deps.Observer != o {
+		o.src = deps.Observer
 		return nil
 	}
 	return fmt.Errorf("observer-events: no contracts.Observer available")

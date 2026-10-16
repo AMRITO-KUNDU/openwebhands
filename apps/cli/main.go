@@ -224,7 +224,7 @@ func (p *workspacePool) Release(clientID string) {
 
 // bootstrap builds the browser, mapper, dispatcher and the session/observer
 // plugins, returning the dependency set every protocol plugin consumes.
-func bootstrap(ctx context.Context, cfg Config) (kernel.Dependencies, func()) {
+func bootstrap(ctx context.Context, cfg Config) (kernel.Dependencies, *kernel.Registry, func()) {
 	bus := kernel.NewBus()
 
 	browserInst := browser.NewLightpandaBrowser(cfg.CDPURL)
@@ -254,35 +254,25 @@ func bootstrap(ctx context.Context, cfg Config) (kernel.Dependencies, func()) {
 	}
 
 	sess := &session.SessionState{}
-	if err := sess.Init(ctx, deps); err != nil {
-		log.Fatalf("failed to init session-state: %v", err)
-	}
-	_ = sess.Start(ctx)
-	deps.Session = sess
-
 	eventsObs := &events.Observer{}
-	if err := eventsObs.Init(ctx, deps); err != nil {
-		log.Fatalf("failed to init observer-events: %v", err)
-	}
-	_ = eventsObs.Start(ctx)
+	obs := &observer.NetworkObserver{}
+	met := metrics.New(cfg.MetricsPort)
+
+	// Publish the capabilities other plugins consume before anything starts.
+	deps.Session = sess
 	deps.Observer = eventsObs
 
-	obs := &observer.NetworkObserver{}
-	_ = obs.Init(ctx, deps)
-	_ = obs.Start(ctx)
-
-	met := metrics.New(cfg.MetricsPort)
-	_ = met.Init(ctx, deps)
-	_ = met.Start(ctx)
+	// Every capability starts through one path, in order, and stops in reverse.
+	reg := kernel.NewRegistry(sess, eventsObs, obs, met)
+	if err := reg.Start(ctx, deps); err != nil {
+		log.Fatalf("plugin startup: %v", err)
+	}
 
 	cleanup := func() {
-		_ = met.Stop(ctx)
-		_ = obs.Stop(ctx)
-		_ = eventsObs.Stop(ctx)
-		_ = sess.Stop(ctx)
+		reg.Stop(ctx)
 		_ = browserInst.Close(ctx)
 	}
-	return deps, cleanup
+	return deps, reg, cleanup
 }
 
 // runMCP serves the MCP protocol over stdio (the default mode).
@@ -300,14 +290,10 @@ func runMCP() {
 	cfg := loadConfig(*configPath)
 	log.Printf("agentbrowser %s | mode=mcp browser_mode=%s cdp_url=%s", Version, cfg.BrowserMode, cfg.CDPURL)
 
-	deps, cleanup := bootstrap(ctx, cfg)
+	deps, reg, cleanup := bootstrap(ctx, cfg)
 	defer cleanup()
 
-	proto := &mcp.MCPProtocol{}
-	if err := proto.Init(ctx, deps); err != nil {
-		log.Fatalf("failed to initialize MCP protocol: %v", err)
-	}
-	if err := proto.Start(ctx); err != nil {
+	if err := reg.Add(ctx, &mcp.MCPProtocol{}, deps); err != nil {
 		log.Fatalf("MCP server error: %v", err)
 	}
 }
@@ -325,17 +311,12 @@ func runMCPHTTP(args []string) {
 	cfg := loadConfig(*configPath)
 	log.Printf("agentbrowser %s | mode=mcp-http addr=%s browser_mode=%s cdp_url=%s", Version, *addr, cfg.BrowserMode, cfg.CDPURL)
 
-	deps, cleanup := bootstrap(ctx, cfg)
+	deps, reg, cleanup := bootstrap(ctx, cfg)
 	defer cleanup()
 
-	proto := mcphttp.New(*addr)
-	if err := proto.Init(ctx, deps); err != nil {
-		log.Fatalf("failed to init HTTP protocol: %v", err)
-	}
-	if err := proto.Start(ctx); err != nil {
+	if err := reg.Add(ctx, mcphttp.New(*addr), deps); err != nil {
 		log.Fatalf("HTTP server error: %v", err)
 	}
-	defer proto.Stop(ctx)
 
 	log.Printf("MCP over HTTP listening on %s — the browser connects lazily on first call", *addr)
 
@@ -356,21 +337,16 @@ func runServe(args []string) {
 	cfg := loadConfig(*configPath)
 	log.Printf("agentbrowser %s | mode=serve browser_mode=%s cdp_url=%s", Version, cfg.BrowserMode, cfg.CDPURL)
 
-	deps, cleanup := bootstrap(ctx, cfg)
+	deps, reg, cleanup := bootstrap(ctx, cfg)
 	defer cleanup()
 
 	path := *sockPath
 	if path == "" {
 		path = socket.DefaultPath()
 	}
-	proto := socket.New(path)
-	if err := proto.Init(ctx, deps); err != nil {
-		log.Fatalf("failed to init CLI protocol: %v", err)
-	}
-	if err := proto.Start(ctx); err != nil {
+	if err := reg.Add(ctx, socket.New(path), deps); err != nil {
 		log.Fatalf("failed to start daemon: %v", err)
 	}
-	defer proto.Stop(ctx)
 
 	log.Printf("daemon listening on %s — the browser connects lazily on first command", path)
 
