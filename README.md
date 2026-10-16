@@ -70,6 +70,25 @@ It is the browser *for* agents, not another agent. The framework carries the har
 
 ---
 
+## Documentation
+
+| Document | What it is |
+|---|---|
+| [docs/CONSTITUTION.md](docs/CONSTITUTION.md) | The standing law: the principles the project holds, and the one rule that defines it. |
+| [docs/DESIGN.md](docs/DESIGN.md) | The design and the token model. |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | The module map. |
+| [docs/PLUGINS.md](docs/PLUGINS.md) | How to write a plugin. |
+| [docs/API.md](docs/API.md) | MCP tools, Go contracts, CLI and Python SDK reference. |
+| [docs/RUNBOOK.md](docs/RUNBOOK.md) | Run the live end-to-end test against a real browser. |
+| [docs/PRINCIPLES-AUDIT.md](docs/PRINCIPLES-AUDIT.md) | How the code measures against the principles — including the gaps. |
+| [docs/BENCHMARK.md](docs/BENCHMARK.md) | How to produce a measured number. |
+| [docs/COMPETITOR-ROADMAP.md](docs/COMPETITOR-ROADMAP.md) | The field, and what to build next. |
+| [CHANGELOG.md](CHANGELOG.md) | What changed, and when. |
+
+Working on the project: [CONTRIBUTING.md](CONTRIBUTING.md) ·
+[AGENTS.md](AGENTS.md) (for AI coding agents) · [GOVERNANCE.md](GOVERNANCE.md) ·
+[SECURITY.md](SECURITY.md) · [SUPPORT.md](SUPPORT.md).
+
 ## Quick Start
 
 ### One-Click Installation

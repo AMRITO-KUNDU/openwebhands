@@ -1,0 +1,14 @@
+# Default owner for everything in the repository.
+*       @AMRITO-KUNDU
+
+# The constitution and the audit are governance: review these deliberately.
+/docs/CONSTITUTION.md        @AMRITO-KUNDU
+/docs/PRINCIPLES-AUDIT.md    @AMRITO-KUNDU
+/GOVERNANCE.md               @AMRITO-KUNDU
+
+# The contracts are the architecture; changes ripple everywhere.
+/contracts/                  @AMRITO-KUNDU
+/kernel/                     @AMRITO-KUNDU
+
+# The agent-facing surface.
+/skills/                     @AMRITO-KUNDU

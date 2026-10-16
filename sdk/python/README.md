@@ -37,3 +37,17 @@ with BrowserClient("./agentbrowser") as client:
 
 - Build the binary first: `go build -o agentbrowser ./apps/cli`.
 - The binary needs a running CDP endpoint (see `scripts/setup-lightpanda.sh`).
+
+## Any tool
+
+The named helpers above are a convenience. `call_tool` reaches every tool the
+server exposes, including the newer ones:
+
+```python
+print(client.call_tool("browser_snapshot"))
+print(client.call_tool("browser_find", {"query": "Sign in"}))
+print(client.call_tool("browser_assert", {"condition": "document.title.length > 0"}))
+```
+
+Run `client.list_tools()` for the full, current list — the server is the source
+of truth, and this SDK is a thin client over it.

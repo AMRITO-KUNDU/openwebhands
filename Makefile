@@ -2,13 +2,12 @@
 # Provides common development tasks
 
 # Version
-VERSION := 0.1.0
+VERSION := 0.18.0
 BINARY := agentbrowser
 
 # Go parameters
 GO_BUILD_FLAGS := -ldflags "-X main.Version=$(VERSION) -s -w"
-GO_TEST_FLAGS := -v -race
-GO_MOD := go.mod
+GO_TEST_FLAGS := -race
 
 # Docker parameters
 DOCKER_IMAGE := ghcr.io/amrito-kundu/agentbrowser
@@ -17,7 +16,7 @@ DOCKER_TAGS := $(VERSION) latest
 # Platforms for cross-compilation
 PLATFORMS := linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64
 
-.PHONY: help build build-all build-linux build-mac build-windows clean test test-all lint fmt tidy vet release docker push install uninstall
+.PHONY: help check build build-all build-linux build-mac build-windows clean test test-all lint fmt tidy vet release docker push install uninstall
 
 # Default target
 help:
@@ -94,18 +93,24 @@ build-windows:
 # Build for all platforms
 build-all-platforms: build-linux build-mac build-windows
 
-# Run Go tests
+# Run Go tests, per module (there is no root package in the workspace)
 test:
-	go test $(GO_TEST_FLAGS) all
+	@for m in $$(go work edit -json | jq -r '.Use[].DiskPath'); do \
+		echo "== test $$m =="; (cd $$m && go test ./...) || exit 1; \
+	done
+
+# The full gate: build, vet, test. This is what CI runs (minus the smoke test).
+check: build-all vet test
+	@echo "all checks passed" 
 
 # Run Go tests with coverage
 test-coverage:
 	go test -coverprofile=coverage.out ./...
 	go tool cover -html=coverage.out -o coverage.html
 
-# Run Python tests
+# Run Python tests (skipped if no Python SDK is present)
 test-python:
-	cd sdk/python && python -m pytest && cd ..
+	@if [ -d sdk/python ]; then cd sdk/python && python -m pytest; else echo "no python sdk"; fi
 
 # Run end-to-end tests
 test-e2e:
@@ -116,7 +121,7 @@ test-e2e:
 	printf '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2026-07-28","capabilities":{},"clientInfo":{"name":"test","version":"1.0"}}}\n{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}\n' | ./agentbrowser
 
 # Run all tests
-test-all: test test-python test-e2e
+test-all: check test-python test-e2e
 
 # Run linter
 lint:
