@@ -42,7 +42,7 @@ behaviour, not browser behaviour.
 | Credential vault (1Password/Bitwarden) | Skyvern | no | P2 |
 | Stealth profile (Patchright/Camoufox) | browser-use cloud, Anchor | no | P2 |
 | Deterministic record → replay | Stagehand | recipe runner exists | P2 |
-| Multi-client tab namespaces | — (nobody) | no | P2 |
+| Per-client workspaces (isolated tab + refs) | — (nobody) | **have (v0.16)** | — |
 | Go SDK / embeddable library | — (nobody) | no | **P1 (differentiator)** |
 | Verified benchmark harness | browser-use | no | P3 |
 
@@ -101,8 +101,10 @@ library** remains — the thing no rival has.
   automation.)
 - **Deterministic record → replay** — the recipe runner exists; add a recorder
   that turns a driven session into a recipe.
-- **Multi-client tab namespaces** — the daemon holds one active tab in a field;
-  make it per-client so a shared daemon cannot race.
+- **Per-client workspaces.** *(done, v0.16)* Each client (a daemon connection, or
+  an MCP session) gets its own tab, mapper and dispatcher, so two agents sharing
+  one daemon keep their own page and their own refs. Isolating only the tab would
+  not be enough — the mapper's ref map is shared mutable state.
 
 ---
 
@@ -130,6 +132,7 @@ instead of a first-rate browser (Article XIII — enforced by a test).
 ## 7. Recommendation
 
 **Next: full request mocking, then the Go SDK.** Resilience, `find`, blocking,
-emulation, deep locators and HTTP transport have all shipped (v0.11–v0.15). What
-remains is route/stub mocking — blocking a request is done, rewriting a response
-is not — and the Go SDK / embeddable library, which no rival offers.
+emulation, deep locators, HTTP transport and per-client isolation have all shipped
+(v0.11–v0.16). What remains is route/stub mocking — blocking a request is done,
+rewriting a response is not — and the Go SDK / embeddable library, which no rival
+offers.

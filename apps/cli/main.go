@@ -9,6 +9,7 @@ import (
 	"os/signal"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 
 	"agentbrowser/contracts"
@@ -173,6 +174,65 @@ func main() {
 	runMCP()
 }
 
+// newDispatcher wires the action plugins to a mapper's handle map.
+func newDispatcher(m *mapper.ZeroDOMMapper) *Dispatcher {
+	return &Dispatcher{
+		Mapper:         m,
+		FillAction:     &fill.FillAction{HandleMap: m.HandleMap},
+		ClickAction:    &click.ClickAction{HandleMap: m.HandleMap},
+		NavigateAction: &navigate.NavigateAction{},
+		FormAction:     &form.FormAction{HandleMap: m.HandleMap},
+		AuthAction:     &auth.AuthAction{},
+	}
+}
+
+// workspace is one client's isolated tab + mapper + dispatcher.
+type workspace struct {
+	tab        contracts.Tab
+	mapper     contracts.PageMapper
+	dispatcher contracts.ActionDispatcher
+}
+
+func (w *workspace) Tab() contracts.Tab                     { return w.tab }
+func (w *workspace) SetTab(t contracts.Tab)                 { w.tab = t }
+func (w *workspace) Mapper() contracts.PageMapper           { return w.mapper }
+func (w *workspace) Dispatcher() contracts.ActionDispatcher { return w.dispatcher }
+
+// workspacePool builds one workspace per client id, so clients sharing a daemon
+// keep their own page and their own refs.
+type workspacePool struct {
+	browser     *browser.LightpandaBrowser
+	pinchTabURL string
+	mu          sync.Mutex
+	byClient    map[string]*workspace
+}
+
+func newWorkspacePool(b *browser.LightpandaBrowser, pinchTabURL string) *workspacePool {
+	return &workspacePool{browser: b, pinchTabURL: pinchTabURL, byClient: map[string]*workspace{}}
+}
+
+func (p *workspacePool) For(clientID string) (contracts.Workspace, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if w, ok := p.byClient[clientID]; ok {
+		return w, nil
+	}
+	tab, err := p.browser.NewTab(context.Background())
+	if err != nil {
+		return nil, err
+	}
+	m := mapper.NewZeroDOMMapper(p.pinchTabURL)
+	w := &workspace{tab: tab, mapper: m, dispatcher: newDispatcher(m)}
+	p.byClient[clientID] = w
+	return w, nil
+}
+
+func (p *workspacePool) Release(clientID string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	delete(p.byClient, clientID)
+}
+
 // bootstrap builds the browser, mapper, dispatcher and the session/observer
 // plugins, returning the dependency set every protocol plugin consumes.
 func bootstrap(ctx context.Context, cfg Config) (kernel.Dependencies, func()) {
@@ -193,14 +253,7 @@ func bootstrap(ctx context.Context, cfg Config) (kernel.Dependencies, func()) {
 	}
 
 	mapperInst := mapper.NewZeroDOMMapper(cfg.PinchTabURL)
-	dispatcher := &Dispatcher{
-		Mapper:         mapperInst,
-		FillAction:     &fill.FillAction{HandleMap: mapperInst.HandleMap},
-		ClickAction:    &click.ClickAction{HandleMap: mapperInst.HandleMap},
-		NavigateAction: &navigate.NavigateAction{},
-		FormAction:     &form.FormAction{HandleMap: mapperInst.HandleMap},
-		AuthAction:     &auth.AuthAction{},
-	}
+	dispatcher := newDispatcher(mapperInst)
 
 	deps := kernel.Dependencies{
 		Browser:    browserInst,
@@ -208,6 +261,7 @@ func bootstrap(ctx context.Context, cfg Config) (kernel.Dependencies, func()) {
 		Dispatcher: dispatcher,
 		Tab:        tab,
 		Bus:        bus,
+		Workspaces: newWorkspacePool(browserInst, cfg.PinchTabURL),
 	}
 
 	sess := &session.SessionState{}

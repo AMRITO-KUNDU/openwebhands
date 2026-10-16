@@ -24,4 +24,6 @@ type Dependencies struct {
 	Tab        contracts.Tab
 	Session    contracts.SessionStore
 	Observer   contracts.Observer
+	// Workspaces hands each client its own isolated tab/mapper/dispatcher.
+	Workspaces contracts.WorkspacePool
 }

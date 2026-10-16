@@ -14,6 +14,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"agentbrowser/contracts"
@@ -43,7 +44,14 @@ type Protocol struct {
 	observer   contracts.Observer
 	tab        contracts.Tab
 	listener   net.Listener
+
+	// Per-client isolation: a workspace each, with a default fallback.
+	workspaces contracts.WorkspacePool
+	def        contracts.Workspace
 }
+
+// connCounter names each daemon connection, so it gets its own workspace.
+var connCounter int64
 
 // New creates a socket protocol bound to the given socket path.
 func New(path string) *Protocol {
@@ -73,6 +81,27 @@ func (p *Protocol) Manifest() contracts.Manifest {
 	}
 }
 
+// wsFor resolves the calling connection's workspace, so two terminals sharing
+// the daemon keep their own page, refs and action state.
+func (p *Protocol) wsFor(ctx context.Context) contracts.Workspace {
+	if p.workspaces != nil {
+		if id := contracts.ClientID(ctx); id != "" {
+			if w, err := p.workspaces.For(id); err == nil {
+				return w
+			}
+		}
+	}
+	return p.def
+}
+
+// obsFor returns the observer for the calling connection's tab.
+func (p *Protocol) obsFor(ctx context.Context) contracts.Observer {
+	if o, ok := p.wsFor(ctx).Tab().(contracts.Observer); ok {
+		return o
+	}
+	return p.observer
+}
+
 func (p *Protocol) Init(ctx context.Context, deps kernel.Dependencies) error {
 	p.browser = deps.Browser
 	p.mapper = deps.Mapper
@@ -85,6 +114,8 @@ func (p *Protocol) Init(ctx context.Context, deps kernel.Dependencies) error {
 			p.observer = obs
 		}
 	}
+	p.workspaces = deps.Workspaces
+	p.def = contracts.NewWorkspace(deps.Tab, deps.Mapper, deps.Dispatcher)
 	return nil
 }
 
@@ -116,6 +147,7 @@ func (p *Protocol) Stop(ctx context.Context) error {
 
 func (p *Protocol) serveConn(ctx context.Context, conn net.Conn) {
 	defer conn.Close()
+	ctx = contracts.WithClientID(ctx, fmt.Sprintf("conn-%d", atomic.AddInt64(&connCounter, 1)))
 	sc := bufio.NewScanner(conn)
 	sc.Buffer(make([]byte, 0, 64*1024), 8*1024*1024)
 	for sc.Scan() {
@@ -146,7 +178,7 @@ func (p *Protocol) dispatch(ctx context.Context, req Request) Response {
 	case "ping":
 		return Response{OK: true, Text: "pong"}
 	case "url":
-		u, err := p.tabURL(ctx)
+		u, err := p.wsFor(ctx).Tab().URL(ctx)
 		if err != nil {
 			return Response{Err: err.Error()}
 		}
@@ -157,27 +189,27 @@ func (p *Protocol) dispatch(ctx context.Context, req Request) Response {
 		if url == "" {
 			return Response{Err: "url is required"}
 		}
-		res, err := p.dispatcher.Navigate(ctx, p.tab, url)
+		res, err := p.wsFor(ctx).Dispatcher().Navigate(ctx, p.wsFor(ctx).Tab(), url)
 		return p.action(res, err, "navigated")
 
 	case "back":
-		if err := p.tab.Back(ctx); err != nil {
+		if err := p.wsFor(ctx).Tab().Back(ctx); err != nil {
 			return Response{Err: err.Error()}
 		}
 		return Response{OK: true, Text: "went back"}
 	case "forward":
-		if err := p.tab.Forward(ctx); err != nil {
+		if err := p.wsFor(ctx).Tab().Forward(ctx); err != nil {
 			return Response{Err: err.Error()}
 		}
 		return Response{OK: true, Text: "went forward"}
 	case "reload":
-		if err := p.tab.Reload(ctx); err != nil {
+		if err := p.wsFor(ctx).Tab().Reload(ctx); err != nil {
 			return Response{Err: err.Error()}
 		}
 		return Response{OK: true, Text: "reloaded"}
 
 	case "read":
-		c, err := p.mapper.Read(ctx, p.tab, contracts.ReadOptions{
+		c, err := p.wsFor(ctx).Mapper().Read(ctx, p.wsFor(ctx).Tab(), contracts.ReadOptions{
 			MaxChars: argInt(req, "max_chars", 0),
 			Offset:   argInt(req, "offset", 0),
 			Selector: argStr(req, "selector"),
@@ -193,14 +225,14 @@ func (p *Protocol) dispatch(ctx context.Context, req Request) Response {
 		return Response{OK: true, Text: text}
 
 	case "snapshot":
-		txt, err := p.mapper.Snapshot(ctx, p.tab)
+		txt, err := p.wsFor(ctx).Mapper().Snapshot(ctx, p.wsFor(ctx).Tab())
 		if err != nil {
 			return Response{Err: err.Error()}
 		}
 		return Response{OK: true, Text: txt}
 
 	case "map", "elements":
-		st, err := p.mapper.Map(ctx, p.tab)
+		st, err := p.wsFor(ctx).Mapper().Map(ctx, p.wsFor(ctx).Tab())
 		if err != nil {
 			return Response{Err: err.Error()}
 		}
@@ -211,22 +243,22 @@ func (p *Protocol) dispatch(ctx context.Context, req Request) Response {
 		return Response{OK: true, Text: strings.TrimRight(sb.String(), "\n")}
 
 	case "click":
-		res, err := p.dispatcher.Click(ctx, p.tab, argStr(req, "ref"))
+		res, err := p.wsFor(ctx).Dispatcher().Click(ctx, p.wsFor(ctx).Tab(), argStr(req, "ref"))
 		return p.action(res, err, "clicked")
 	case "fill":
-		res, err := p.dispatcher.Fill(ctx, p.tab, argStr(req, "ref"), argStr(req, "value"))
+		res, err := p.wsFor(ctx).Dispatcher().Fill(ctx, p.wsFor(ctx).Tab(), argStr(req, "ref"), argStr(req, "value"))
 		return p.action(res, err, "filled")
 	case "select":
-		res, err := p.dispatcher.Select(ctx, p.tab, argStr(req, "ref"), argStr(req, "value"))
+		res, err := p.wsFor(ctx).Dispatcher().Select(ctx, p.wsFor(ctx).Tab(), argStr(req, "ref"), argStr(req, "value"))
 		return p.action(res, err, "selected")
 	case "check":
-		res, err := p.dispatcher.Check(ctx, p.tab, argStr(req, "ref"), argBool(req, "checked", true))
+		res, err := p.wsFor(ctx).Dispatcher().Check(ctx, p.wsFor(ctx).Tab(), argStr(req, "ref"), argBool(req, "checked", true))
 		return p.action(res, err, "checked")
 	case "upload":
-		res, err := p.dispatcher.Upload(ctx, p.tab, argStr(req, "ref"), argStr(req, "path"))
+		res, err := p.wsFor(ctx).Dispatcher().Upload(ctx, p.wsFor(ctx).Tab(), argStr(req, "ref"), argStr(req, "path"))
 		return p.action(res, err, "uploaded")
 	case "submit":
-		res, err := p.dispatcher.Submit(ctx, p.tab, argStr(req, "ref"))
+		res, err := p.wsFor(ctx).Dispatcher().Submit(ctx, p.wsFor(ctx).Tab(), argStr(req, "ref"))
 		return p.action(res, err, "submitted")
 
 	case "eval":
@@ -234,7 +266,7 @@ func (p *Protocol) dispatch(ctx context.Context, req Request) Response {
 		if script == "" {
 			return Response{Err: "script is required"}
 		}
-		out, err := p.dispatcher.Eval(ctx, p.tab, script)
+		out, err := p.wsFor(ctx).Dispatcher().Eval(ctx, p.wsFor(ctx).Tab(), script)
 		if err != nil {
 			return Response{Err: err.Error()}
 		}
@@ -244,7 +276,7 @@ func (p *Protocol) dispatch(ctx context.Context, req Request) Response {
 		if fields == "" {
 			return Response{Err: "fields is required"}
 		}
-		out, err := p.dispatcher.Extract(ctx, p.tab, fields)
+		out, err := p.wsFor(ctx).Dispatcher().Extract(ctx, p.wsFor(ctx).Tab(), fields)
 		if err != nil {
 			return Response{Err: err.Error()}
 		}
@@ -254,7 +286,7 @@ func (p *Protocol) dispatch(ctx context.Context, req Request) Response {
 		if cond == "" {
 			return Response{Err: "condition is required"}
 		}
-		res, err := p.dispatcher.Assert(ctx, p.tab, cond)
+		res, err := p.wsFor(ctx).Dispatcher().Assert(ctx, p.wsFor(ctx).Tab(), cond)
 		if err != nil {
 			return Response{Err: err.Error()}
 		}
@@ -264,41 +296,41 @@ func (p *Protocol) dispatch(ctx context.Context, req Request) Response {
 		if secret == "" {
 			return Response{Err: "secret is required"}
 		}
-		code, err := p.dispatcher.TOTP(secret)
+		code, err := p.wsFor(ctx).Dispatcher().TOTP(secret)
 		if err != nil {
 			return Response{Err: err.Error()}
 		}
 		return Response{OK: true, Text: code}
 
 	case "screenshot":
-		png, err := p.tab.Screenshot(ctx, argBool(req, "full_page", false))
+		png, err := p.wsFor(ctx).Tab().Screenshot(ctx, argBool(req, "full_page", false))
 		if err != nil {
 			return Response{Err: err.Error()}
 		}
 		return Response{OK: true, Text: base64.StdEncoding.EncodeToString(png)}
 	case "console":
-		if p.observer == nil {
+		if p.obsFor(ctx) == nil {
 			return Response{Err: "observer not available"}
 		}
-		return Response{OK: true, Text: contracts.FormatConsole(p.observer.Console())}
+		return Response{OK: true, Text: contracts.FormatConsole(p.obsFor(ctx).Console())}
 	case "network":
-		if p.observer == nil {
+		if p.obsFor(ctx) == nil {
 			return Response{Err: "observer not available"}
 		}
-		return Response{OK: true, Text: contracts.FormatNetwork(p.observer.Network())}
+		return Response{OK: true, Text: contracts.FormatNetwork(p.obsFor(ctx).Network())}
 	case "dialogs":
-		if p.observer == nil {
+		if p.obsFor(ctx) == nil {
 			return Response{Err: "observer not available"}
 		}
-		return Response{OK: true, Text: contracts.FormatDialogs(p.observer.Dialogs())}
+		return Response{OK: true, Text: contracts.FormatDialogs(p.obsFor(ctx).Dialogs())}
 	case "clear_events":
-		if p.observer != nil {
-			p.observer.ClearEvents()
+		if p.obsFor(ctx) != nil {
+			p.obsFor(ctx).ClearEvents()
 		}
 		return Response{OK: true, Text: "cleared"}
 
 	case "find":
-		els, err := p.mapper.Find(ctx, p.tab, argStr(req, "query"), argStr(req, "by"))
+		els, err := p.wsFor(ctx).Mapper().Find(ctx, p.wsFor(ctx).Tab(), argStr(req, "query"), argStr(req, "by"))
 		if err != nil {
 			return Response{Err: err.Error()}
 		}
@@ -324,12 +356,12 @@ func (p *Protocol) dispatch(ctx context.Context, req Request) Response {
 			Offline:     argBool(req, "offline", false),
 			ColorScheme: argStr(req, "color_scheme"),
 		}
-		if err := p.tab.Emulate(ctx, em); err != nil {
+		if err := p.wsFor(ctx).Tab().Emulate(ctx, em); err != nil {
 			return Response{Err: err.Error()}
 		}
 		return Response{OK: true, Text: "emulated"}
 	case "pdf":
-		data, err := p.tab.PDF(ctx, contracts.PDFOptions{
+		data, err := p.wsFor(ctx).Tab().PDF(ctx, contracts.PDFOptions{
 			Landscape:       argBool(req, "landscape", false),
 			PrintBackground: argBool(req, "background", false),
 		})
@@ -344,7 +376,7 @@ func (p *Protocol) dispatch(ctx context.Context, req Request) Response {
 				pats = append(pats, s)
 			}
 		}
-		if err := p.tab.BlockURLs(ctx, pats); err != nil {
+		if err := p.wsFor(ctx).Tab().BlockURLs(ctx, pats); err != nil {
 			return Response{Err: err.Error()}
 		}
 		return Response{OK: true, Text: fmt.Sprintf("blocked %d pattern(s)", len(pats))}
@@ -355,7 +387,7 @@ func (p *Protocol) dispatch(ctx context.Context, req Request) Response {
 			return Response{Err: "condition is required"}
 		}
 		timeout := time.Duration(argInt(req, "timeout_ms", 30000)) * time.Millisecond
-		if err := p.tab.WaitFor(ctx, cond, timeout); err != nil {
+		if err := p.wsFor(ctx).Tab().WaitFor(ctx, cond, timeout); err != nil {
 			return Response{Err: err.Error()}
 		}
 		return Response{OK: true, Text: "condition met"}
@@ -411,10 +443,10 @@ func (p *Protocol) action(res contracts.ActionResult, err error, verb string) Re
 }
 
 func (p *Protocol) tabURL(ctx context.Context) (string, error) {
-	if p.tab == nil {
+	if p.wsFor(ctx).Tab() == nil {
 		return "", fmt.Errorf("no open tab")
 	}
-	return p.tab.URL(ctx)
+	return p.wsFor(ctx).Tab().URL(ctx)
 }
 
 func (p *Protocol) tabs(ctx context.Context, req Request) Response {
@@ -446,7 +478,7 @@ func (p *Protocol) tabs(ctx context.Context, req Request) Response {
 		if err != nil {
 			return Response{Err: err.Error()}
 		}
-		p.tab = t
+		p.wsFor(ctx).SetTab(t)
 		return Response{OK: true, Text: "opened " + t.ID()}
 	case "switch":
 		id := argStr(req, "id")
@@ -454,7 +486,7 @@ func (p *Protocol) tabs(ctx context.Context, req Request) Response {
 			return Response{Err: err.Error()}
 		}
 		if t, err := p.browser.CurrentTab(ctx); err == nil {
-			p.tab = t
+			p.wsFor(ctx).SetTab(t)
 		}
 		return Response{OK: true, Text: "switched to " + id}
 	case "close":
@@ -463,9 +495,9 @@ func (p *Protocol) tabs(ctx context.Context, req Request) Response {
 			return Response{Err: err.Error()}
 		}
 		if t, err := p.browser.CurrentTab(ctx); err == nil {
-			p.tab = t
+			p.wsFor(ctx).SetTab(t)
 		} else {
-			p.tab = nil
+			p.wsFor(ctx).SetTab(nil)
 		}
 		return Response{OK: true, Text: "closed " + id}
 	}

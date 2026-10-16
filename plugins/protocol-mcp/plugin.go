@@ -5,7 +5,6 @@ import (
 	"encoding/base64"
 	"fmt"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/mark3labs/mcp-go/mcp"
@@ -24,6 +23,10 @@ type MCPProtocol struct {
 	bus        contracts.EventBus
 	session    contracts.SessionStore
 	observer   contracts.Observer
+
+	// Per-client isolation: a workspace each, with a default fallback.
+	workspaces contracts.WorkspacePool
+	def        contracts.Workspace
 }
 
 func (p *MCPProtocol) Name() string { return "protocol-mcp" }
@@ -36,6 +39,29 @@ func (p *MCPProtocol) Manifest() contracts.Manifest {
 		Entry:    ".",
 		Provides: []string{"mcp"},
 	}
+}
+
+// wsFor resolves the calling client's workspace, so two agents sharing the
+// daemon keep their own page, refs and action state.
+func (p *MCPProtocol) wsFor(ctx context.Context) contracts.Workspace {
+	if p.workspaces != nil {
+		if s := server.ClientSessionFromContext(ctx); s != nil {
+			if id := s.SessionID(); id != "" {
+				if w, err := p.workspaces.For(id); err == nil {
+					return w
+				}
+			}
+		}
+	}
+	return p.def
+}
+
+// obsFor returns the observer for the calling client's tab.
+func (p *MCPProtocol) obsFor(ctx context.Context) contracts.Observer {
+	if o, ok := p.wsFor(ctx).Tab().(contracts.Observer); ok {
+		return o
+	}
+	return p.observer
 }
 
 func (p *MCPProtocol) Init(ctx context.Context, deps kernel.Dependencies) error {
@@ -51,6 +77,8 @@ func (p *MCPProtocol) Init(ctx context.Context, deps kernel.Dependencies) error 
 			p.observer = obs
 		}
 	}
+	p.workspaces = deps.Workspaces
+	p.def = contracts.NewWorkspace(deps.Tab, deps.Mapper, deps.Dispatcher)
 	return nil
 }
 
@@ -81,37 +109,14 @@ func BuildServer(deps kernel.Dependencies) (*server.MCPServer, error) {
 	return p.buildServer(), nil
 }
 
-// toolMu serialises tool execution. There is one browser behind the server, so
-// concurrent clients must not drive it at the same time. Per-client tab
-// namespaces are the next step.
-var toolMu sync.Mutex
-
-func serialize(next server.ToolHandlerFunc) server.ToolHandlerFunc {
-	return func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-		toolMu.Lock()
-		defer toolMu.Unlock()
-		return next(ctx, req)
-	}
-}
-
-// chain applies middlewares so the first listed runs outermost.
-func chain(ms ...server.ToolHandlerMiddleware) server.ToolHandlerMiddleware {
-	return func(next server.ToolHandlerFunc) server.ToolHandlerFunc {
-		for i := len(ms) - 1; i >= 0; i-- {
-			next = ms[i](next)
-		}
-		return next
-	}
-}
-
 func (p *MCPProtocol) buildServer() *server.MCPServer {
-	s := server.NewMCPServer("agentbrowser", "0.1.0", server.WithToolHandlerMiddleware(chain(p.metricsMiddleware, serialize)))
+	s := server.NewMCPServer("agentbrowser", "0.1.0", server.WithToolHandlerMiddleware(p.metricsMiddleware))
 
 	// browser_map
 	s.AddTool(mcp.NewTool("browser_map",
 		mcp.WithDescription("Return the current page's interactive elements as a numbered list. Call this first to see what you can interact with."),
 	), func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-		state, err := p.mapper.Map(ctx, p.tab)
+		state, err := p.wsFor(ctx).Mapper().Map(ctx, p.wsFor(ctx).Tab())
 		if err != nil {
 			return nil, err
 		}
@@ -129,7 +134,7 @@ func (p *MCPProtocol) buildServer() *server.MCPServer {
 		if handle == "" {
 			return nil, fmt.Errorf("handle is required")
 		}
-		result, err := p.dispatcher.Fill(ctx, p.tab, handle, value)
+		result, err := p.wsFor(ctx).Dispatcher().Fill(ctx, p.wsFor(ctx).Tab(), handle, value)
 		if err != nil {
 			return nil, err
 		}
@@ -146,7 +151,7 @@ func (p *MCPProtocol) buildServer() *server.MCPServer {
 		if handle == "" {
 			return nil, fmt.Errorf("handle is required")
 		}
-		result, err := p.dispatcher.Click(ctx, p.tab, handle)
+		result, err := p.wsFor(ctx).Dispatcher().Click(ctx, p.wsFor(ctx).Tab(), handle)
 		if err != nil {
 			return nil, err
 		}
@@ -163,11 +168,11 @@ func (p *MCPProtocol) buildServer() *server.MCPServer {
 		if url == "" {
 			return nil, fmt.Errorf("url is required")
 		}
-		result, err := p.dispatcher.Navigate(ctx, p.tab, url)
+		result, err := p.wsFor(ctx).Dispatcher().Navigate(ctx, p.wsFor(ctx).Tab(), url)
 		if err != nil {
 			return nil, err
 		}
-		pageURL, _ := p.tab.URL(ctx)
+		pageURL, _ := p.wsFor(ctx).Tab().URL(ctx)
 		p.publish("navigate.after", map[string]any{"url": pageURL})
 		out := "URL: " + pageURL
 		if d := deltaText(result); d != "" {
@@ -183,7 +188,7 @@ func (p *MCPProtocol) buildServer() *server.MCPServer {
 		mcp.WithInteger("offset", mcp.Description("Start reading from this character offset")),
 		mcp.WithString("selector", mcp.Description("CSS selector to restrict reading (default body)")),
 	), func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-		content, err := p.mapper.Read(ctx, p.tab, contracts.ReadOptions{
+		content, err := p.wsFor(ctx).Mapper().Read(ctx, p.wsFor(ctx).Tab(), contracts.ReadOptions{
 			MaxChars: req.GetInt("max_chars", 0),
 			Offset:   req.GetInt("offset", 0),
 			Selector: req.GetString("selector", ""),
@@ -212,7 +217,7 @@ func (p *MCPProtocol) buildServer() *server.MCPServer {
 			return nil, fmt.Errorf("condition is required")
 		}
 		timeout := time.Duration(req.GetInt("timeout_ms", 30000)) * time.Millisecond
-		if err := p.tab.WaitFor(ctx, condition, timeout); err != nil {
+		if err := p.wsFor(ctx).Tab().WaitFor(ctx, condition, timeout); err != nil {
 			return nil, err
 		}
 		return mcp.NewToolResultText("condition met"), nil
@@ -222,10 +227,10 @@ func (p *MCPProtocol) buildServer() *server.MCPServer {
 	s.AddTool(mcp.NewTool("browser_back",
 		mcp.WithDescription("Go back to the previous page in history."),
 	), func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-		if err := p.tab.Back(ctx); err != nil {
+		if err := p.wsFor(ctx).Tab().Back(ctx); err != nil {
 			return nil, err
 		}
-		u, _ := p.tab.URL(ctx)
+		u, _ := p.wsFor(ctx).Tab().URL(ctx)
 		p.publish("navigate.after", map[string]any{"url": u, "action": "back"})
 		return mcp.NewToolResultText("URL: " + u), nil
 	})
@@ -234,10 +239,10 @@ func (p *MCPProtocol) buildServer() *server.MCPServer {
 	s.AddTool(mcp.NewTool("browser_forward",
 		mcp.WithDescription("Go forward to the next page in history."),
 	), func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-		if err := p.tab.Forward(ctx); err != nil {
+		if err := p.wsFor(ctx).Tab().Forward(ctx); err != nil {
 			return nil, err
 		}
-		u, _ := p.tab.URL(ctx)
+		u, _ := p.wsFor(ctx).Tab().URL(ctx)
 		p.publish("navigate.after", map[string]any{"url": u, "action": "forward"})
 		return mcp.NewToolResultText("URL: " + u), nil
 	})
@@ -246,10 +251,10 @@ func (p *MCPProtocol) buildServer() *server.MCPServer {
 	s.AddTool(mcp.NewTool("browser_reload",
 		mcp.WithDescription("Reload the current page."),
 	), func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-		if err := p.tab.Reload(ctx); err != nil {
+		if err := p.wsFor(ctx).Tab().Reload(ctx); err != nil {
 			return nil, err
 		}
-		u, _ := p.tab.URL(ctx)
+		u, _ := p.wsFor(ctx).Tab().URL(ctx)
 		p.publish("navigate.after", map[string]any{"url": u, "action": "reload"})
 		return mcp.NewToolResultText("URL: " + u), nil
 	})
@@ -258,7 +263,7 @@ func (p *MCPProtocol) buildServer() *server.MCPServer {
 	s.AddTool(mcp.NewTool("browser_snapshot",
 		mcp.WithDescription("Return the page's accessibility tree as compact text (roles + names). An engine-native, LLM-friendly view of a page for understanding it."),
 	), func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-		txt, err := p.mapper.Snapshot(ctx, p.tab)
+		txt, err := p.wsFor(ctx).Mapper().Snapshot(ctx, p.wsFor(ctx).Tab())
 		if err != nil {
 			return nil, err
 		}
@@ -314,7 +319,7 @@ func (p *MCPProtocol) buildServer() *server.MCPServer {
 		if handle == "" || value == "" {
 			return nil, fmt.Errorf("handle and value are required")
 		}
-		res, err := p.dispatcher.Select(ctx, p.tab, handle, value)
+		res, err := p.wsFor(ctx).Dispatcher().Select(ctx, p.wsFor(ctx).Tab(), handle, value)
 		if err != nil {
 			return nil, err
 		}
@@ -333,7 +338,7 @@ func (p *MCPProtocol) buildServer() *server.MCPServer {
 			return nil, fmt.Errorf("handle is required")
 		}
 		checked := req.GetBool("checked", true)
-		res, err := p.dispatcher.Check(ctx, p.tab, handle, checked)
+		res, err := p.wsFor(ctx).Dispatcher().Check(ctx, p.wsFor(ctx).Tab(), handle, checked)
 		if err != nil {
 			return nil, err
 		}
@@ -352,7 +357,7 @@ func (p *MCPProtocol) buildServer() *server.MCPServer {
 		if handle == "" || path == "" {
 			return nil, fmt.Errorf("handle and path are required")
 		}
-		res, err := p.dispatcher.Upload(ctx, p.tab, handle, path)
+		res, err := p.wsFor(ctx).Dispatcher().Upload(ctx, p.wsFor(ctx).Tab(), handle, path)
 		if err != nil {
 			return nil, err
 		}
@@ -369,7 +374,7 @@ func (p *MCPProtocol) buildServer() *server.MCPServer {
 		if handle == "" {
 			return nil, fmt.Errorf("handle is required")
 		}
-		res, err := p.dispatcher.Submit(ctx, p.tab, handle)
+		res, err := p.wsFor(ctx).Dispatcher().Submit(ctx, p.wsFor(ctx).Tab(), handle)
 		if err != nil {
 			return nil, err
 		}
@@ -408,7 +413,7 @@ func (p *MCPProtocol) buildServer() *server.MCPServer {
 			if err != nil {
 				return nil, err
 			}
-			p.tab = t
+			p.wsFor(ctx).SetTab(t)
 			return mcp.NewToolResultText("opened " + t.ID()), nil
 		case "switch":
 			id := req.GetString("id", "")
@@ -419,7 +424,7 @@ func (p *MCPProtocol) buildServer() *server.MCPServer {
 				return nil, err
 			}
 			if t, err := p.browser.CurrentTab(ctx); err == nil {
-				p.tab = t
+				p.wsFor(ctx).SetTab(t)
 			}
 			return mcp.NewToolResultText("switched to " + id), nil
 		case "close":
@@ -431,9 +436,9 @@ func (p *MCPProtocol) buildServer() *server.MCPServer {
 				return nil, err
 			}
 			if t, err := p.browser.CurrentTab(ctx); err == nil {
-				p.tab = t
+				p.wsFor(ctx).SetTab(t)
 			} else {
-				p.tab = nil
+				p.wsFor(ctx).SetTab(nil)
 			}
 			return mcp.NewToolResultText("closed " + id), nil
 		default:
@@ -450,7 +455,7 @@ func (p *MCPProtocol) buildServer() *server.MCPServer {
 		if script == "" {
 			return nil, fmt.Errorf("script is required")
 		}
-		out, err := p.dispatcher.Eval(ctx, p.tab, script)
+		out, err := p.wsFor(ctx).Dispatcher().Eval(ctx, p.wsFor(ctx).Tab(), script)
 		if err != nil {
 			return nil, err
 		}
@@ -466,7 +471,7 @@ func (p *MCPProtocol) buildServer() *server.MCPServer {
 		if fields == "" {
 			return nil, fmt.Errorf("fields is required")
 		}
-		out, err := p.dispatcher.Extract(ctx, p.tab, fields)
+		out, err := p.wsFor(ctx).Dispatcher().Extract(ctx, p.wsFor(ctx).Tab(), fields)
 		if err != nil {
 			return nil, err
 		}
@@ -482,7 +487,7 @@ func (p *MCPProtocol) buildServer() *server.MCPServer {
 		if condition == "" {
 			return nil, fmt.Errorf("condition is required")
 		}
-		res, err := p.dispatcher.Assert(ctx, p.tab, condition)
+		res, err := p.wsFor(ctx).Dispatcher().Assert(ctx, p.wsFor(ctx).Tab(), condition)
 		if err != nil {
 			return nil, err
 		}
@@ -498,7 +503,7 @@ func (p *MCPProtocol) buildServer() *server.MCPServer {
 		if secret == "" {
 			return nil, fmt.Errorf("secret is required")
 		}
-		code, err := p.dispatcher.TOTP(secret)
+		code, err := p.wsFor(ctx).Dispatcher().TOTP(secret)
 		if err != nil {
 			return nil, err
 		}
@@ -510,7 +515,7 @@ func (p *MCPProtocol) buildServer() *server.MCPServer {
 		mcp.WithDescription("Capture the page as an image (PNG). The visual fallback for pages the accessibility tree cannot describe."),
 		mcp.WithBoolean("full_page", mcp.Description("Capture the whole page (default false)")),
 	), func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-		png, err := p.tab.Screenshot(ctx, req.GetBool("full_page", false))
+		png, err := p.wsFor(ctx).Tab().Screenshot(ctx, req.GetBool("full_page", false))
 		if err != nil {
 			return nil, err
 		}
@@ -521,30 +526,30 @@ func (p *MCPProtocol) buildServer() *server.MCPServer {
 	s.AddTool(mcp.NewTool("browser_console",
 		mcp.WithDescription("Return the console messages captured from the page since the last clear — the framework records them so you do not have to."),
 	), func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-		if p.observer == nil {
+		if p.obsFor(ctx) == nil {
 			return nil, fmt.Errorf("observer not available")
 		}
-		return mcp.NewToolResultText(contracts.FormatConsole(p.observer.Console())), nil
+		return mcp.NewToolResultText(contracts.FormatConsole(p.obsFor(ctx).Console())), nil
 	})
 
 	// browser_network
 	s.AddTool(mcp.NewTool("browser_network",
 		mcp.WithDescription("Return the network requests observed by the page since the last clear."),
 	), func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-		if p.observer == nil {
+		if p.obsFor(ctx) == nil {
 			return nil, fmt.Errorf("observer not available")
 		}
-		return mcp.NewToolResultText(contracts.FormatNetwork(p.observer.Network())), nil
+		return mcp.NewToolResultText(contracts.FormatNetwork(p.obsFor(ctx).Network())), nil
 	})
 
 	// browser_dialogs
 	s.AddTool(mcp.NewTool("browser_dialogs",
 		mcp.WithDescription("Return the JavaScript dialogs seen on the page. Dialogs are auto-dismissed so they cannot stall a run."),
 	), func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-		if p.observer == nil {
+		if p.obsFor(ctx) == nil {
 			return nil, fmt.Errorf("observer not available")
 		}
-		return mcp.NewToolResultText(contracts.FormatDialogs(p.observer.Dialogs())), nil
+		return mcp.NewToolResultText(contracts.FormatDialogs(p.obsFor(ctx).Dialogs())), nil
 	})
 
 	// browser_find
@@ -553,7 +558,7 @@ func (p *MCPProtocol) buildServer() *server.MCPServer {
 		mcp.WithString("query", mcp.Required(), mcp.Description("Text to match, a regular expression, or a role name")),
 		mcp.WithString("by", mcp.Description("text | regex | role (default text)")),
 	), func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-		els, err := p.mapper.Find(ctx, p.tab, req.GetString("query", ""), req.GetString("by", "text"))
+		els, err := p.wsFor(ctx).Mapper().Find(ctx, p.wsFor(ctx).Tab(), req.GetString("query", ""), req.GetString("by", "text"))
 		if err != nil {
 			return nil, err
 		}
@@ -595,7 +600,7 @@ func (p *MCPProtocol) buildServer() *server.MCPServer {
 			Offline:     req.GetBool("offline", false),
 			ColorScheme: req.GetString("color_scheme", ""),
 		}
-		if err := p.tab.Emulate(ctx, em); err != nil {
+		if err := p.wsFor(ctx).Tab().Emulate(ctx, em); err != nil {
 			return nil, err
 		}
 		return mcp.NewToolResultText("emulated"), nil
@@ -607,7 +612,7 @@ func (p *MCPProtocol) buildServer() *server.MCPServer {
 		mcp.WithBoolean("landscape", mcp.Description("Landscape orientation")),
 		mcp.WithBoolean("print_background", mcp.Description("Print background graphics")),
 	), func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-		pdf, err := p.tab.PDF(ctx, contracts.PDFOptions{
+		pdf, err := p.wsFor(ctx).Tab().PDF(ctx, contracts.PDFOptions{
 			Landscape:       req.GetBool("landscape", false),
 			PrintBackground: req.GetBool("print_background", false),
 		})
@@ -628,7 +633,7 @@ func (p *MCPProtocol) buildServer() *server.MCPServer {
 				pats = append(pats, s)
 			}
 		}
-		if err := p.tab.BlockURLs(ctx, pats); err != nil {
+		if err := p.wsFor(ctx).Tab().BlockURLs(ctx, pats); err != nil {
 			return nil, err
 		}
 		return mcp.NewToolResultText(fmt.Sprintf("blocked %d pattern(s)", len(pats))), nil

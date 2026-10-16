@@ -120,7 +120,8 @@ DOM churn (the re-resolve resilience item).
 The CLI mirrors the tool surface (`agentbrowser find|emulate|pdf|block|…`). A
 Unix-socket daemon (`agentbrowser serve`) lets many commands share one browser, and
 `agentbrowser mcp-http` serves the same tools over MCP Streamable HTTP so many
-agents can share one daemon.
+agents can share one daemon — and each client gets its own **workspace** (tab +
+mapper + refs + dispatcher), so they never tread on each other.
 Human handoff is `agentbrowser ask "<question>"`.
 
 Deep locators: `map` and `find` see into open shadow roots and iframes —
