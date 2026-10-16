@@ -50,6 +50,38 @@ type Tab interface {
 	// Screenshot captures the page as PNG bytes (the whole page if fullPage).
 	// This is the visual fallback for pages structure cannot describe.
 	Screenshot(ctx context.Context, fullPage bool) ([]byte, error)
+
+	// PDF renders the page to PDF bytes.
+	PDF(ctx context.Context, opts PDFOptions) ([]byte, error)
+
+	// Emulate overrides device metrics, locale, geolocation, colour scheme and
+	// network state. Zero values leave that override untouched.
+	Emulate(ctx context.Context, e Emulation) error
+
+	// BlockURLs blocks requests whose URL matches any of the given patterns.
+	// The primitive behind deterministic runs: block the tracker that changes
+	// every time, and a test stops flapping.
+	BlockURLs(ctx context.Context, patterns []string) error
+}
+
+// Emulation overrides how the page presents itself. Zero values leave the
+// corresponding override untouched.
+type Emulation struct {
+	Width, Height       int
+	DeviceScale         float64
+	Mobile              bool
+	UserAgent           string
+	Timezone            string
+	Locale              string
+	Latitude, Longitude float64
+	Offline             bool
+	ColorScheme         string // "light" or "dark"
+}
+
+// PDFOptions controls PDF export.
+type PDFOptions struct {
+	Landscape       bool
+	PrintBackground bool
 }
 
 type LaunchConfig struct {

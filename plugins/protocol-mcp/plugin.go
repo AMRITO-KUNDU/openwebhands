@@ -509,6 +509,93 @@ func (p *MCPProtocol) Start(ctx context.Context) error {
 		return mcp.NewToolResultText(contracts.FormatDialogs(p.observer.Dialogs())), nil
 	})
 
+	// browser_find
+	s.AddTool(mcp.NewTool("browser_find",
+		mcp.WithDescription("Find elements by description and get their refs. by is text (default), regex or role. A locator: it reports what matches, and you choose."),
+		mcp.WithString("query", mcp.Required(), mcp.Description("Text to match, a regular expression, or a role name")),
+		mcp.WithString("by", mcp.Description("text | regex | role (default text)")),
+	), func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		els, err := p.mapper.Find(ctx, p.tab, req.GetString("query", ""), req.GetString("by", "text"))
+		if err != nil {
+			return nil, err
+		}
+		var sb strings.Builder
+		for _, e := range els {
+			fmt.Fprintf(&sb, "[%s] %s '%s'\n", e.Handle, e.Role, e.Name)
+		}
+		if sb.Len() == 0 {
+			return mcp.NewToolResultText("no matches"), nil
+		}
+		return mcp.NewToolResultText(strings.TrimRight(sb.String(), "\n")), nil
+	})
+
+	// browser_emulate
+	s.AddTool(mcp.NewTool("browser_emulate",
+		mcp.WithDescription("Override device metrics, locale, geolocation, colour scheme or network state."),
+		mcp.WithNumber("width", mcp.Description("Viewport width")),
+		mcp.WithNumber("height", mcp.Description("Viewport height")),
+		mcp.WithNumber("device_scale", mcp.Description("Device scale factor (default 1)")),
+		mcp.WithBoolean("mobile", mcp.Description("Emulate a mobile device")),
+		mcp.WithString("user_agent", mcp.Description("User agent override")),
+		mcp.WithString("timezone", mcp.Description("IANA timezone, e.g. Asia/Kolkata")),
+		mcp.WithString("locale", mcp.Description("Locale, e.g. en-IN")),
+		mcp.WithNumber("latitude", mcp.Description("Geolocation latitude")),
+		mcp.WithNumber("longitude", mcp.Description("Geolocation longitude")),
+		mcp.WithBoolean("offline", mcp.Description("Go offline")),
+		mcp.WithString("color_scheme", mcp.Description("light | dark")),
+	), func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		em := contracts.Emulation{
+			Width:       req.GetInt("width", 0),
+			Height:      req.GetInt("height", 0),
+			DeviceScale: req.GetFloat("device_scale", 0),
+			Mobile:      req.GetBool("mobile", false),
+			UserAgent:   req.GetString("user_agent", ""),
+			Timezone:    req.GetString("timezone", ""),
+			Locale:      req.GetString("locale", ""),
+			Latitude:    req.GetFloat("latitude", 0),
+			Longitude:   req.GetFloat("longitude", 0),
+			Offline:     req.GetBool("offline", false),
+			ColorScheme: req.GetString("color_scheme", ""),
+		}
+		if err := p.tab.Emulate(ctx, em); err != nil {
+			return nil, err
+		}
+		return mcp.NewToolResultText("emulated"), nil
+	})
+
+	// browser_pdf
+	s.AddTool(mcp.NewTool("browser_pdf",
+		mcp.WithDescription("Render the page to PDF, returned as base64."),
+		mcp.WithBoolean("landscape", mcp.Description("Landscape orientation")),
+		mcp.WithBoolean("print_background", mcp.Description("Print background graphics")),
+	), func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		pdf, err := p.tab.PDF(ctx, contracts.PDFOptions{
+			Landscape:       req.GetBool("landscape", false),
+			PrintBackground: req.GetBool("print_background", false),
+		})
+		if err != nil {
+			return nil, err
+		}
+		return mcp.NewToolResultText(base64.StdEncoding.EncodeToString(pdf)), nil
+	})
+
+	// browser_block
+	s.AddTool(mcp.NewTool("browser_block",
+		mcp.WithDescription("Block requests whose URL matches the given patterns (comma-separated). Makes runs deterministic by dropping trackers, ads or heavy assets."),
+		mcp.WithString("patterns", mcp.Required(), mcp.Description("Comma-separated URL patterns, e.g. *.png,*/ads/*")),
+	), func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		var pats []string
+		for _, s := range strings.Split(req.GetString("patterns", ""), ",") {
+			if s = strings.TrimSpace(s); s != "" {
+				pats = append(pats, s)
+			}
+		}
+		if err := p.tab.BlockURLs(ctx, pats); err != nil {
+			return nil, err
+		}
+		return mcp.NewToolResultText(fmt.Sprintf("blocked %d pattern(s)", len(pats))), nil
+	})
+
 	return server.ServeStdio(s)
 }
 

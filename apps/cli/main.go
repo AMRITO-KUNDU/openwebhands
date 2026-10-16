@@ -325,7 +325,11 @@ Then, from your agent or shell:
   agentbrowser assert <js-condition> PASS or FAIL
   agentbrowser totp <base32-secret>  current 2FA code
   agentbrowser screenshot [--full-page] [--out file.png]   save a PNG
+  agentbrowser pdf [--landscape] [--background] [--out file.pdf]   save a PDF
   agentbrowser console | network | dialogs   what the page did
+  agentbrowser find "<text>" [--by role|regex]   locate elements, get refs
+  agentbrowser emulate [--width N --height N --mobile --timezone X --locale X --offline]
+  agentbrowser block "*.png,*/ads/*"   drop matching requests (determinism)
   agentbrowser ask "<question>"      hand control to a human (2FA, CAPTCHA)
   agentbrowser back | forward | reload | url
   agentbrowser tabs [list|open|switch|close] [id]

@@ -297,6 +297,58 @@ func (p *Protocol) dispatch(ctx context.Context, req Request) Response {
 		}
 		return Response{OK: true, Text: "cleared"}
 
+	case "find":
+		els, err := p.mapper.Find(ctx, p.tab, argStr(req, "query"), argStr(req, "by"))
+		if err != nil {
+			return Response{Err: err.Error()}
+		}
+		var sb strings.Builder
+		for _, e := range els {
+			fmt.Fprintf(&sb, "[%s] %s '%s'\n", e.Handle, e.Role, e.Name)
+		}
+		if sb.Len() == 0 {
+			return Response{OK: true, Text: "no matches"}
+		}
+		return Response{OK: true, Text: strings.TrimRight(sb.String(), "\n")}
+	case "emulate":
+		em := contracts.Emulation{
+			Width:       argInt(req, "width", 0),
+			Height:      argInt(req, "height", 0),
+			DeviceScale: argFloat(req, "device_scale", 0),
+			Mobile:      argBool(req, "mobile", false),
+			UserAgent:   argStr(req, "user_agent"),
+			Timezone:    argStr(req, "timezone"),
+			Locale:      argStr(req, "locale"),
+			Latitude:    argFloat(req, "latitude", 0),
+			Longitude:   argFloat(req, "longitude", 0),
+			Offline:     argBool(req, "offline", false),
+			ColorScheme: argStr(req, "color_scheme"),
+		}
+		if err := p.tab.Emulate(ctx, em); err != nil {
+			return Response{Err: err.Error()}
+		}
+		return Response{OK: true, Text: "emulated"}
+	case "pdf":
+		data, err := p.tab.PDF(ctx, contracts.PDFOptions{
+			Landscape:       argBool(req, "landscape", false),
+			PrintBackground: argBool(req, "background", false),
+		})
+		if err != nil {
+			return Response{Err: err.Error()}
+		}
+		return Response{OK: true, Text: base64.StdEncoding.EncodeToString(data)}
+	case "block":
+		var pats []string
+		for _, s := range strings.Split(argStr(req, "patterns"), ",") {
+			if s = strings.TrimSpace(s); s != "" {
+				pats = append(pats, s)
+			}
+		}
+		if err := p.tab.BlockURLs(ctx, pats); err != nil {
+			return Response{Err: err.Error()}
+		}
+		return Response{OK: true, Text: fmt.Sprintf("blocked %d pattern(s)", len(pats))}
+
 	case "wait":
 		cond := argStr(req, "condition")
 		if cond == "" {
@@ -418,6 +470,22 @@ func (p *Protocol) tabs(ctx context.Context, req Request) Response {
 		return Response{OK: true, Text: "closed " + id}
 	}
 	return Response{Err: "tabs action must be list|open|switch|close"}
+}
+
+func argFloat(r Request, k string, def float64) float64 {
+	v, ok := r.Args[k]
+	if !ok {
+		return def
+	}
+	switch n := v.(type) {
+	case float64:
+		return n
+	case string:
+		if f, err := strconv.ParseFloat(n, 64); err == nil {
+			return f
+		}
+	}
+	return def
 }
 
 func argStr(r Request, k string) string {

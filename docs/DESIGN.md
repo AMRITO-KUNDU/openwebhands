@@ -77,7 +77,7 @@ This is where a browser for LLMs wins or loses.
 
 ## 5. Capability surface
 
-Implemented (v0.5):
+Implemented (v0.12):
 
 | Tool | Purpose |
 |------|---------|
@@ -96,6 +96,13 @@ Implemented (v0.5):
 | `browser_submit` | Submit the enclosing form |
 | `browser_tabs` | list / open / switch / close tabs |
 | `browser_storage_save` / `browser_storage_load` | Persist and restore a session (cookies + localStorage) |
+| `browser_totp` | Current 2FA code from a base32 secret |
+| `browser_eval` / `browser_assert` / `browser_extract` | Run JS, verify a condition, extract fields |
+| `browser_find` | Locate elements by text / regex / role; returns refs |
+| `browser_screenshot` / `browser_pdf` | Capture the page as PNG or PDF |
+| `browser_console` / `browser_network` / `browser_dialogs` | What the page did (watchdog) |
+| `browser_emulate` | Device metrics, locale, timezone, geolocation, colour scheme, offline |
+| `browser_block` | Drop requests matching URL patterns (determinism) |
 
 Actions return a **delta-only response**: after a click, fill, navigate, select,
 check, upload or submit, the result carries just what changed (added, removed and
@@ -110,15 +117,12 @@ The browser connects **lazily** on first use, so the server starts and answers
 clickable: elements are resolved by ARIA role + accessible name, which survives
 DOM churn (the re-resolve resilience item).
 
-Roadmap (planned):
+The CLI mirrors the tool surface (`agentbrowser find|emulate|pdf|block|…`), and a
+Unix-socket daemon (`agentbrowser serve`) lets many commands share one browser.
+Human handoff is `agentbrowser ask "<question>"`.
 
-- `browser_select`, `browser_check`, `browser_upload`, `browser_submit` — full
-  form coverage.
-- `browser_tabs` — open/list/switch/close tabs (multi-page work).
-- `browser_extract` — targeted extraction with a schema (ask a question of the
-  page, return just the answer).
-- `browser_ask_user` — human handoff for 2FA / CAPTCHA / approval.
-- `browser_screenshot` — only when visual context is genuinely needed.
+Roadmap: full request mocking (route/stub, beyond `browser_block`), deep locators
+(iframes, shadow DOM), HTTP transport + A2A, and a Go SDK.
 
 ## 6. Resilience model
 

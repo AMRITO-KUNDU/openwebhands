@@ -92,6 +92,10 @@ than a first-rate browser. *(Our own.)*
 | Per-tool metrics | our own | done |
 | Plugin architecture (contracts/kernel) | our own | done |
 | Actionability waits + retry / re-resolve | Stagehand, browser-use | done |
+| Semantic find / observe | Stagehand, Playwright MCP | done |
+| Request blocking (determinism) | Playwright MCP | done (full mock planned) |
+| Device emulation | Playwright MCP, Chrome DevTools MCP | done |
+| PDF export | Playwright MCP | done |
 | Event/watchdog layer (console, network, dialogs) | browser-use | done |
 | Screenshot / vision readiness | Playwright MCP, Skyvern | done |
 | Launch mode + proxy / user-agent | Browserbase, Steel | done |

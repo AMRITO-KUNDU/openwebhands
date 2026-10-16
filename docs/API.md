@@ -64,6 +64,17 @@ agentbrowser implements the Model Context Protocol (MCP) 2026-07-28 specificatio
 
 ### Tools Management
 
+agentbrowser exposes **29 MCP tools**. They group as: navigation
+(`browser_navigate`, `browser_back`, `browser_forward`, `browser_reload`,
+`browser_tabs`); reading (`browser_map`, `browser_snapshot`, `browser_read`,
+`browser_find`); acting (`browser_click`, `browser_fill`, `browser_select`,
+`browser_check`, `browser_upload`, `browser_submit`); waiting and verifying
+(`browser_wait`, `browser_assert`, `browser_eval`, `browser_extract`); session and
+auth (`browser_storage_save`, `browser_storage_load`, `browser_totp`); media
+(`browser_screenshot`, `browser_pdf`); observation (`browser_console`,
+`browser_network`, `browser_dialogs`); and control (`browser_emulate`,
+`browser_block`).
+
 #### List Tools
 
 **Request:**
@@ -451,32 +462,51 @@ type Event struct {
 }
 ```
 
-### Agent Contract
+### No Agent Contract (by design)
+
+There is deliberately no `Agent` type in `contracts`. agentbrowser is a browser
+**for** agents, not an agent: it owns the *how* (state, waits, refs, sessions,
+observation) and never the *what* or the *why*. The extension point for anyone
+building an agent on top is the Tool API — `Browser`, `Tab`, `PageMapper`,
+`ActionDispatcher`, `Observer`. A test enforces this (Constitution, Article XIII).
+
+### Observer Contract
 
 ```go
 package contracts
 
-import "context"
+// Observer exposes what the page did — console output, network activity and
+// dialogs — so an agent never has to notice them itself.
+type Observer interface {
+    Console() []ConsoleMessage
+    Network() []NetworkEvent
+    Dialogs() []Dialog
+    ClearEvents()
+}
+```
 
-// Agent interface for AI agent capabilities
-type Agent interface {
-    // Run executes an agent task
-    // Returns Result and error if the task fails
-    Run(ctx context.Context, task Task) (Result, error)
+### Emulation and PDF Contracts
+
+```go
+package contracts
+
+// Emulation overrides how the page presents itself.
+type Emulation struct {
+    Width, Height       int
+    DeviceScale         float64
+    Mobile              bool
+    UserAgent           string
+    Timezone            string
+    Locale              string
+    Latitude, Longitude float64
+    Offline             bool
+    ColorScheme         string // "light" or "dark"
 }
 
-// Task represents a task for the agent to execute
-type Task struct {
-    Goal     string // The goal or objective
-    StartURL string // URL to start at
-    MaxSteps int    // Maximum number of steps to take
-}
-
-// Result represents the result of an agent task
-type Result struct {
-    Answer string // The final answer or output
-    Steps  int    // Number of steps taken
-    Tokens int    // Number of tokens used
+// PDFOptions controls PDF export.
+type PDFOptions struct {
+    Landscape       bool
+    PrintBackground bool
 }
 ```
 

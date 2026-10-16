@@ -22,6 +22,11 @@ type PageMapper interface {
 	// capped at a token budget. This is what lets an agent understand a page
 	// well enough to decide where to navigate next.
 	Read(ctx context.Context, tab Tab, opts ReadOptions) (PageContent, error)
+
+	// Find returns elements matching a locator query, each with a stable ref.
+	// by is "text" (default), "regex" or "role". It reports what matches and
+	// never decides which one to use — that is the caller's job.
+	Find(ctx context.Context, tab Tab, query, by string) ([]Element, error)
 }
 
 type PageState struct {

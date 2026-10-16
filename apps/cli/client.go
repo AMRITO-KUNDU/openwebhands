@@ -19,6 +19,7 @@ var clientVerbs = map[string]bool{
 	"reload": true, "url": true, "tabs": true, "session": true, "ping": true,
 	"eval": true, "extract": true, "assert": true, "totp": true,
 	"screenshot": true, "console": true, "network": true, "dialogs": true,
+	"find": true, "emulate": true, "pdf": true, "block": true,
 }
 
 func dialDaemon() (*socket.Client, error) {
@@ -51,8 +52,12 @@ func runClient(args []string) {
 		}
 		os.Exit(1)
 	}
-	if args[0] == "screenshot" {
-		saveScreenshot(req, resp.Text)
+	switch args[0] {
+	case "screenshot":
+		saveBinary(req, resp.Text, "screenshot.png")
+		return
+	case "pdf":
+		saveBinary(req, resp.Text, "page.pdf")
 		return
 	}
 	if resp.Text != "" {
@@ -77,14 +82,14 @@ func runAsk(args []string) {
 	fmt.Println(sc.Text())
 }
 
-// saveScreenshot decodes a base64 PNG reply and writes it to a file.
-func saveScreenshot(req socket.Request, b64 string) {
+// saveBinary decodes a base64 reply and writes it to a file.
+func saveBinary(req socket.Request, b64, defName string) {
 	data, err := base64.StdEncoding.DecodeString(b64)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "error: bad image data:", err)
+		fmt.Fprintln(os.Stderr, "error: bad binary data:", err)
 		os.Exit(1)
 	}
-	out := "screenshot.png"
+	out := defName
 	if v, ok := req.Args["out"]; ok {
 		out = fmt.Sprint(v)
 	}
@@ -217,6 +222,14 @@ func buildRequest(verb string, rest []string) socket.Request {
 	case "totp":
 		if len(pos) > 0 {
 			req.Args["secret"] = pos[0]
+		}
+	case "find":
+		if len(pos) > 0 {
+			req.Args["query"] = pos[0]
+		}
+	case "block":
+		if len(pos) > 0 {
+			req.Args["patterns"] = strings.Join(pos, ",")
 		}
 	case "tabs":
 		if len(pos) > 0 {

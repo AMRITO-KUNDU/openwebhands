@@ -92,6 +92,73 @@ func (m *ZeroDOMMapper) syncPage(url string) {
 	m.lastURL = url
 }
 
+// Find searches the page for elements matching query and returns them with
+// stable refs. by is "text" (default), "regex" or "role". It is a locator
+// primitive: it reports what matches and never decides which to use — that
+// choice belongs to the caller (Article XIII).
+func (m *ZeroDOMMapper) Find(ctx context.Context, tab contracts.Tab, query, by string) ([]contracts.Element, error) {
+	if by == "" {
+		by = "text"
+	}
+	js := fmt.Sprintf(`() => {
+		const q = %q, by = %q;
+		const norm = s => (s || '').trim().replace(/\s+/g, ' ');
+		const re = by === 'regex' ? new RegExp(q, 'i') : null;
+		const xp = el => {
+			if (el.id) return '//*[@id="' + el.id + '"]';
+			const parts = [];
+			while (el && el.nodeType === 1 && el !== document.documentElement) {
+				let i = 1, s = el.previousElementSibling;
+				while (s) { if (s.tagName === el.tagName) i++; s = s.previousElementSibling; }
+				parts.unshift(el.tagName.toLowerCase() + '[' + i + ']');
+				el = el.parentElement;
+			}
+			return '/html/' + parts.join('/');
+		};
+		const out = [];
+		for (const el of document.querySelectorAll('*')) {
+			const tag = el.tagName.toLowerCase();
+			const role = el.getAttribute('role') || tag;
+			const name = norm(el.getAttribute('aria-label') || el.value || el.textContent || '');
+			let hit = false;
+			if (by === 'role') hit = role === q;
+			else if (by === 'regex') hit = re.test(name);
+			else hit = name.includes(q);
+			if (!hit || !name) continue;
+			out.push({ role: role, name: name, xpath: xp(el) });
+			if (out.length >= 25) break;
+		}
+		return JSON.stringify(out);
+	}`, query, by)
+
+	raw, err := tab.Eval(ctx, js)
+	if err != nil {
+		return nil, err
+	}
+	if raw == "" {
+		return nil, nil
+	}
+	var found []struct {
+		Role  string `json:"role"`
+		Name  string `json:"name"`
+		XPath string `json:"xpath"`
+	}
+	if err := json.Unmarshal([]byte(raw), &found); err != nil {
+		return nil, fmt.Errorf("parsing find results: %w", err)
+	}
+	out := make([]contracts.Element, 0, len(found))
+	for _, f := range found {
+		ref := m.refFor(f.Name)
+		m.HandleMap[ref] = f.XPath
+		m.PinchtabRefs[ref] = true
+		out = append(out, contracts.Element{
+			Handle: ref, Role: f.Role, Name: f.Name,
+			Attrs: map[string]string{"xpath": f.XPath},
+		})
+	}
+	return out, nil
+}
+
 // reset clears the shared maps in place. Action plugins hold a reference to
 // these maps, so they must be mutated, never reallocated.
 func (m *ZeroDOMMapper) reset() {

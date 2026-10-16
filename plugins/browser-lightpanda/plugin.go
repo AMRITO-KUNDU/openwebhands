@@ -3,6 +3,7 @@ package browser
 import (
 	"context"
 	"fmt"
+	"io"
 	"net"
 	"strings"
 	"sync"
@@ -363,6 +364,84 @@ func (t *LightpandaTab) Screenshot(ctx context.Context, fullPage bool) ([]byte, 
 		return nil, err
 	}
 	return t.Page.Context(ctx).Screenshot(fullPage, nil)
+}
+
+// PDF renders the page to PDF bytes.
+func (t *LightpandaTab) PDF(ctx context.Context, opts contracts.PDFOptions) ([]byte, error) {
+	if err := t.Ensure(ctx); err != nil {
+		return nil, err
+	}
+	r, err := t.Page.Context(ctx).PDF(&proto.PagePrintToPDF{
+		Landscape:       opts.Landscape,
+		PrintBackground: opts.PrintBackground,
+	})
+	if err != nil {
+		return nil, err
+	}
+	defer r.Close()
+	return io.ReadAll(r)
+}
+
+// Emulate overrides device metrics, locale, geolocation, colour scheme and
+// network state over CDP. Zero values leave that override untouched.
+func (t *LightpandaTab) Emulate(ctx context.Context, e contracts.Emulation) error {
+	if err := t.Ensure(ctx); err != nil {
+		return err
+	}
+	p := t.Page
+	if e.Width > 0 && e.Height > 0 {
+		dsf := e.DeviceScale
+		if dsf == 0 {
+			dsf = 1
+		}
+		if err := (proto.EmulationSetDeviceMetricsOverride{
+			Width: e.Width, Height: e.Height, DeviceScaleFactor: dsf, Mobile: e.Mobile,
+		}).Call(p); err != nil {
+			return err
+		}
+	}
+	if e.UserAgent != "" {
+		if err := (proto.EmulationSetUserAgentOverride{UserAgent: e.UserAgent}).Call(p); err != nil {
+			return err
+		}
+	}
+	if e.Timezone != "" {
+		if err := (proto.EmulationSetTimezoneOverride{TimezoneID: e.Timezone}).Call(p); err != nil {
+			return err
+		}
+	}
+	if e.Locale != "" {
+		if err := (proto.EmulationSetLocaleOverride{Locale: e.Locale}).Call(p); err != nil {
+			return err
+		}
+	}
+	if e.Latitude != 0 || e.Longitude != 0 {
+		lat, lon, acc := e.Latitude, e.Longitude, 1.0
+		if err := (proto.EmulationSetGeolocationOverride{Latitude: &lat, Longitude: &lon, Accuracy: &acc}).Call(p); err != nil {
+			return err
+		}
+	}
+	if e.ColorScheme != "" {
+		if err := (proto.EmulationSetEmulatedMedia{
+			Features: []*proto.EmulationMediaFeature{{Name: "prefers-color-scheme", Value: e.ColorScheme}},
+		}).Call(p); err != nil {
+			return err
+		}
+	}
+	if e.Offline {
+		if err := (proto.NetworkEmulateNetworkConditions{Offline: true}).Call(p); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// BlockURLs blocks requests whose URL matches any of the given patterns.
+func (t *LightpandaTab) BlockURLs(ctx context.Context, patterns []string) error {
+	if err := t.Ensure(ctx); err != nil {
+		return err
+	}
+	return proto.NetworkSetBlockedURLs{Urls: patterns}.Call(t.Page)
 }
 
 // Console returns the console messages captured so far.

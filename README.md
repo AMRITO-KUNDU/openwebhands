@@ -251,7 +251,7 @@ GOOGLE_CHROME_BIN=/usr/bin/google-chrome-stable ./agentbrowser
 
 ### MCP Tools
 
-agentbrowser exposes MCP tools that AI agents can use. See [docs/DESIGN.md](docs/DESIGN.md) for the design and roadmap.
+agentbrowser exposes **29 MCP tools** that AI agents can use — navigation, reading, acting, waiting/verifying, session/auth, media (screenshot, PDF), observation (console/network/dialogs) and control (emulate, block). See [docs/DESIGN.md](docs/DESIGN.md) for the design and [docs/API.md](docs/API.md) for the full inventory.
 
 #### 1. browser_map
 
