@@ -121,9 +121,10 @@ The CLI mirrors the tool surface (`agentbrowser find|emulate|pdf|block|…`), an
 Unix-socket daemon (`agentbrowser serve`) lets many commands share one browser.
 Human handoff is `agentbrowser ask "<question>"`.
 
-Deep locators: `map` and `find` see into open shadow roots and same-origin
-iframes, and `deep:[...]` handles resolve to a real element, so ordinary mouse
-and keyboard actions work inside them.
+Deep locators: `map` and `find` see into open shadow roots and iframes —
+including cross-origin ones, descended at the CDP level — and `deep:[...]`
+handles resolve to a real element, so ordinary mouse and keyboard actions work
+inside them.
 
 Roadmap: full request mocking (route/stub, beyond `browser_block`), HTTP transport
 + A2A, and a Go SDK.

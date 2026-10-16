@@ -62,6 +62,11 @@ type Tab interface {
 	// The primitive behind deterministic runs: block the tracker that changes
 	// every time, and a test stops flapping.
 	BlockURLs(ctx context.Context, patterns []string) error
+
+	// DeepScan returns every interactive element in the page, including those
+	// inside iframes (cross-origin included) and open shadow roots, each with a
+	// path that can be re-resolved.
+	DeepScan(ctx context.Context) ([]DeepElement, error)
 }
 
 // Emulation overrides how the page presents itself. Zero values leave the

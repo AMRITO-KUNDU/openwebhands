@@ -2,14 +2,17 @@ package contracts
 
 import "testing"
 
-// TestDeepRoundTrip covers the deep-locator handle encoding.
+// TestDeepRoundTrip covers the deep-locator handle encoding, including a
+// cross-origin frame hop.
 func TestDeepRoundTrip(t *testing.T) {
-	steps := []DeepStep{
-		{T: "f", S: "iframe:nth-of-type(1)"},
-		{T: "s", S: "my-widget:nth-of-type(1)"},
-		{T: "e", S: "input:nth-of-type(2)"},
+	p := DeepPath{
+		Frames: []string{"iframe:nth-of-type(1)", "iframe:nth-of-type(2)"},
+		Steps: []DeepStep{
+			{T: "s", S: "my-widget:nth-of-type(1)"},
+			{T: "e", S: "input:nth-of-type(2)"},
+		},
 	}
-	id := EncodeDeep(steps)
+	id := EncodeDeep(p)
 	if id[:len(DeepPrefix)] != DeepPrefix {
 		t.Fatalf("identifier %q missing prefix", id)
 	}
@@ -17,8 +20,11 @@ func TestDeepRoundTrip(t *testing.T) {
 	if !ok {
 		t.Fatal("DecodeDeep reported not-a-deep-handle")
 	}
-	if len(got) != 3 || got[0].T != "f" || got[2].S != "input:nth-of-type(2)" {
+	if len(got.Frames) != 2 || len(got.Steps) != 2 {
 		t.Fatalf("round-trip mismatch: %+v", got)
+	}
+	if got.Frames[1] != "iframe:nth-of-type(2)" || got.Steps[1].S != "input:nth-of-type(2)" {
+		t.Fatalf("round-trip values mismatch: %+v", got)
 	}
 }
 

@@ -96,7 +96,7 @@ than a first-rate browser. *(Our own.)*
 | Semantic find / observe | Stagehand, Playwright MCP | done |
 | Request blocking (determinism) | Playwright MCP | done (full mock planned) |
 | Device emulation | Playwright MCP, Chrome DevTools MCP | done |
-| Deep locators (iframes, shadow DOM) | Playwright MCP, Stagehand | done |
+| Deep locators (iframes incl. cross-origin, shadow DOM) | Playwright MCP, Stagehand | done |
 | PDF export | Playwright MCP | done |
 | Event/watchdog layer (console, network, dialogs) | browser-use | done |
 | Screenshot / vision readiness | Playwright MCP, Skyvern | done |

@@ -637,15 +637,122 @@ func (t *LightpandaTab) ResolveElement(ctx context.Context, identifier string) (
 	}
 }
 
-// resolveDeep resolves a deep: locator — an element reached through iframes
-// and/or shadow roots — into a real rod element via its CDP object id. Because
-// it is a real element, ordinary mouse and keyboard actions work on it.
+// scanFrameJS runs inside one frame and returns its interactive elements (with
+// shadow paths) and the CSS selectors of the iframes it contains, so the caller
+// can descend into them at the CDP level.
+const scanFrameJS = `() => {
+	const tags = new Set(['a','button','input','select','textarea','option']);
+	const roles = new Set(['button','link','textbox','checkbox','radio','combobox','menuitem','tab','switch','searchbox','slider','spinbutton']);
+	const norm = s => (s || '').trim().replace(/\s+/g, ' ');
+	const cssPath = el => {
+		const parts = [];
+		while (el && el.nodeType === 1) {
+			const tag = el.tagName.toLowerCase();
+			let i = 1, s = el.previousElementSibling;
+			while (s) { if (s.tagName === el.tagName) i++; s = s.previousElementSibling; }
+			parts.unshift(tag + ':nth-of-type(' + i + ')');
+			el = el.parentElement;
+		}
+		return parts.join(' > ');
+	};
+	const els = [];
+	const frames = [];
+	const walk = (root, steps, depth) => {
+		if (depth > 6 || els.length >= 80) return;
+		let nodes;
+		try { nodes = root.querySelectorAll('*'); } catch (e) { return; }
+		for (const el of nodes) {
+			const tag = el.tagName.toLowerCase();
+			if (tag === 'iframe' && root === document) { frames.push(cssPath(el)); continue; }
+			const role = el.getAttribute('role') || tag;
+			const name = norm(el.getAttribute('aria-label') || el.value || el.textContent || '');
+			if ((tags.has(tag) || roles.has(role)) && name) {
+				els.push({ role: role, name: name, steps: steps.concat([{ t: 'e', s: cssPath(el) }]) });
+			}
+			if (el.shadowRoot) walk(el.shadowRoot, steps.concat([{ t: 's', s: cssPath(el) }]), depth + 1);
+		}
+	};
+	walk(document, [], 0);
+	return JSON.stringify({ els: els, frames: frames });
+}`
+
+// DeepScan returns every interactive element in the page - top document, open
+// shadow roots, and iframes including cross-origin ones - each with a path that
+// can be re-resolved.
+func (t *LightpandaTab) DeepScan(ctx context.Context) ([]contracts.DeepElement, error) {
+	if err := t.Ensure(ctx); err != nil {
+		return nil, err
+	}
+	var out []contracts.DeepElement
+	t.scanFrame(ctx, t.Page, nil, 0, &out)
+	return out, nil
+}
+
+func (t *LightpandaTab) scanFrame(ctx context.Context, page *rod.Page, frameSels []string, depth int, out *[]contracts.DeepElement) {
+	if depth > 4 || len(*out) >= 80 {
+		return
+	}
+	raw, err := page.Context(ctx).Eval(asJSFunc(scanFrameJS))
+	if err != nil {
+		return
+	}
+	var res struct {
+		Els []struct {
+			Role  string               `json:"role"`
+			Name  string               `json:"name"`
+			Steps []contracts.DeepStep `json:"steps"`
+		} `json:"els"`
+		Frames []string `json:"frames"`
+	}
+	if s := raw.Value.Str(); s != "" {
+		if err := json.Unmarshal([]byte(s), &res); err != nil {
+			return
+		}
+	}
+	for _, e := range res.Els {
+		*out = append(*out, contracts.DeepElement{
+			Role: e.Role, Name: e.Name,
+			Path: contracts.DeepPath{Frames: frameSels, Steps: e.Steps},
+		})
+	}
+	for _, fsel := range res.Frames {
+		ifr, err := page.Context(ctx).Element(fsel)
+		if err != nil {
+			continue
+		}
+		child, err := ifr.Frame()
+		if err != nil {
+			continue
+		}
+		next := make([]string, len(frameSels), len(frameSels)+1)
+		copy(next, frameSels)
+		next = append(next, fsel)
+		t.scanFrame(ctx, child, next, depth+1, out)
+	}
+}
+
+// resolveDeep resolves a deep: locator into a real rod element via its CDP
+// object id. Frames are descended at the CDP level (so cross-origin works),
+// then shadow roots are walked by script within the final frame. Because the
+// result is a real element, ordinary mouse and keyboard actions work on it.
 func (t *LightpandaTab) resolveDeep(ctx context.Context, identifier string) (*rod.Element, error) {
-	steps, ok := contracts.DecodeDeep(identifier)
+	path, ok := contracts.DecodeDeep(identifier)
 	if !ok {
 		return nil, fmt.Errorf("bad deep locator")
 	}
-	stepsJSON, err := json.Marshal(steps)
+	cur := t.Page.Context(ctx)
+	for _, sel := range path.Frames {
+		ifr, err := cur.Element(sel)
+		if err != nil {
+			return nil, fmt.Errorf("frame %q not found: %w", sel, err)
+		}
+		child, err := ifr.Frame()
+		if err != nil {
+			return nil, err
+		}
+		cur = child.Context(ctx)
+	}
+	stepsJSON, err := json.Marshal(path.Steps)
 	if err != nil {
 		return nil, err
 	}
@@ -655,20 +762,19 @@ func (t *LightpandaTab) resolveDeep(ctx context.Context, identifier string) (*ro
 		for (const st of steps) {
 			const el = root.querySelector(st.s);
 			if (!el) return null;
-			if (st.t === 'f') { root = el.contentDocument; if (!root) return null; }
-			else if (st.t === 's') { root = el.shadowRoot; if (!root) return null; }
+			if (st.t === 's') { root = el.shadowRoot; if (!root) return null; }
 			else { root = el; }
 		}
 		return root;
 	}`, string(stepsJSON))
-	res, err := t.Page.Evaluate(&rod.EvalOptions{JS: js, ByValue: false})
+	res, err := cur.Evaluate(&rod.EvalOptions{JS: js, ByValue: false})
 	if err != nil {
 		return nil, err
 	}
 	if res == nil || res.ObjectID == "" {
 		return nil, fmt.Errorf("deep element not found")
 	}
-	return t.Page.ElementFromObject(res)
+	return cur.ElementFromObject(res)
 }
 
 // asJSFunc turns a bare JS expression into a function definition, because the

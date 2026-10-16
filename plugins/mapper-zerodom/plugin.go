@@ -93,70 +93,6 @@ func (m *ZeroDOMMapper) syncPage(url string) {
 	m.lastURL = url
 }
 
-// deepScanJS walks the document, every open shadow root and every same-origin
-// iframe, and returns interactive elements with a re-resolvable step path. This
-// is what lets the mapper see past the top document (Article I, extended).
-const deepScanJS = `() => {
-	const tags = new Set(['a','button','input','select','textarea','option']);
-	const roles = new Set(['button','link','textbox','checkbox','radio','combobox','menuitem','tab','switch','searchbox','slider','spinbutton']);
-	const norm = s => (s || '').trim().replace(/\s+/g, ' ');
-	const cssPath = el => {
-		const parts = [];
-		while (el && el.nodeType === 1) {
-			const tag = el.tagName.toLowerCase();
-			let i = 1, s = el.previousElementSibling;
-			while (s) { if (s.tagName === el.tagName) i++; s = s.previousElementSibling; }
-			parts.unshift(tag + ':nth-of-type(' + i + ')');
-			el = el.parentElement;
-		}
-		return parts.join(' > ');
-	};
-	const out = [];
-	const walk = (root, steps, depth) => {
-		if (depth > 6 || out.length >= 80) return;
-		let els;
-		try { els = root.querySelectorAll('*'); } catch (e) { return; }
-		for (const el of els) {
-			if (out.length >= 80) return;
-			const tag = el.tagName.toLowerCase();
-			const role = el.getAttribute('role') || tag;
-			const name = norm(el.getAttribute('aria-label') || el.value || el.textContent || '');
-			if ((tags.has(tag) || roles.has(role)) && name) {
-				out.push({ role: role, name: name, steps: steps.concat([{ t: 'e', s: cssPath(el) }]) });
-			}
-			if (el.shadowRoot) walk(el.shadowRoot, steps.concat([{ t: 's', s: cssPath(el) }]), depth + 1);
-			if (tag === 'iframe') {
-				try { const d = el.contentDocument; if (d) walk(d, steps.concat([{ t: 'f', s: cssPath(el) }]), depth + 1); } catch (e) {}
-			}
-		}
-	};
-	walk(document, [], 0);
-	return JSON.stringify(out);
-}`
-
-type deepElem struct {
-	Role  string               `json:"role"`
-	Name  string               `json:"name"`
-	Steps []contracts.DeepStep `json:"steps"`
-}
-
-// deepScan returns every interactive element reachable through shadow roots and
-// same-origin iframes, each with a step path that can be re-resolved later.
-func (m *ZeroDOMMapper) deepScan(ctx context.Context, tab contracts.Tab) ([]deepElem, error) {
-	raw, err := tab.Eval(ctx, deepScanJS)
-	if err != nil {
-		return nil, err
-	}
-	if raw == "" {
-		return nil, nil
-	}
-	var out []deepElem
-	if err := json.Unmarshal([]byte(raw), &out); err != nil {
-		return nil, fmt.Errorf("parsing deep scan: %w", err)
-	}
-	return out, nil
-}
-
 // Find searches the page for elements matching query and returns them with
 // stable refs. by is "text" (default), "regex" or "role". It is a locator
 // primitive: it reports what matches and never decides which to use — that
@@ -166,7 +102,7 @@ func (m *ZeroDOMMapper) Find(ctx context.Context, tab contracts.Tab, query, by s
 	if by == "" {
 		by = "text"
 	}
-	all, err := m.deepScan(ctx, tab)
+	all, err := tab.DeepScan(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -192,7 +128,7 @@ func (m *ZeroDOMMapper) Find(ctx context.Context, tab contracts.Tab, query, by s
 			continue
 		}
 		ref := m.refFor(d.Name)
-		m.HandleMap[ref] = contracts.EncodeDeep(d.Steps)
+		m.HandleMap[ref] = contracts.EncodeDeep(d.Path)
 		m.PinchtabRefs[ref] = true
 		out = append(out, contracts.Element{Handle: ref, Role: d.Role, Name: d.Name})
 		if len(out) >= 25 {
@@ -341,20 +277,21 @@ func (m *ZeroDOMMapper) mapWithRod(ctx context.Context, lightpandaTab *browser.L
 		})
 	}
 
-	// Deep pass: elements inside shadow roots and same-origin iframes, which a
-	// top-document query cannot reach.
+	// Deep pass: elements inside shadow roots and iframes (cross-origin
+	// included), which a top-document query cannot reach.
 	seen := make(map[string]bool, len(contractElements))
 	for _, e := range contractElements {
 		seen[e.Name] = true
 	}
-	if deep, derr := m.deepScan(ctx, lightpandaTab); derr == nil {
+	if deep, derr := lightpandaTab.DeepScan(ctx); derr == nil {
 		for _, d := range deep {
-			if len(d.Steps) <= 1 || seen[d.Name] {
+			nested := len(d.Path.Frames) > 0 || len(d.Path.Steps) > 1
+			if !nested || seen[d.Name] {
 				continue // top-level is already covered by the rod pass
 			}
 			seen[d.Name] = true
 			h := m.refFor(d.Name)
-			m.HandleMap[h] = contracts.EncodeDeep(d.Steps)
+			m.HandleMap[h] = contracts.EncodeDeep(d.Path)
 			m.PinchtabRefs[h] = true
 			contractElements = append(contractElements, contracts.Element{
 				Handle: h, Role: d.Role, Name: d.Name,
