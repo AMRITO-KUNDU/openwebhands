@@ -121,7 +121,9 @@ The CLI mirrors the tool surface (`agentbrowser find|emulate|pdf|block|…`). A
 Unix-socket daemon (`agentbrowser serve`) lets many commands share one browser, and
 `agentbrowser mcp-http` serves the same tools over MCP Streamable HTTP so many
 agents can share one daemon — and each client gets its own **workspace** (tab +
-mapper + refs + dispatcher), so they never tread on each other.
+mapper + refs + dispatcher), so they never tread on each other. The same engine is
+also an embeddable **Go SDK** (`agentbrowser/sdk`), so Go services can drive a
+browser in-process.
 Human handoff is `agentbrowser ask "<question>"`.
 
 Deep locators: `map` and `find` see into open shadow roots and iframes —
@@ -129,8 +131,8 @@ including cross-origin ones, descended at the CDP level — and `deep:[...]`
 handles resolve to a real element, so ordinary mouse and keyboard actions work
 inside them.
 
-Roadmap: full request mocking (route/stub, beyond `browser_block`), HTTP transport
-+ A2A, and a Go SDK.
+Roadmap: full request mocking (route/stub, beyond `browser_block`), and the
+verified benchmark number — deferred while the project is built in the dark.
 
 ## 6. Resilience model
 

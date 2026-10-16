@@ -43,7 +43,7 @@ behaviour, not browser behaviour.
 | Stealth profile (Patchright/Camoufox) | browser-use cloud, Anchor | no | P2 |
 | Deterministic record → replay | Stagehand | recipe runner exists | P2 |
 | Per-client workspaces (isolated tab + refs) | — (nobody) | **have (v0.16)** | — |
-| Go SDK / embeddable library | — (nobody) | no | **P1 (differentiator)** |
+| Go SDK / embeddable library | — (nobody) | **have (v0.17)** | — |
 | Verified benchmark harness | browser-use | no | P3 |
 
 ---
@@ -131,8 +131,8 @@ instead of a first-rate browser (Article XIII — enforced by a test).
 
 ## 7. Recommendation
 
-**Next: full request mocking, then the Go SDK.** Resilience, `find`, blocking,
-emulation, deep locators, HTTP transport and per-client isolation have all shipped
-(v0.11–v0.16). What remains is route/stub mocking — blocking a request is done,
-rewriting a response is not — and the Go SDK / embeddable library, which no rival
-offers.
+**Next: full request mocking.** Resilience, `find`, blocking, emulation, deep
+locators, HTTP transport, per-client isolation and the Go SDK have all shipped
+(v0.11–v0.17). What remains is route/stub mocking — blocking a request is done,
+rewriting a response is not — and the verified benchmark number, deferred while
+the project is built in the dark.

@@ -1,21 +1,23 @@
-package main
+// Package dispatcher is the default action dispatcher: it binds the action
+// plugins to a mapper's handle map and wraps every action with a before/after
+// page diff, so callers receive only what changed — the delta-only response that
+// keeps token use low after the first page read.
+package dispatcher
 
 import (
 	"context"
 	"fmt"
 	"strings"
 
+	"agentbrowser/contracts"
 	authPkg "agentbrowser/plugins/action-auth"
 	clickPkg "agentbrowser/plugins/action-click"
 	fillPkg "agentbrowser/plugins/action-fill"
 	formPkg "agentbrowser/plugins/action-form"
 	navigatePkg "agentbrowser/plugins/action-navigate"
-	"agentbrowser/contracts"
 )
 
-// Dispatcher implements contracts.ActionDispatcher. It wraps every action with a
-// before/after page diff so callers receive only what changed — the delta-only
-// response that keeps token use low after the first page read.
+// Dispatcher implements contracts.ActionDispatcher.
 type Dispatcher struct {
 	Mapper         contracts.PageMapper
 	FillAction     *fillPkg.FillAction
@@ -23,6 +25,18 @@ type Dispatcher struct {
 	NavigateAction *navigatePkg.NavigateAction
 	FormAction     *formPkg.FormAction
 	AuthAction     *authPkg.AuthAction
+}
+
+// New wires the action plugins to a handle map (from a mapper) so refs resolve.
+func New(handleMap map[string]string, m contracts.PageMapper) *Dispatcher {
+	return &Dispatcher{
+		Mapper:         m,
+		FillAction:     &fillPkg.FillAction{HandleMap: handleMap},
+		ClickAction:    &clickPkg.ClickAction{HandleMap: handleMap},
+		NavigateAction: &navigatePkg.NavigateAction{},
+		FormAction:     &formPkg.FormAction{HandleMap: handleMap},
+		AuthAction:     &authPkg.AuthAction{},
+	}
 }
 
 // withDelta runs an action and attaches the page delta it produced.

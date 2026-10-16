@@ -10,6 +10,7 @@ require (
 	agentbrowser/plugins/action-form v0.0.0
 	agentbrowser/plugins/action-auth v0.0.0
 	agentbrowser/plugins/action-navigate v0.0.0
+	agentbrowser/plugins/dispatcher-default v0.0.0
 	agentbrowser/plugins/browser-lightpanda v0.0.0
 	agentbrowser/plugins/mapper-zerodom v0.0.0
 	agentbrowser/plugins/observer-network v0.0.0
@@ -54,6 +55,8 @@ replace agentbrowser/plugins/action-auth => ../../plugins/action-auth
 replace agentbrowser/plugins/action-click => ../../plugins/action-click
 
 replace agentbrowser/plugins/action-navigate => ../../plugins/action-navigate
+
+replace agentbrowser/plugins/dispatcher-default => ../../plugins/dispatcher-default
 
 replace agentbrowser/plugins/action-wait => ../../plugins/action-wait
 

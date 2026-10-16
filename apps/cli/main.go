@@ -14,12 +14,8 @@ import (
 
 	"agentbrowser/contracts"
 	"agentbrowser/kernel"
-	auth "agentbrowser/plugins/action-auth"
-	click "agentbrowser/plugins/action-click"
-	fill "agentbrowser/plugins/action-fill"
-	form "agentbrowser/plugins/action-form"
-	navigate "agentbrowser/plugins/action-navigate"
 	browser "agentbrowser/plugins/browser-lightpanda"
+	dispatcher "agentbrowser/plugins/dispatcher-default"
 	mapper "agentbrowser/plugins/mapper-zerodom"
 	events "agentbrowser/plugins/observer-events"
 	metrics "agentbrowser/plugins/observer-metrics"
@@ -175,15 +171,8 @@ func main() {
 }
 
 // newDispatcher wires the action plugins to a mapper's handle map.
-func newDispatcher(m *mapper.ZeroDOMMapper) *Dispatcher {
-	return &Dispatcher{
-		Mapper:         m,
-		FillAction:     &fill.FillAction{HandleMap: m.HandleMap},
-		ClickAction:    &click.ClickAction{HandleMap: m.HandleMap},
-		NavigateAction: &navigate.NavigateAction{},
-		FormAction:     &form.FormAction{HandleMap: m.HandleMap},
-		AuthAction:     &auth.AuthAction{},
-	}
+func newDispatcher(m *mapper.ZeroDOMMapper) *dispatcher.Dispatcher {
+	return dispatcher.New(m.HandleMap, m)
 }
 
 // workspace is one client's isolated tab + mapper + dispatcher.

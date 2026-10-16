@@ -249,6 +249,34 @@ GOOGLE_CHROME_BIN=/usr/bin/google-chrome-stable ./agentbrowser
 ./agentbrowser --help
 ```
 
+### Go SDK (embeddable)
+
+The same engine is a Go library — no daemon, no subprocess, no runtime other than Go:
+
+```go
+import agentbrowser "agentbrowser/sdk"
+
+c, err := agentbrowser.New(ctx, agentbrowser.Config{})
+if err != nil {
+    return err
+}
+defer c.Close()
+
+if _, err := c.Navigate(ctx, "https://example.com"); err != nil {
+    return err
+}
+page, err := c.Map(ctx) // interactive elements, each with a stable ref
+for _, el := range page.Elements {
+    fmt.Println(el.Handle, el.Role, el.Name)
+}
+_, err = c.Click(ctx, page.Elements[0].Handle)
+```
+
+It exposes navigation, map/snapshot/read/find, click/fill/select/check/upload/submit,
+wait/eval/extract/assert, screenshot/PDF, console/network/dialogs, emulation,
+request blocking, and tabs. Each client is its own workspace (tab + refs +
+dispatcher). See [sdk/](sdk) for the full surface.
+
 ### MCP Tools
 
 agentbrowser exposes **29 MCP tools** that AI agents can use — navigation, reading, acting, waiting/verifying, session/auth, media (screenshot, PDF), observation (console/network/dialogs) and control (emulate, block). See [docs/DESIGN.md](docs/DESIGN.md) for the design and [docs/API.md](docs/API.md) for the full inventory.
