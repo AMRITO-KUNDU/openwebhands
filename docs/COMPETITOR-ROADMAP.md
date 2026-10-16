@@ -34,7 +34,7 @@ behaviour, not browser behaviour.
 | **Network interception / mocking** | Playwright MCP | no | **P1** |
 | **Semantic find / observe** | Stagehand, Playwright MCP `find` | no | **P1** |
 | **Deep locators (iframes incl. cross-origin, shadow DOM)** | Playwright MCP, Stagehand | **have (v0.14)** | — |
-| **HTTP transport + A2A** | Playwright MCP, others | no (stdio only) | **P1** |
+| **HTTP transport (Streamable HTTP)** | Playwright MCP, others | **have (v0.15)** | — |
 | PDF export | Playwright MCP | no | P2 |
 | Tracing / action recording | Playwright MCP, Chrome DevTools MCP | no | P2 |
 | Performance / Core Web Vitals | Chrome DevTools MCP | no | P2 |
@@ -75,10 +75,11 @@ than through `contentDocument` — and deep handles resolve to a real element, s
 normal mouse/keyboard actions work inside them. Closed shadow roots remain out of
 reach, as they are for every rival that reads the DOM.
 
-**5. HTTP transport + A2A.** Today we speak MCP over stdio and a Unix socket. A
-shared HTTP transport lets many agents use one daemon, and A2A lets one agent
-*delegate browsing* to ours — which is the "browser for agents" thesis, made
-literal. **Plus the Go SDK / embeddable library**, which no rival has.
+**5. HTTP transport.** *(done, v0.15)* The same tools are now served over MCP
+Streamable HTTP, so many agents share one daemon (`agentbrowser mcp-http`). A2A
+is deliberately **not** built: its model is agent-to-agent task delegation, which
+would cast us as an agent and break Article XIII. The **Go SDK / embeddable
+library** remains — the thing no rival has.
 
 ---
 
@@ -128,9 +129,7 @@ instead of a first-rate browser (Article XIII — enforced by a test).
 
 ## 7. Recommendation
 
-**Next: network interception, then semantic find, then HTTP transport + Go SDK.**
-Those three move us from "a capable browser tool" to "the browser tool a coding
-agent reaches for by default": interception makes runs deterministic, `find` makes
-them ergonomic, and HTTP + a Go SDK make us embeddable and shared. The resilience
-layer shipped in v0.11 is the foundation the other three rest on — a retry is
-worthless if the element was never actionable.
+**Next: full request mocking, then the Go SDK.** Resilience, `find`, blocking,
+emulation, deep locators and HTTP transport have all shipped (v0.11–v0.15). What
+remains is route/stub mocking — blocking a request is done, rewriting a response
+is not — and the Go SDK / embeddable library, which no rival offers.

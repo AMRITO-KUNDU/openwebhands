@@ -51,10 +51,11 @@ assertions.)*
 browser connects lazily so the server starts before a browser exists.
 *(Our own.)*
 
-**IX. Many surfaces, one core.** The same engine is served over **MCP**, a
-**CLI + daemon**, and a **skill** file — because coding agents increasingly
-prefer CLI + skills, while MCP suits persistent agentic loops. *(Borrowed from:
-browser-use's harness, and Microsoft's own guidance.)*
+**IX. Many surfaces, one core.** The same engine is served over **MCP** (stdio
+and Streamable HTTP), a **CLI + daemon**, and a **skill** file — because coding
+agents increasingly prefer CLI + skills, while MCP suits persistent agentic
+loops, and HTTP lets many agents share one browser. *(Borrowed from: browser-use's
+harness, and Microsoft's own guidance.)*
 
 **X. Extensible by contract.** Everything is a plugin behind an interface
 (`contracts` + `kernel`); the core never hard-codes a capability. *(Our own.)*
@@ -90,6 +91,7 @@ than a first-rate browser. *(Our own.)*
 | Tabs, history, reload | Playwright MCP | done |
 | CLI + daemon + skill | browser-use harness, MS guidance | done |
 | MCP over stdio | Playwright MCP, browser-use | done |
+| MCP over Streamable HTTP (shared daemon) | Playwright MCP | done |
 | Per-tool metrics | our own | done |
 | Plugin architecture (contracts/kernel) | our own | done |
 | Actionability waits + retry / re-resolve | Stagehand, browser-use | done |

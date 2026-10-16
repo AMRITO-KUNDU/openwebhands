@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/mark3labs/mcp-go/mcp"
@@ -67,7 +68,44 @@ func (p *MCPProtocol) publish(topic string, payload map[string]any) {
 }
 
 func (p *MCPProtocol) Start(ctx context.Context) error {
-	s := server.NewMCPServer("agentbrowser", "0.1.0", server.WithToolHandlerMiddleware(p.metricsMiddleware))
+	return server.ServeStdio(p.buildServer())
+}
+
+// BuildServer constructs the MCP server with the full tool surface, so other
+// transports (HTTP) can serve exactly the same tools.
+func BuildServer(deps kernel.Dependencies) (*server.MCPServer, error) {
+	p := &MCPProtocol{}
+	if err := p.Init(context.Background(), deps); err != nil {
+		return nil, err
+	}
+	return p.buildServer(), nil
+}
+
+// toolMu serialises tool execution. There is one browser behind the server, so
+// concurrent clients must not drive it at the same time. Per-client tab
+// namespaces are the next step.
+var toolMu sync.Mutex
+
+func serialize(next server.ToolHandlerFunc) server.ToolHandlerFunc {
+	return func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		toolMu.Lock()
+		defer toolMu.Unlock()
+		return next(ctx, req)
+	}
+}
+
+// chain applies middlewares so the first listed runs outermost.
+func chain(ms ...server.ToolHandlerMiddleware) server.ToolHandlerMiddleware {
+	return func(next server.ToolHandlerFunc) server.ToolHandlerFunc {
+		for i := len(ms) - 1; i >= 0; i-- {
+			next = ms[i](next)
+		}
+		return next
+	}
+}
+
+func (p *MCPProtocol) buildServer() *server.MCPServer {
+	s := server.NewMCPServer("agentbrowser", "0.1.0", server.WithToolHandlerMiddleware(chain(p.metricsMiddleware, serialize)))
 
 	// browser_map
 	s.AddTool(mcp.NewTool("browser_map",
@@ -596,7 +634,7 @@ func (p *MCPProtocol) Start(ctx context.Context) error {
 		return mcp.NewToolResultText(fmt.Sprintf("blocked %d pattern(s)", len(pats))), nil
 	})
 
-	return server.ServeStdio(s)
+	return s
 }
 
 func (p *MCPProtocol) Stop(ctx context.Context) error { return nil }

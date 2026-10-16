@@ -17,6 +17,7 @@ require (
 	agentbrowser/plugins/observer-metrics v0.0.0
 	agentbrowser/plugins/session-state v0.0.0
 	agentbrowser/plugins/protocol-mcp v0.0.0
+	agentbrowser/plugins/protocol-http v0.0.0
 	agentbrowser/plugins/protocol-socket v0.0.0
 	github.com/go-rod/rod v0.116.0
 	github.com/mark3labs/mcp-go v1.2.1
@@ -65,6 +66,8 @@ replace agentbrowser/plugins/session-state => ../../plugins/session-state
 replace agentbrowser/plugins/observer-metrics => ../../plugins/observer-metrics
 
 replace agentbrowser/plugins/protocol-mcp => ../../plugins/protocol-mcp
+
+replace agentbrowser/plugins/protocol-http => ../../plugins/protocol-http
 
 replace agentbrowser/plugins/protocol-socket => ../../plugins/protocol-socket
 

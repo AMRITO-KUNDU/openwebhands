@@ -23,6 +23,7 @@ import (
 	events "agentbrowser/plugins/observer-events"
 	metrics "agentbrowser/plugins/observer-metrics"
 	observer "agentbrowser/plugins/observer-network"
+	mcphttp "agentbrowser/plugins/protocol-http"
 	mcp "agentbrowser/plugins/protocol-mcp"
 	socket "agentbrowser/plugins/protocol-socket"
 	session "agentbrowser/plugins/session-state"
@@ -145,6 +146,9 @@ func main() {
 		case "serve":
 			runServe(args[1:])
 			return
+		case "mcp-http":
+			runMCPHTTP(args[1:])
+			return
 		case "help", "-h", "--help":
 			printHelp()
 			return
@@ -265,6 +269,39 @@ func runMCP() {
 	}
 }
 
+// runMCPHTTP serves the same tool surface over MCP Streamable HTTP, so many
+// agents can share one browser daemon instead of each spawning its own stdio
+// process.
+func runMCPHTTP(args []string) {
+	fs := flag.NewFlagSet("mcp-http", flag.ExitOnError)
+	configPath := fs.String("config", "", "path to config file")
+	addr := fs.String("addr", ":8080", "listen address")
+	_ = fs.Parse(args)
+
+	ctx := context.Background()
+	cfg := loadConfig(*configPath)
+	log.Printf("agentbrowser %s | mode=mcp-http addr=%s browser_mode=%s cdp_url=%s", Version, *addr, cfg.BrowserMode, cfg.CDPURL)
+
+	deps, cleanup := bootstrap(ctx, cfg)
+	defer cleanup()
+
+	proto := mcphttp.New(*addr)
+	if err := proto.Init(ctx, deps); err != nil {
+		log.Fatalf("failed to init HTTP protocol: %v", err)
+	}
+	if err := proto.Start(ctx); err != nil {
+		log.Fatalf("HTTP server error: %v", err)
+	}
+	defer proto.Stop(ctx)
+
+	log.Printf("MCP over HTTP listening on %s — the browser connects lazily on first call", *addr)
+
+	sig := make(chan os.Signal, 1)
+	signal.Notify(sig, syscall.SIGINT, syscall.SIGTERM)
+	<-sig
+	log.Printf("shutting down")
+}
+
 // runServe runs the long-lived daemon that the CLI commands talk to.
 func runServe(args []string) {
 	fs := flag.NewFlagSet("serve", flag.ExitOnError)
@@ -306,6 +343,7 @@ func printHelp() {
 Start the daemon once, then drive the web with simple commands:
 
   agentbrowser serve                 start the daemon (owns the browser session)
+  agentbrowser mcp-http [--addr :8080]   serve MCP over Streamable HTTP (shared)
 
 Then, from your agent or shell:
 

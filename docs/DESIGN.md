@@ -117,8 +117,10 @@ The browser connects **lazily** on first use, so the server starts and answers
 clickable: elements are resolved by ARIA role + accessible name, which survives
 DOM churn (the re-resolve resilience item).
 
-The CLI mirrors the tool surface (`agentbrowser find|emulate|pdf|block|…`), and a
-Unix-socket daemon (`agentbrowser serve`) lets many commands share one browser.
+The CLI mirrors the tool surface (`agentbrowser find|emulate|pdf|block|…`). A
+Unix-socket daemon (`agentbrowser serve`) lets many commands share one browser, and
+`agentbrowser mcp-http` serves the same tools over MCP Streamable HTTP so many
+agents can share one daemon.
 Human handoff is `agentbrowser ask "<question>"`.
 
 Deep locators: `map` and `find` see into open shadow roots and iframes —

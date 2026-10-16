@@ -253,6 +253,8 @@ GOOGLE_CHROME_BIN=/usr/bin/google-chrome-stable ./agentbrowser
 
 agentbrowser exposes **29 MCP tools** that AI agents can use — navigation, reading, acting, waiting/verifying, session/auth, media (screenshot, PDF), observation (console/network/dialogs) and control (emulate, block). See [docs/DESIGN.md](docs/DESIGN.md) for the design and [docs/API.md](docs/API.md) for the full inventory.
 
+They are served over **stdio** (the default), or over **MCP Streamable HTTP** with `agentbrowser mcp-http --addr :8080` — so many agents can share one browser daemon instead of each spawning its own process.
+
 #### 1. browser_map
 
 Returns the current page's interactive elements as a numbered list.
