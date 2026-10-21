@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"agentbrowser/kernel"
+	"openwebhands/kernel"
 )
 
 // TestRunRecipe runs a recipe against an in-process daemon: good steps pass, a

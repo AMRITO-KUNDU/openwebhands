@@ -1,8 +1,8 @@
 """
-Benchmark script for agentbrowser
+Benchmark script for openwebhands
 
 To run:
-1. Build the binary: go build -o agentbrowser ./apps/cli
+1. Build the binary: go build -o openwebhands ./apps/cli
 2. Run with PYTHONPATH: PYTHONPATH=./sdk/python:$PYTHONPATH python benchmarks/run.py
 
 Or install in development mode: pip install -e ./sdk/python
@@ -14,10 +14,10 @@ import time
 # Add the sdk/python directory to the path
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'sdk', 'python'))
 
-from agentbrowser import BrowserClient
+from openwebhands import BrowserClient
 
 def benchmark():
-    client = BrowserClient("./agentbrowser")
+    client = BrowserClient("./openwebhands")
     
     results = []
     

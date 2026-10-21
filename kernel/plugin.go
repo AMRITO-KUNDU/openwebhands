@@ -2,7 +2,7 @@ package kernel
 
 import (
 	"context"
-	"agentbrowser/contracts"
+	"openwebhands/contracts"
 )
 
 type Plugin interface {
@@ -26,10 +26,10 @@ type Dependencies struct {
 	// PDFReader turns a PDF into text. A PDF is not HTML: Chrome's viewer exposes
 	// nothing to the page, so this cannot be done by looking at the page.
 	PDFReader contracts.PDFReader
-	Bus        contracts.EventBus
-	Tab        contracts.Tab
-	Session    contracts.SessionStore
-	Observer   contracts.Observer
+	Bus       contracts.EventBus
+	Tab       contracts.Tab
+	Session   contracts.SessionStore
+	Observer  contracts.Observer
 	// Workspaces hands each client its own isolated tab/mapper/dispatcher.
 	Workspaces contracts.WorkspacePool
 }

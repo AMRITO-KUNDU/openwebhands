@@ -1,17 +1,17 @@
-# agentbrowser configuration.
+# openwebhands configuration.
 # Values are read as flat keys; environment variables override this file.
 # See README.md for the full list of environment variables.
 
 browser_mode: chrome              # chrome | lightpanda
 # Chrome is the default on purpose. Lightpanda is faster and lighter, but it is
 # AGPL-3.0: serving it over a network triggers the source-release obligation,
-# which is incompatible with this project's MIT licence. It also has no
+# which is incompatible with this project's Apache-2.0 licence. It also has no
 # rendering pipeline, so it can never take a screenshot. Use it only where that
 # licence is acceptable to you, and set browser_mode: lightpanda explicitly.
 cdp_url: ws://127.0.0.1:9222      # Chrome DevTools Protocol endpoint
 pinchtab_url: http://127.0.0.1:8080
 headless: true
-# launch = agentbrowser starts and owns its own browser: no debug port to open, no
+# launch = openwebhands starts and owns its own browser: no debug port to open, no
 # CDP_URL to copy, nothing to set up. It uses a browser already installed, and
 # only downloads one if the machine has none. Set mode: attach to drive a browser
 # you started yourself — which is what you want to reuse an existing login.

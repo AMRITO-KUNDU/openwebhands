@@ -7,7 +7,7 @@ import (
 	"os"
 	"strings"
 
-	socket "agentbrowser/plugins/protocol-socket"
+	socket "openwebhands/plugins/protocol-socket"
 )
 
 // clientVerbs are the commands a coding agent runs. Each one is a thin client of
@@ -26,7 +26,7 @@ var clientVerbs = map[string]bool{
 func dialDaemon() (*socket.Client, error) {
 	c, err := socket.Dial(socket.DefaultPath())
 	if err != nil {
-		return nil, fmt.Errorf("cannot reach the agentbrowser daemon at %s\nstart it with: agentbrowser serve", socket.DefaultPath())
+		return nil, fmt.Errorf("cannot reach the openwebhands daemon at %s\nstart it with: openwebhands serve", socket.DefaultPath())
 	}
 	return c, nil
 }
@@ -77,7 +77,7 @@ func runClient(args []string) {
 func runAsk(args []string) {
 	q := strings.Join(args, " ")
 	if q == "" {
-		fmt.Fprintln(os.Stderr, "usage: agentbrowser ask <question>")
+		fmt.Fprintln(os.Stderr, "usage: openwebhands ask <question>")
 		os.Exit(2)
 	}
 	fmt.Println(q)
@@ -109,7 +109,7 @@ func saveBinary(req socket.Request, b64, defName string) {
 // runRecipeCmd runs a recipe file and reports the outcome.
 func runRecipeCmd(args []string) {
 	if len(args) == 0 {
-		fmt.Fprintln(os.Stderr, "usage: agentbrowser run <recipe.json>")
+		fmt.Fprintln(os.Stderr, "usage: openwebhands run <recipe.json>")
 		os.Exit(2)
 	}
 	recipe, err := socket.LoadRecipe(args[0])

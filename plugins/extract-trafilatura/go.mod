@@ -1,9 +1,9 @@
-module agentbrowser/plugins/extract-trafilatura
+module openwebhands/plugins/extract-trafilatura
 
 go 1.25.5
 
 require (
-	agentbrowser/contracts v0.0.0
+	openwebhands/contracts v0.0.0
 	github.com/markusmobius/go-trafilatura v1.12.2
 )
 
@@ -37,7 +37,7 @@ require (
 	golang.org/x/text v0.19.0 // indirect
 )
 
-replace agentbrowser/contracts => ../../contracts
+replace openwebhands/contracts => ../../contracts
 
 replace golang.org/x/exp => github.com/golang/exp v0.0.0-20241009180824-f66d83c29e7c
 

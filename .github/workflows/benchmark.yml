@@ -12,7 +12,7 @@ on:
       base_url:
         description: "Deployed base URL, no trailing slash"
         required: true
-        default: "https://agentbrowser-production.up.railway.app"
+        default: "https://openwebhands-production.up.railway.app"
 
 jobs:
   measure:
@@ -23,5 +23,5 @@ jobs:
       - name: measure over MCP
         env:
           BASE: ${{ inputs.base_url }}
-          TOKEN: ${{ secrets.AGENTBROWSER_HTTP_TOKEN }}
+          TOKEN: ${{ secrets.OPENWEBHANDS_HTTP_TOKEN }}
         run: python3 scripts/benchmark.py

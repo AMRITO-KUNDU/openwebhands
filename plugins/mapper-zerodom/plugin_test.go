@@ -3,7 +3,7 @@ package mapper
 import (
 	"testing"
 
-	"agentbrowser/contracts"
+	"openwebhands/contracts"
 )
 
 // TestRefStableAndPageScoped locks in the ref model: refs are stable within a

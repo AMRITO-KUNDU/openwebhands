@@ -1,7 +1,7 @@
 #!/bin/bash
-# agentbrowser One-Click Installer
+# openwebhands One-Click Installer
 # Works on: Linux, macOS, Windows (WSL/WSL2)
-# This script automates the setup of agentbrowser
+# This script automates the setup of openwebhands
 
 set -e
 
@@ -22,7 +22,7 @@ case "$(uname -s)" in
 esac
 
 echo -e "${BLUE}========================================${NC}"
-echo -e "${BLUE}  agentbrowser One-Click Installer    ${NC}"
+echo -e "${BLUE}  openwebhands One-Click Installer    ${NC}"
 echo -e "${BLUE}========================================${NC}"
 echo ""
 
@@ -174,12 +174,12 @@ fi
 
 # Clone or update the repository
 echo ""
-echo -e "${YELLOW}📥 Setting up agentbrowser...${NC}"
+echo -e "${YELLOW}📥 Setting up openwebhands...${NC}"
 
-REPO_DIR="$HOME/agentbrowser"
+REPO_DIR="$HOME/openwebhands"
 
 if [ -d "$REPO_DIR" ]; then
-    echo -e "${YELLOW}⚠️  agentbrowser directory already exists. Pulling latest changes...${NC}"
+    echo -e "${YELLOW}⚠️  openwebhands directory already exists. Pulling latest changes...${NC}"
     cd "$REPO_DIR"
     git pull origin master
 else
@@ -190,7 +190,7 @@ fi
 
 # Build the project
 echo ""
-echo -e "${YELLOW}🔨 Building agentbrowser...${NC}"
+echo -e "${YELLOW}🔨 Building openwebhands...${NC}"
 
 # Set GOPATH if not set
 export GOPATH="$HOME/go"
@@ -206,10 +206,10 @@ go work sync
 
 # Build the binary
 echo -e "${YELLOW}   Compiling...${NC}"
-go build -o agentbrowser ./apps/cli
+go build -o openwebhands ./apps/cli
 
-if [ -f agentbrowser ]; then
-    echo -e "${GREEN}✅ agentbrowser built successfully!${NC}"
+if [ -f openwebhands ]; then
+    echo -e "${GREEN}✅ openwebhands built successfully!${NC}"
 else
     echo -e "${RED}❌ Build failed. Check the error messages above.${NC}"
     exit 1
@@ -224,7 +224,7 @@ if command_exists python3; then
     pip3 install -e .
     cd ../..
     
-    if python3 -c "import sys; sys.path.insert(0, 'sdk/python'); from agentbrowser import BrowserClient; print('OK')" 2>/dev/null; then
+    if python3 -c "import sys; sys.path.insert(0, 'sdk/python'); from openwebhands import BrowserClient; print('OK')" 2>/dev/null; then
         echo -e "${GREEN}✅ Python SDK installed successfully!${NC}"
     else
         echo -e "${YELLOW}⚠️  Python SDK installation may have failed. You can install it manually later.${NC}"
@@ -237,15 +237,15 @@ if [ "$OS" != "windows" ]; then
     echo -e "${YELLOW}🖥️  Creating desktop shortcut...${NC}"
     
     DESKTOP_DIR="$HOME/Desktop"
-    SHORTCUT="$DESKTOP_DIR/agentbrowser.desktop"
+    SHORTCUT="$DESKTOP_DIR/openwebhands.desktop"
     
     cat > "$SHORTCUT" << 'EOF'
 [Desktop Entry]
 Version=1.0
 Type=Application
-Name=agentbrowser
+Name=openwebhands
 Comment=Browser Automation Framework for AI Agents
-Exec=/bin/bash -c "cd $REPO_DIR && ./agentbrowser"
+Exec=/bin/bash -c "cd $REPO_DIR && ./openwebhands"
 Icon=$REPO_DIR/docs/logo.png
 Terminal=true
 Categories=Development;Utility;
@@ -261,9 +261,9 @@ echo -e "${BLUE}========================================${NC}"
 echo -e "${GREEN}✅ Installation Complete!${NC}"
 echo -e "${BLUE}========================================${NC}"
 echo ""
-echo -e "${YELLOW}To start agentbrowser:${NC}"
+echo -e "${YELLOW}To start openwebhands:${NC}"
 echo "  cd $REPO_DIR"
-echo "  ./agentbrowser"
+echo "  ./openwebhands"
 echo ""
 echo -e "${YELLOW}To run the example:${NC}"
 echo "  cd $REPO_DIR"
@@ -271,8 +271,8 @@ echo "  python examples/login.py"
 echo ""
 echo -e "${YELLOW}Documentation:${NC}"
 echo "  Full documentation: file://$REPO_DIR/README.md"
-echo "  Architecture: file://$REPO_DIR/docs/ARCHITECTURE.md"
-echo "  Production Guide: file://$REPO_DIR/docs/PRODUCTION.md"
+echo "  Design: file://$REPO_DIR/docs/DESIGN.md"
+echo "  Deployment: file://$REPO_DIR/docs/DEPLOYMENT.md"
 echo "  API Reference: file://$REPO_DIR/docs/API.md"
 echo ""
 echo -e "${YELLOW}Next Steps:${NC}"

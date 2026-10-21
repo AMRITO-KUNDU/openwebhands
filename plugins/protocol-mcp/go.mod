@@ -1,10 +1,10 @@
-module agentbrowser/plugins/protocol-mcp
+module openwebhands/plugins/protocol-mcp
 
 go 1.25.5
 
 require (
-	agentbrowser/contracts v0.0.0
-	agentbrowser/kernel v0.0.0
+	openwebhands/contracts v0.0.0
+	openwebhands/kernel v0.0.0
 	github.com/mark3labs/mcp-go v1.2.1
 )
 
@@ -17,6 +17,6 @@ require (
 	golang.org/x/text v0.14.0 // indirect
 )
 
-replace agentbrowser/contracts => ../../contracts
+replace openwebhands/contracts => ../../contracts
 
-replace agentbrowser/kernel => ../../kernel
+replace openwebhands/kernel => ../../kernel

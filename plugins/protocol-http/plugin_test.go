@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"agentbrowser/contracts"
-	"agentbrowser/kernel"
+	"openwebhands/contracts"
+	"openwebhands/kernel"
 )
 
 // startTestServer brings up the transport on a random port. No browser is

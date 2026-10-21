@@ -1,19 +1,19 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: agentbrowser
-  namespace: agentbrowser
+  name: openwebhands
+  namespace: openwebhands
   labels:
-    app.kubernetes.io/name: agentbrowser
+    app.kubernetes.io/name: openwebhands
 spec:
   replicas: 2
   selector:
     matchLabels:
-      app.kubernetes.io/name: agentbrowser
+      app.kubernetes.io/name: openwebhands
   template:
     metadata:
       labels:
-        app.kubernetes.io/name: agentbrowser
+        app.kubernetes.io/name: openwebhands
     spec:
       securityContext:
         runAsNonRoot: true
@@ -23,8 +23,8 @@ spec:
           type: RuntimeDefault
       containers:
         # --- the daemon ---
-        - name: agentbrowser
-          image: ghcr.io/amrito-kundu/agentbrowser:latest
+        - name: openwebhands
+          image: ghcr.io/amrito-kundu/openwebhands:latest
           args: ["mcp-http", "--addr", ":8080"]
           ports:
             - name: http
@@ -33,9 +33,9 @@ spec:
               containerPort: 9090
           envFrom:
             - configMapRef:
-                name: agentbrowser-config
+                name: openwebhands-config
             - secretRef:
-                name: agentbrowser-secrets
+                name: openwebhands-secrets
           livenessProbe:
             httpGet:
               path: /healthz

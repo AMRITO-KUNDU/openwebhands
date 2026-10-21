@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"agentbrowser/contracts"
+	"openwebhands/contracts"
 )
 
 // runDemo shows what this is, in one command, with nothing driving it.

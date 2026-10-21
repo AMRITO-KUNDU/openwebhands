@@ -8,7 +8,7 @@ import (
 // ProductName is the name this software calls itself, in one place.
 //
 // It is deliberately separate from the identifiers — the module path, the
-// AGENTBROWSER_* environment variables, the container image. Those are contracts
+// OPENWEBHANDS_* environment variables, the container image. Those are contracts
 // with existing deployments, and renaming them is a breaking change that has to be
 // done once, with a compatibility shim. This is only what a person reads, so a
 // rebrand is a one-line edit here rather than a hundred edits across the tree.

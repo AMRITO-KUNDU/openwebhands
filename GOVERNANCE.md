@@ -24,8 +24,7 @@ same pull request, with the reasoning written down.
 
 ## How decisions are made
 
-1. **Small changes** — open a pull request. Review is against the Constitution and
-   the [principles audit](docs/PRINCIPLES-AUDIT.md).
+1. **Small changes** — open a pull request. Review is against the Constitution.
 2. **New capabilities** — open an issue first. A capability is admitted only if it
    (a) fits behind a `contracts` interface, (b) respects the Articles, and (c) can
    be measured. See the checklist in [`AGENTS.md`](AGENTS.md).

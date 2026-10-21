@@ -1,11 +1,11 @@
 # Support
 
-## Using agentbrowser
+## Using openwebhands
 
-- **The skill is the manual.** [`skills/agentbrowser/SKILL.md`](skills/agentbrowser/SKILL.md)
+- **The skill is the manual.** [`skills/openwebhands/SKILL.md`](skills/openwebhands/SKILL.md)
   is written for the agent that will use the tool; it is also the best quick
   reference for a person.
-- **`agentbrowser help`** lists every command. [`docs/API.md`](docs/API.md) has the
+- **`openwebhands help`** lists every command. [`docs/API.md`](docs/API.md) has the
   full MCP and Go contract reference.
 - **The design** is in [`docs/DESIGN.md`](docs/DESIGN.md); the reasoning behind the
   rules is in [`docs/CONSTITUTION.md`](docs/CONSTITUTION.md).
@@ -13,10 +13,10 @@
 ## Getting help
 
 - **Questions and ideas** — open a [GitHub
-  Discussion](https://github.com/AMRITO-KUNDU/agentbrowser/discussions) or an
+  Discussion](https://github.com/AMRITO-KUNDU/openwebhands/discussions) or an
   issue using the *Feature request* template.
 - **Bugs** — use the *Bug report* template. Please include the output of
-  `agentbrowser version`, your OS, and which browser and CDP endpoint you used.
+  `openwebhands version`, your OS, and which browser and CDP endpoint you used.
   If it is a browser-behaviour problem, the page URL and the commands you ran are
   the most useful thing you can give us.
 - **Security problems** — do **not** open a public issue. See

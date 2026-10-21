@@ -1,6 +1,6 @@
-"""agentbrowser Python SDK.
+"""openwebhands Python SDK.
 
-A thin, dependency-free client that drives the ``agentbrowser`` binary over the
+A thin, dependency-free client that drives the ``openwebhands`` binary over the
 Model Context Protocol (MCP) using stdio and JSON-RPC 2.0.
 """
 

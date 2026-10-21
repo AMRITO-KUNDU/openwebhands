@@ -9,8 +9,8 @@ import (
 	"context"
 	"fmt"
 
-	"agentbrowser/contracts"
-	"agentbrowser/kernel"
+	"openwebhands/contracts"
+	"openwebhands/kernel"
 )
 
 // Observer implements kernel.Plugin and contracts.Observer.

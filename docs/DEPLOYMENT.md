@@ -1,28 +1,25 @@
 # Deployment guide
 
 For operators. If you are an agent *using* the tool, read
-[`../skills/agentbrowser/SKILL.md`](../skills/agentbrowser/SKILL.md). If you are
+[`../skills/openwebhands/SKILL.md`](../skills/openwebhands/SKILL.md). If you are
 working on the code, read [`../AGENTS.md`](../AGENTS.md).
-
-This supersedes the older `PRODUCTION.md`, which described a shape the project
-did not yet have.
 
 ## The shapes you can deploy
 
 | Shape | Command | Use it for |
 |---|---|---|
-| **stdio MCP** | `agentbrowser` | One agent, one process, the agent spawns it. The default. |
-| **CLI + daemon** | `agentbrowser serve` | One machine, many shells sharing a browser over a Unix socket. |
-| **HTTP MCP** | `agentbrowser mcp-http --addr :8080` | Many agents, one daemon, over the network. **This is the deployment shape.** |
-| **Embedded** | `agentbrowser/sdk` | A Go service driving a browser in-process, no daemon at all. |
+| **stdio MCP** | `openwebhands` | One agent, one process, the agent spawns it. The default. |
+| **CLI + daemon** | `openwebhands serve` | One machine, many shells sharing a browser over a Unix socket. |
+| **HTTP MCP** | `openwebhands mcp-http --addr :8080` | Many agents, one daemon, over the network. **This is the deployment shape.** |
+| **Embedded** | `openwebhands/sdk` | A Go service driving a browser in-process, no daemon at all. |
 
 Everything below is about the HTTP shape.
 
 ## Architecture
 
 ```
- agents ──HTTPS──▶  ingress / LB  ──▶  agentbrowser pod
-                                        ├── agentbrowser  (distroless, :8080, :9090)
+ agents ──HTTPS──▶  ingress / LB  ──▶  openwebhands pod
+                                        ├── openwebhands  (distroless, :8080, :9090)
                                         └── chrome        (sidecar, CDP on loopback)
 ```
 
@@ -37,7 +34,7 @@ not share sessions — if an agent logs in, it must stay pinned to one replica
 a metrics endpoint.**
 
 - **Authentication.** Send `Authorization: Bearer <token>` on every request. Set
-  `AGENTBROWSER_HTTP_TOKEN` for one tenant, or `AGENTBROWSER_TOKENS` (e.g.
+  `OPENWEBHANDS_HTTP_TOKEN` for one tenant, or `OPENWEBHANDS_TOKENS` (e.g.
   `tok1:team-a,tok2:team-b`) so each tenant has its own token — revoke one without
   touching the others. Every token is compared in **constant time with no early
   exit**, so a token cannot be probed by timing. Without either variable the server
@@ -47,16 +44,16 @@ a metrics endpoint.**
   tenant, tool, status, duration, token count. Tool **arguments are deliberately
   excluded**: `browser_fill` carries passwords, and an audit log that records
   credentials is a liability rather than a control. Set
-  `AGENTBROWSER_AUDIT_FILE` for a file, or leave it unset and the trail goes to
+  `OPENWEBHANDS_AUDIT_FILE` for a file, or leave it unset and the trail goes to
   stderr, where a container runtime or log shipper already collects it. This is
   what makes a call attributable to a tenant.
 - **TLS.** Terminate at the ingress (recommended), or set
-  `AGENTBROWSER_TLS_CERT` and `AGENTBROWSER_TLS_KEY` to serve HTTPS directly.
+  `OPENWEBHANDS_TLS_CERT` and `OPENWEBHANDS_TLS_KEY` to serve HTTPS directly.
 - **Secrets.** The token and keys are read from the **environment**, never from a
   flag — flags leak through `ps`. Use a Kubernetes Secret or your platform's
   secret store. Nothing sensitive is baked into the image.
 - **The localhost guard.** mcp-go rejects requests whose `Host` header is not
-  local unless you set `AGENTBROWSER_ALLOW_LOCALHOST=true`. Behind an ingress or
+  local unless you set `OPENWEBHANDS_ALLOW_LOCALHOST=true`. Behind an ingress or
   proxy that rewrites `Host`, you **must** set it, or every request answers 403.
   This trips people up; it is the single most common deployment failure.
 - **Prompt injection is the real risk.** The browser returns untrusted content —
@@ -64,16 +61,16 @@ a metrics endpoint.**
   the browser reads is untrusted input. Run untrusted browsing in a throwaway
   workspace, keep credentials out of reach, and do not point an authenticated
   agent at pages you do not trust.
-- **Blast radius.** A workspace holds cookies and storage. `AGENTBROWSER_MAX_WORKSPACES`
+- **Blast radius.** A workspace holds cookies and storage. `OPENWEBHANDS_MAX_WORKSPACES`
   bounds concurrency, and idle workspaces are reaped
-  (`AGENTBROWSER_WORKSPACE_IDLE_MINUTES`), so a client that disappears cannot
+  (`OPENWEBHANDS_WORKSPACE_IDLE_MINUTES`), so a client that disappears cannot
   hold a tab forever.
 
 ### Hardening checklist
 
-- [ ] `AGENTBROWSER_HTTP_TOKEN` set to 32+ random bytes, from a secret store.
+- [ ] `OPENWEBHANDS_HTTP_TOKEN` set to 32+ random bytes, from a secret store.
 - [ ] TLS terminated, or cert/key configured.
-- [ ] `AGENTBROWSER_ALLOW_LOCALHOST=true` **only if** you are behind a proxy.
+- [ ] `OPENWEBHANDS_ALLOW_LOCALHOST=true` **only if** you are behind a proxy.
 - [ ] Container runs non-root, read-only root filesystem, all capabilities dropped
       (the provided manifests do this).
 - [ ] Chrome runs as a sidecar with its own limits and a ≥1Gi `/dev/shm`.
@@ -90,13 +87,13 @@ environment.
 | Variable | Default | Meaning |
 |---|---|---|
 | `CDP_URL` | `ws://127.0.0.1:9222` | Where Chrome listens. |
-| `AGENTBROWSER_HTTP_TOKEN` | *(empty)* | Single-tenant bearer token for `/mcp`. **Set this**, or use the next row. |
-| `AGENTBROWSER_TOKENS` | *(empty)* | `tok1:team-a,tok2:team-b` — many tenants on one daemon. Takes precedence over `AGENTBROWSER_HTTP_TOKEN`. |
-| `AGENTBROWSER_AUDIT_FILE` | *(empty → stderr)* | Append-only JSON audit trail of tool calls. |
-| `AGENTBROWSER_TLS_CERT` / `_KEY` | *(empty)* | Serve HTTPS directly. |
-| `AGENTBROWSER_ALLOW_LOCALHOST` | `false` | Disable the localhost/Host guard (set `true` behind a proxy). |
-| `AGENTBROWSER_MAX_WORKSPACES` | `0` (unlimited) | Concurrent clients per replica. |
-| `AGENTBROWSER_WORKSPACE_IDLE_MINUTES` | `30` | Idle workspaces are freed and their tabs closed. |
+| `OPENWEBHANDS_HTTP_TOKEN` | *(empty)* | Single-tenant bearer token for `/mcp`. **Set this**, or use the next row. |
+| `OPENWEBHANDS_TOKENS` | *(empty)* | `tok1:team-a,tok2:team-b` — many tenants on one daemon. Takes precedence over `OPENWEBHANDS_HTTP_TOKEN`. |
+| `OPENWEBHANDS_AUDIT_FILE` | *(empty → stderr)* | Append-only JSON audit trail of tool calls. |
+| `OPENWEBHANDS_TLS_CERT` / `_KEY` | *(empty)* | Serve HTTPS directly. |
+| `OPENWEBHANDS_ALLOW_LOCALHOST` | `false` | Disable the localhost/Host guard (set `true` behind a proxy). |
+| `OPENWEBHANDS_MAX_WORKSPACES` | `0` (unlimited) | Concurrent clients per replica. |
+| `OPENWEBHANDS_WORKSPACE_IDLE_MINUTES` | `30` | Idle workspaces are freed and their tabs closed. |
 | `BROWSER_LAUNCH_MODE` | `attach` | `attach` to `CDP_URL`, or `launch` our own browser. |
 | `PROXY_URL` | *(empty)* | Egress proxy (launch mode only). |
 | `USER_AGENT` | *(empty)* | Override the user agent. |
@@ -110,7 +107,7 @@ environment.
   means "able to accept work", not "a browser is attached".
 - **`GET :9090/metrics`** — Prometheus: per-tool call counts, latency, token
   totals, and process uptime. Also `:9090/healthz`.
-- **`agentbrowser healthcheck`** — the probe the container uses. It needs no shell
+- **`openwebhands healthcheck`** — the probe the container uses. It needs no shell
   and no `curl`, which is what makes a distroless image workable.
 - Every response carries `X-Request-Id`; a caller-supplied one is echoed.
 
@@ -119,7 +116,7 @@ environment.
 Chrome is the cost, not the daemon. Rules of thumb:
 
 - **Per workspace:** one tab in the shared Chrome — roughly 30–80 MB of page
-  memory. Set `AGENTBROWSER_MAX_WORKSPACES` to what your memory limit supports.
+  memory. Set `OPENWEBHANDS_MAX_WORKSPACES` to what your memory limit supports.
 - **Per replica:** the sidecar wants `512Mi` to start and up to `2Gi` under load;
   give it a **1Gi `/dev/shm`** or Chrome will crash unpredictably.
 - **CPU:** browsing is bursty. `100m` request / `1` limit for the daemon, `250m` /
@@ -134,7 +131,7 @@ Chrome is the cost, not the daemon. Rules of thumb:
   tab. Pin by `Mcp-Session-Id` (or by client IP) with session affinity.
 - **Don't autoscale aggressively.** Starting Chrome is expensive; the HPA in
   `deploy/k8s` scales down slowly on purpose.
-- **Vertical.** Raising `AGENTBROWSER_MAX_WORKSPACES` and the Chrome memory limit
+- **Vertical.** Raising `OPENWEBHANDS_MAX_WORKSPACES` and the Chrome memory limit
   serves more clients on one replica and avoids the stickiness problem entirely.
 
 ## Upgrading
@@ -158,11 +155,11 @@ Chrome is the cost, not the daemon. Rules of thumb:
 - **No evasion.** The project does not defeat bot detection or solve CAPTCHAs
   (Constitution, Article VI). A site that blocks automation is a support problem
   we will not solve by evasion.
-- **Licence:** MIT. Audit it, fork it, vendor it.
+- **Licence:** Apache-2.0. Audit it, fork it, vendor it.
 
 ## Known limits — stated plainly
 
-- **No per-tenant quotas.** `AGENTBROWSER_MAX_WORKSPACES` is per replica, not per
+- **No per-tenant quotas.** `OPENWEBHANDS_MAX_WORKSPACES` is per replica, not per
   tenant — one busy tenant can consume the whole cap.
 - **The audit trail records tool calls, not URLs.** Which pages a tenant visited
   is not recorded, because the URL travels as a tool argument and arguments are

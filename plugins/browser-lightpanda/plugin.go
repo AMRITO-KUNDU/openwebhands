@@ -3,8 +3,8 @@ package browser
 import (
 	"bytes"
 	"context"
-	"errors"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"image"
 	"image/color"
@@ -26,7 +26,7 @@ import (
 	"github.com/go-rod/rod/lib/launcher"
 	"github.com/go-rod/rod/lib/launcher/flags"
 	"github.com/go-rod/rod/lib/proto"
-	"agentbrowser/contracts"
+	"openwebhands/contracts"
 )
 
 var tabCounter int64
@@ -42,7 +42,7 @@ type LightpandaBrowser struct {
 	cdpURL    string
 	headless  bool
 	mode      string
-	proxies    []string
+	proxies   []string
 	proxyTurn atomic.Uint64
 	// profile is a persistent browser profile directory. It is how an agent works
 	// inside a session a person already established, rather than being shut out of
@@ -142,7 +142,7 @@ func (b *LightpandaBrowser) Launch(ctx context.Context, cfg contracts.LaunchConf
 // Brave needs nothing installed.
 func browserCandidates() []string {
 	var out []string
-	for _, env := range []string{"AGENTBROWSER_BROWSER_BIN", "ROD_BROWSER_BIN", "CHROME_PATH"} {
+	for _, env := range []string{"OPENWEBHANDS_BROWSER_BIN", "ROD_BROWSER_BIN", "CHROME_PATH"} {
 		if v := os.Getenv(env); v != "" {
 			out = append(out, v)
 		}
@@ -184,7 +184,6 @@ func findBrowser() string {
 	}
 	return ""
 }
-
 
 func resolveControlURL(raw string) string {
 	u := strings.TrimSpace(raw)
@@ -1538,7 +1537,7 @@ func (b *LightpandaBrowser) WaitDownload(ctx context.Context, dir string, trigge
 		return contracts.Download{}, err
 	}
 	if dir == "" {
-		dir = filepath.Join(os.TempDir(), "agentbrowser-downloads")
+		dir = filepath.Join(os.TempDir(), "openwebhands-downloads")
 	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return contracts.Download{}, fmt.Errorf("download dir: %w", err)

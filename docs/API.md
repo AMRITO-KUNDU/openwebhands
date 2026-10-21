@@ -2,7 +2,7 @@
 
 ## Overview
 
-This document provides a comprehensive reference for all agentbrowser APIs, including MCP tools, Go interfaces, and Python SDK methods.
+This document provides a comprehensive reference for all openwebhands APIs, including MCP tools, Go interfaces, and Python SDK methods.
 
 ---
 
@@ -19,7 +19,7 @@ This document provides a comprehensive reference for all agentbrowser APIs, incl
 
 ## MCP API
 
-agentbrowser implements the Model Context Protocol (MCP) 2026-07-28 specification. All communication is via JSON-RPC 2.0 over stdio (or HTTP for future versions).
+openwebhands implements the Model Context Protocol (MCP) 2025-06-18 specification. All communication is via JSON-RPC 2.0 over stdio (or HTTP for future versions).
 
 ### Protocol Handshake
 
@@ -32,7 +32,7 @@ agentbrowser implements the Model Context Protocol (MCP) 2026-07-28 specificatio
   "id": 1,
   "method": "initialize",
   "params": {
-    "protocolVersion": "2026-07-28",
+    "protocolVersion": "2025-06-18",
     "capabilities": {
       "tools": {}
     },
@@ -50,12 +50,12 @@ agentbrowser implements the Model Context Protocol (MCP) 2026-07-28 specificatio
   "jsonrpc": "2.0",
   "id": 1,
   "result": {
-    "protocolVersion": "2026-07-28",
+    "protocolVersion": "2025-06-18",
     "capabilities": {
       "tools": {}
     },
     "serverInfo": {
-      "name": "agentbrowser",
+      "name": "openwebhands",
       "version": "0.1.0"
     }
   }
@@ -64,7 +64,7 @@ agentbrowser implements the Model Context Protocol (MCP) 2026-07-28 specificatio
 
 ### Tools Management
 
-agentbrowser exposes **29 MCP tools**. They group as: navigation
+openwebhands exposes **29 MCP tools**. They group as: navigation
 (`browser_navigate`, `browser_back`, `browser_forward`, `browser_reload`,
 `browser_tabs`); reading (`browser_map`, `browser_snapshot`, `browser_read`,
 `browser_find`); acting (`browser_click`, `browser_fill`, `browser_select`,
@@ -280,7 +280,7 @@ auth (`browser_storage_save`, `browser_storage_load`, `browser_totp`); media
 
 ### Notifications
 
-agentbrowser may send notifications to the client for events like:
+openwebhands may send notifications to the client for events like:
 
 ```json
 {
@@ -303,7 +303,7 @@ agentbrowser may send notifications to the client for events like:
 
 ## Go Contracts API
 
-The `contracts` package defines the core interfaces for agentbrowser. All plugins implement these interfaces.
+The `contracts` package defines the core interfaces for openwebhands. All plugins implement these interfaces.
 
 ### Browser Contract
 
@@ -464,7 +464,7 @@ type Event struct {
 
 ### No Agent Contract (by design)
 
-There is deliberately no `Agent` type in `contracts`. agentbrowser is a browser
+There is deliberately no `Agent` type in `contracts`. openwebhands is a browser
 **for** agents, not an agent: it owns the *how* (state, waits, refs, sessions,
 observation) and never the *what* or the *why*. The extension point for anyone
 building an agent on top is the Tool API — `Browser`, `Tab`, `PageMapper`,
@@ -552,7 +552,7 @@ type Manifest struct {
 
 ## Go Kernel API
 
-The `kernel` package provides the plugin infrastructure for agentbrowser.
+The `kernel` package provides the plugin infrastructure for openwebhands.
 
 ### Plugin Interface
 
@@ -561,7 +561,7 @@ package kernel
 
 import (
     "context"
-    "agentbrowser/contracts"
+    "openwebhands/contracts"
 )
 
 // Plugin interface that all plugins must implement
@@ -603,7 +603,7 @@ package kernel
 
 import (
     "sync"
-    "agentbrowser/contracts"
+    "openwebhands/contracts"
 )
 
 // Bus implements contracts.EventBus
@@ -638,16 +638,16 @@ func (b *Bus) Subscribe(topic string, handler func(contracts.Event)) {
 
 ## Python SDK API
 
-The Python SDK provides a convenient interface for using agentbrowser from Python applications.
+The Python SDK provides a convenient interface for using openwebhands from Python applications.
 
 ### BrowserClient
 
 ```python
-from agentbrowser import BrowserClient
+from openwebhands import BrowserClient
 
 class BrowserClient:
     """
-    A subprocess wrapper for agentbrowser that communicates via MCP over stdio.
+    A subprocess wrapper for openwebhands that communicates via MCP over stdio.
     
     In production, use LangChain's MCP client instead:
     
@@ -655,12 +655,12 @@ class BrowserClient:
         # or use the MCP client directly
     """
     
-    def __init__(self, binary_path: str = "./agentbrowser")
+    def __init__(self, binary_path: str = "./openwebhands")
         """
         Initialize the browser client.
         
         Args:
-            binary_path: Path to the agentbrowser binary
+            binary_path: Path to the openwebhands binary
         """
     
     def initialize(self) -> dict
@@ -756,10 +756,10 @@ class BrowserClient:
 #### Basic Usage
 
 ```python
-from agentbrowser import BrowserClient
+from openwebhands import BrowserClient
 
 # Create a client
-client = BrowserClient("./agentbrowser")
+client = BrowserClient("./openwebhands")
 
 try:
     # Initialize MCP
@@ -779,10 +779,10 @@ finally:
 #### Form Filling
 
 ```python
-from agentbrowser import BrowserClient
+from openwebhands import BrowserClient
 
 def fill_form():
-    client = BrowserClient("./agentbrowser")
+    client = BrowserClient("./openwebhands")
     
     try:
         # Navigate to login page
@@ -813,11 +813,11 @@ fill_form()
 #### Error Handling
 
 ```python
-from agentbrowser import BrowserClient
+from openwebhands import BrowserClient
 import sys
 
 def robust_interaction():
-    client = BrowserClient("./agentbrowser")
+    client = BrowserClient("./openwebhands")
     
     try:
         client.initialize()
@@ -847,7 +847,7 @@ def robust_interaction():
 ### Synopsis
 
 ```
-agentbrowser [OPTIONS]
+openwebhands [OPTIONS]
 ```
 
 ### Options
@@ -875,31 +875,31 @@ agentbrowser [OPTIONS]
 
 ```bash
 # Basic usage
-./agentbrowser
+./openwebhands
 
 # With custom configuration
-./agentbrowser --config config.yaml
+./openwebhands --config config.yaml
 
 # With headless mode disabled (for debugging)
-./agentbrowser --headless=false
+./openwebhands --headless=false
 
 # With custom Chrome binary
-./agentbrowser --chrome-bin /usr/bin/google-chrome-stable
+./openwebhands --chrome-bin /usr/bin/google-chrome-stable
 
 # With custom port
-./agentbrowser --port 8081
+./openwebhands --port 8081
 
 # With debug logging
-./agentbrowser --debug --log-level debug
+./openwebhands --debug --log-level debug
 
 # Health check
-./agentbrowser --health-check
+./openwebhands --health-check
 
 # Version
-./agentbrowser --version
+./openwebhands --version
 
 # Help
-./agentbrowser --help
+./openwebhands --help
 ```
 
 ### Configuration File
@@ -910,7 +910,7 @@ See [Configuration API](#configuration-api) for configuration file format.
 
 ## Configuration API
 
-agentbrowser supports configuration via YAML file or environment variables.
+openwebhands supports configuration via YAML file or environment variables.
 
 ### Configuration Structure
 
@@ -954,7 +954,7 @@ logging:
   level: info
   format: json
   output: stdout
-  file: /var/log/agentbrowser/app.log
+  file: /var/log/openwebhands/app.log
 
 metrics:
   enabled: true
@@ -962,7 +962,7 @@ metrics:
   path: /metrics
   prometheus:
     enabled: true
-    namespace: agentbrowser
+    namespace: openwebhands
 
 observability:
   tracing:
@@ -981,13 +981,13 @@ All configuration options can also be set via environment variables:
 
 | Configuration | Environment Variable | Default |
 |---------------|---------------------|---------|
-| server.host | AGENTBROWSER_HOST | `localhost` |
-| server.port | AGENTBROWSER_PORT | `8080` |
-| browser.headless | AGENTBROWSER_HEADLESS | `true` |
+| server.host | OPENWEBHANDS_HOST | `localhost` |
+| server.port | OPENWEBHANDS_PORT | `8080` |
+| browser.headless | OPENWEBHANDS_HEADLESS | `true` |
 | browser.bin_path | GOOGLE_CHROME_BIN | Auto-detected |
 | browser.user_data_dir | CHROME_USER_DATA_DIR | `/tmp/chrome-user-data` |
 | mapper.pinchtab_url | PINCHTAB_URL | `http://localhost:8080` |
-| mapper.format | AGENTBROWSER_FORMAT | `compact` |
+| mapper.format | OPENWEBHANDS_FORMAT | `compact` |
 | logging.level | LOG_LEVEL | `info` |
 | logging.format | LOG_FORMAT | `json` |
 | metrics.enabled | METRICS_ENABLED | `true` |
@@ -1016,13 +1016,13 @@ package main
 import (
     "context"
     "fmt"
-    "agentbrowser/contracts"
-    "agentbrowser/kernel"
-    "agentbrowser/plugins/browser-lightpanda"
-    "agentbrowser/plugins/mapper-zerodom"
-    "agentbrowser/plugins/action-fill"
-    "agentbrowser/plugins/action-click"
-    "agentbrowser/plugins/protocol-mcp"
+    "openwebhands/contracts"
+    "openwebhands/kernel"
+    "openwebhands/plugins/browser-lightpanda"
+    "openwebhands/plugins/mapper-zerodom"
+    "openwebhands/plugins/action-fill"
+    "openwebhands/plugins/action-click"
+    "openwebhands/plugins/protocol-mcp"
 )
 
 func main() {
@@ -1073,9 +1073,9 @@ func main() {
 ```python
 from langchain.agents import create_agent
 from langchain.tools import tool
-from agentbrowser import BrowserClient
+from openwebhands import BrowserClient
 
-class AgentBrowserTools:
+class OpenWebHandsTools:
     def __init__(self, client: BrowserClient):
         self.client = client
     
@@ -1100,8 +1100,8 @@ class AgentBrowserTools:
         return self.client.browser_navigate(url)
 
 # Create client
-client = BrowserClient("./agentbrowser")
-tools = AgentBrowserTools(client)
+client = BrowserClient("./openwebhands")
+tools = OpenWebHandsTools(client)
 
 # Create agent
 agent = create_agent(
@@ -1138,7 +1138,7 @@ client.close()
 
 ## Versioning
 
-agentbrowser follows semantic versioning (SemVer 2.0.0):
+openwebhands follows semantic versioning (SemVer 2.0.0):
 
 - **MAJOR** version: Breaking changes to the API
 - **MINOR** version: Backwards-compatible new features
@@ -1169,4 +1169,4 @@ See [DEVELOPMENT.md](./DEVELOPMENT.md) for contribution guidelines.
 
 ## License
 
-agentbrowser is licensed under the MIT License. See [LICENSE](../LICENSE) for details.
+openwebhands is licensed under the Apache License 2.0. See [LICENSE](../LICENSE) for details.

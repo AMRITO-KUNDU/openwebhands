@@ -10,7 +10,7 @@ import (
 // It had: 21 of 37 commands were missing, including find and assert — so the
 // agent-facing instructions did not describe half the tool.
 func TestSkillDocumentsEveryVerb(t *testing.T) {
-	b, err := os.ReadFile("../../skills/agentbrowser/SKILL.md")
+	b, err := os.ReadFile("../../skills/openwebhands/SKILL.md")
 	if err != nil {
 		t.Fatal(err)
 	}

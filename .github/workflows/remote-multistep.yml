@@ -1,11 +1,11 @@
 name: remote-multistep
 
-# Drives a DEPLOYED agentbrowser through a real multi-step task on a real website:
+# Drives a DEPLOYED openwebhands through a real multi-step task on a real website:
 # open an AI text detector, paste text into it, submit, and read the verdict.
 # Runs on a GitHub runner, which can reach a public deployment from anywhere — so
 # a phone-only operator can still exercise the whole thing.
 #
-# Needs a repository secret named AGENTBROWSER_HTTP_TOKEN.
+# Needs a repository secret named OPENWEBHANDS_HTTP_TOKEN.
 
 on:
   workflow_dispatch:
@@ -13,7 +13,7 @@ on:
       base_url:
         description: "Deployed base URL, no trailing slash"
         required: true
-        default: "https://agentbrowser-production.up.railway.app"
+        default: "https://openwebhands-production.up.railway.app"
 
 jobs:
   browse:
@@ -24,5 +24,5 @@ jobs:
       - name: multi-step task over MCP
         env:
           BASE: ${{ inputs.base_url }}
-          TOKEN: ${{ secrets.AGENTBROWSER_HTTP_TOKEN }}
+          TOKEN: ${{ secrets.OPENWEBHANDS_HTTP_TOKEN }}
         run: python3 scripts/remote-multistep.py

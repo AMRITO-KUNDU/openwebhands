@@ -4,8 +4,8 @@ import (
 	"context"
 	"fmt"
 
-	browser "agentbrowser/plugins/browser-lightpanda"
-	"agentbrowser/contracts"
+	"openwebhands/contracts"
+	browser "openwebhands/plugins/browser-lightpanda"
 )
 
 // WaitAction implements wait helpers using go-rod.

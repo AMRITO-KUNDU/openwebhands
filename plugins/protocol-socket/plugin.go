@@ -1,5 +1,5 @@
-// Package socket serves the agentbrowser command protocol over a Unix socket.
-// It is the daemon side of the CLI: a coding agent runs `agentbrowser click 3`
+// Package socket serves the openwebhands command protocol over a Unix socket.
+// It is the daemon side of the CLI: a coding agent runs `openwebhands click 3`
 // and the framework — which owns the browser session, the waits, the element
 // resolution and the stable refs — does the hard part.
 package socket
@@ -17,8 +17,8 @@ import (
 	"strings"
 	"time"
 
-	"agentbrowser/contracts"
-	"agentbrowser/kernel"
+	"openwebhands/contracts"
+	"openwebhands/kernel"
 )
 
 // Request is one CLI command.
@@ -54,7 +54,6 @@ type Protocol struct {
 	workspaces contracts.WorkspacePool
 	def        contracts.Workspace
 }
-
 
 // New creates a socket protocol bound to the given socket path.
 func New(path string) *Protocol {
@@ -201,7 +200,7 @@ func (p *Protocol) elementRef(ctx context.Context, req Request) (string, error) 
 	}
 	switch len(matches) {
 	case 0:
-		return "", fmt.Errorf("nothing matches %q — run `agentbrowser look` to see the page", target)
+		return "", fmt.Errorf("nothing matches %q — run `openwebhands look` to see the page", target)
 	case 1:
 		return matches[0].Handle, nil
 	default:

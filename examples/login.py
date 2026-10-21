@@ -1,25 +1,25 @@
 """
-Example: Using agentbrowser with Python
+Example: Using openwebhands with Python
 
-This example shows how to use the agentbrowser MCP server from Python.
+This example shows how to use the openwebhands MCP server from Python.
 In production, use LangChain's MCP client for full integration.
 
 To run this example:
-1. Make sure the agentbrowser binary is built: go build -o agentbrowser ./apps/cli
+1. Make sure the openwebhands binary is built: go build -o openwebhands ./apps/cli
 2. Install the Python SDK in development mode: pip install -e ./sdk/python
 3. Run: python examples/login.py
 """
 import sys
 import os
 
-# Add the parent directory to the path so we can import agentbrowser
+# Add the parent directory to the path so we can import openwebhands
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..', 'sdk', 'python')))
 
-from agentbrowser import BrowserClient
+from openwebhands import BrowserClient
 
 def main():
     # Initialize client
-    client = BrowserClient("./agentbrowser")
+    client = BrowserClient("./openwebhands")
 
     try:
         # Initialize MCP connection

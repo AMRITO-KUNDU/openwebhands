@@ -21,8 +21,8 @@ import (
 	"sync"
 	"time"
 
-	"agentbrowser/contracts"
-	"agentbrowser/kernel"
+	"openwebhands/contracts"
+	"openwebhands/kernel"
 )
 
 // Audit implements kernel.Plugin.
@@ -46,7 +46,7 @@ func (a *Audit) Manifest() contracts.Manifest {
 	}
 }
 
-// Init wires the bus and the destination. Set AGENTBROWSER_AUDIT_FILE to write
+// Init wires the bus and the destination. Set OPENWEBHANDS_AUDIT_FILE to write
 // to a file; otherwise the trail goes to stderr, where a container runtime or a
 // log shipper already collects it.
 func (a *Audit) Init(ctx context.Context, deps kernel.Dependencies) error {

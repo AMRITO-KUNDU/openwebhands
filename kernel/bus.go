@@ -1,8 +1,10 @@
 package kernel
 
 import (
+	"log"
 	"sync"
-	"agentbrowser/contracts"
+
+	"openwebhands/contracts"
 )
 
 type Bus struct {
@@ -16,9 +18,19 @@ func NewBus() *Bus {
 
 func (b *Bus) Publish(topic string, event contracts.Event) {
 	b.mu.RLock()
-	defer b.mu.RUnlock()
-	for _, h := range b.handlers[topic] {
-		go h(event)
+	handlers := b.handlers[topic]
+	b.mu.RUnlock()
+	for _, h := range handlers {
+		go func(h func(contracts.Event)) {
+			// Observation is best-effort; the action it observes is not. A subscriber
+			// that panics must not take the process down with it.
+			defer func() {
+				if r := recover(); r != nil {
+					log.Printf("event bus: handler for %q panicked: %v", topic, r)
+				}
+			}()
+			h(event)
+		}(h)
 	}
 }
 

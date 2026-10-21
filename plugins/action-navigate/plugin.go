@@ -6,8 +6,8 @@ import (
 	"time"
 
 	"github.com/go-rod/rod"
-	browser "agentbrowser/plugins/browser-lightpanda"
-	"agentbrowser/contracts"
+	"openwebhands/contracts"
+	browser "openwebhands/plugins/browser-lightpanda"
 )
 
 // NavigateAction implements contracts.ActionDispatcher.Navigate using go-rod.

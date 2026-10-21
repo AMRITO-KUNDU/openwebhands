@@ -1,9 +1,9 @@
-// Package agentbrowser is the embeddable Go SDK — the same engine the CLI and
+// Package openwebhands is the embeddable Go SDK — the same engine the CLI and
 // the MCP server use, as a library. Drive a real browser from Go with stable
 // refs, actionability waits, retries and delta-only results, without a daemon,
 // a subprocess or a runtime other than Go.
 //
-//	c, err := agentbrowser.New(ctx, agentbrowser.Config{})
+//	c, err := openwebhands.New(ctx, openwebhands.Config{})
 //	if err != nil { return err }
 //	defer c.Close()
 //
@@ -11,16 +11,16 @@
 //	page, err := c.Map(ctx)
 //	// page.Elements[i].Handle is the ref you click or fill.
 //	_, err = c.Click(ctx, page.Elements[0].Handle)
-package agentbrowser
+package openwebhands
 
 import (
 	"context"
 	"time"
 
-	"agentbrowser/contracts"
-	browser "agentbrowser/plugins/browser-lightpanda"
-	dispatcher "agentbrowser/plugins/dispatcher-default"
-	mapper "agentbrowser/plugins/mapper-zerodom"
+	"openwebhands/contracts"
+	browser "openwebhands/plugins/browser-lightpanda"
+	dispatcher "openwebhands/plugins/dispatcher-default"
+	mapper "openwebhands/plugins/mapper-zerodom"
 )
 
 // Config configures a Client. The zero value attaches to a local browser on

@@ -6,27 +6,28 @@ package dispatcher
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"strings"
 	"sync"
 	"time"
 
-	"agentbrowser/contracts"
-	authPkg "agentbrowser/plugins/action-auth"
-	clickPkg "agentbrowser/plugins/action-click"
-	fillPkg "agentbrowser/plugins/action-fill"
-	formPkg "agentbrowser/plugins/action-form"
-	navigatePkg "agentbrowser/plugins/action-navigate"
+	"openwebhands/contracts"
+	authPkg "openwebhands/plugins/action-auth"
+	clickPkg "openwebhands/plugins/action-click"
+	fillPkg "openwebhands/plugins/action-fill"
+	formPkg "openwebhands/plugins/action-form"
+	navigatePkg "openwebhands/plugins/action-navigate"
 )
 
 // Dispatcher implements contracts.ActionDispatcher.
 type Dispatcher struct {
-	Mapper         contracts.PageMapper
+	Mapper contracts.PageMapper
 
 	// lastState is what the caller last saw, used as the "before" of a delta so a
 	// page is scanned once per action rather than twice.
-	mu        sync.Mutex
-	lastState *contracts.PageState
+	mu             sync.Mutex
+	lastState      *contracts.PageState
 	FillAction     *fillPkg.FillAction
 	ClickAction    *clickPkg.ClickAction
 	NavigateAction *navigatePkg.NavigateAction
@@ -181,14 +182,21 @@ func (d *Dispatcher) Eval(ctx context.Context, tab contracts.Tab, script string)
 // Extract pulls named fields out of the page by CSS selector, returning JSON.
 // This is the deterministic (no-LLM) half of structured extraction.
 func (d *Dispatcher) Extract(ctx context.Context, tab contracts.Tab, fieldsJSON string) (string, error) {
+	// Marshal the field map and parse it in the page, rather than splicing the raw
+	// text into the script: a selector that contained a quote or backtick could
+	// otherwise change what the script means.
+	encoded, err := json.Marshal(fieldsJSON)
+	if err != nil {
+		return "", fmt.Errorf("extract: %w", err)
+	}
 	js := fmt.Sprintf(`() => {
-		const f = %s; const o = {};
+		const f = JSON.parse(%s); const o = {};
 		for (const k in f) {
 			const el = document.querySelector(f[k]);
 			o[k] = el ? ((el.value !== undefined && el.value !== '') ? el.value : (el.textContent || '')).trim() : null;
 		}
 		return JSON.stringify(o);
-	}`, fieldsJSON)
+	}`, string(encoded))
 	return tab.Eval(ctx, js)
 }
 
@@ -205,7 +213,6 @@ func (d *Dispatcher) Assert(ctx context.Context, tab contracts.Tab, condition st
 	return contracts.ActionResult{OK: false, Message: "FAIL"}, nil
 }
 
-// TOTP generates a 2FA code from a base32 secret.
 // Act runs a sequence of actions in one call and reports what each did.
 func (d *Dispatcher) Act(ctx context.Context, tab contracts.Tab, steps []contracts.Step) ([]contracts.StepResult, error) {
 	if len(steps) == 0 {
@@ -259,6 +266,7 @@ func (d *Dispatcher) Act(ctx context.Context, tab contracts.Tab, steps []contrac
 	return out, nil
 }
 
+// TOTP generates a 2FA code from a base32 secret.
 func (d *Dispatcher) TOTP(secret string) (string, error) {
 	if d.AuthAction == nil {
 		return "", fmt.Errorf("auth action not configured")

@@ -2,7 +2,7 @@
 
 ## Overview
 
-This guide provides comprehensive information on developing plugins for agentbrowser. Plugins are the building blocks that extend agentbrowser's functionality.
+This guide provides comprehensive information on developing plugins for openwebhands. Plugins are the building blocks that extend openwebhands's functionality.
 
 ---
 
@@ -24,7 +24,7 @@ This guide provides comprehensive information on developing plugins for agentbro
 
 ## Plugin Architecture
 
-agentbrowser uses a **plugin-based architecture** where each component is a separate plugin. This design provides:
+openwebhands uses a **plugin-based architecture** where each component is a separate plugin. This design provides:
 
 - **Modularity**: Plugins can be developed, tested, and deployed independently
 - **Extensibility**: Easy to add new functionality without modifying core code
@@ -141,7 +141,7 @@ cd plugins/your-plugin-name
 touch plugin.go
 
 # Initialize Go module (optional, can use workspace)
-go mod init agentbrowser/plugins/your-plugin-name
+go mod init openwebhands/plugins/your-plugin-name
 ```
 
 #### 3. Implement the Plugin Interface
@@ -153,8 +153,8 @@ package main
 
 import (
     "context"
-    "agentbrowser/contracts"
-    "agentbrowser/kernel"
+    "openwebhands/contracts"
+    "openwebhands/kernel"
 )
 
 // YourPlugin implements kernel.Plugin
@@ -259,7 +259,7 @@ Edit `apps/cli/main.go`:
 ```go
 import (
     // ... other imports
-    yourplugin "agentbrowser/plugins/your-plugin-name"
+    yourplugin "openwebhands/plugins/your-plugin-name"
 )
 
 func main() {
@@ -299,10 +299,10 @@ func main() {
 go build ./plugins/your-plugin-name
 
 # Build the entire project
-go build -o agentbrowser ./apps/cli
+go build -o openwebhands ./apps/cli
 
 # Test your plugin
-./agentbrowser
+./openwebhands
 ```
 
 ---
@@ -348,7 +348,7 @@ package main
 import (
     "context"
     "github.com/go-rod/rod"
-    "agentbrowser/contracts"
+    "openwebhands/contracts"
 )
 
 type LightpandaBrowser struct {
@@ -464,7 +464,7 @@ import (
     "context"
     "github.com/go-rod/rod"
     "github.com/go-rod/rod/lib/proto"
-    "agentbrowser/contracts"
+    "openwebhands/contracts"
 )
 
 type ZeroDOMMapper struct {
@@ -626,7 +626,7 @@ package main
 import (
     "context"
     "github.com/go-rod/rod"
-    "agentbrowser/contracts"
+    "openwebhands/contracts"
 )
 
 type FillAction struct {
@@ -660,7 +660,7 @@ package main
 import (
     "context"
     "github.com/go-rod/rod"
-    "agentbrowser/contracts"
+    "openwebhands/contracts"
 )
 
 type ClickAction struct{}
@@ -697,7 +697,7 @@ func (a *ClickAction) Click(ctx context.Context, tab contracts.Tab, handle strin
 
 ### Purpose
 
-Protocol plugins handle communication between agentbrowser and AI agents. They implement the Model Context Protocol (MCP) or other protocols.
+Protocol plugins handle communication between openwebhands and AI agents. They implement the Model Context Protocol (MCP) or other protocols.
 
 ### Interface
 
@@ -722,8 +722,8 @@ import (
     "context"
     "github.com/mark3labs/mcp-go/mcp"
     "github.com/mark3labs/mcp-go/server"
-    "agentbrowser/contracts"
-    "agentbrowser/kernel"
+    "openwebhands/contracts"
+    "openwebhands/kernel"
 )
 
 type MCPProtocol struct {
@@ -755,7 +755,7 @@ func (p *MCPProtocol) Init(ctx context.Context, deps kernel.Dependencies) error 
 
 func (p *MCPProtocol) Start(ctx context.Context) error {
     // Create MCP server
-    s := server.NewMCPServer("agentbrowser", "0.1.0",
+    s := server.NewMCPServer("openwebhands", "0.1.0",
         server.WithToolCapabilities(true),
     )
     
@@ -841,8 +841,8 @@ package main
 
 import (
     "context"
-    "agentbrowser/contracts"
-    "agentbrowser/kernel"
+    "openwebhands/contracts"
+    "openwebhands/kernel"
 )
 
 type NetworkObserver struct {
@@ -915,7 +915,7 @@ func (o *NetworkObserver) Stop(ctx context.Context) error {
 
 1. **Environment Variables**
    ```bash
-   YOUR_PLUGIN_SETTING=value ./agentbrowser
+   YOUR_PLUGIN_SETTING=value ./openwebhands
    ```
 
 2. **Configuration File**
@@ -1133,8 +1133,8 @@ import (
     "fmt"
     "sync"
     
-    "agentbrowser/contracts"
-    "agentbrowser/kernel"
+    "openwebhands/contracts"
+    "openwebhands/kernel"
 )
 
 // CounterObserver counts tool invocations
@@ -1217,8 +1217,8 @@ import (
     "context"
     "fmt"
     
-    "agentbrowser/contracts"
-    "agentbrowser/kernel"
+    "openwebhands/contracts"
+    "openwebhands/kernel"
 )
 
 // Config represents plugin configuration
@@ -1323,10 +1323,10 @@ go build ./plugins/your-plugin
 **Debug**:
 ```bash
 # Run with debug logging
-DEBUG=true LOG_LEVEL=debug ./agentbrowser
+DEBUG=true LOG_LEVEL=debug ./openwebhands
 
 # Check logs
-journalctl -u agentbrowser -f
+journalctl -u openwebhands -f
 ```
 
 ---
@@ -1398,9 +1398,9 @@ if err := plugin.Start(ctx); err != nil {
 
 ## Community
 
-- **GitHub Discussions**: https://github.com/AMRITO-KUNDU/agentbrowser/discussions
-- **Issues**: https://github.com/AMRITO-KUNDU/agentbrowser/issues
-- **Pull Requests**: https://github.com/AMRITO-KUNDU/agentbrowser/pulls
+- **GitHub Discussions**: https://github.com/AMRITO-KUNDU/openwebhands/discussions
+- **Issues**: https://github.com/AMRITO-KUNDU/openwebhands/issues
+- **Pull Requests**: https://github.com/AMRITO-KUNDU/openwebhands/pulls
 
 ---
 

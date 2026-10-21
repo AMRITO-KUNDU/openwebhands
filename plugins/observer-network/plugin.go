@@ -5,8 +5,8 @@ import (
 	"log"
 	"sync/atomic"
 
-	"agentbrowser/contracts"
-	"agentbrowser/kernel"
+	"openwebhands/contracts"
+	"openwebhands/kernel"
 )
 
 // NetworkObserver implements kernel.Plugin. It subscribes to action/navigation

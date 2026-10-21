@@ -1,8 +1,8 @@
 blank_issues_enabled: false
 contact_links:
   - name: Question or idea
-    url: https://github.com/AMRITO-KUNDU/agentbrowser/discussions
+    url: https://github.com/AMRITO-KUNDU/openwebhands/discussions
     about: Ask a question or propose something before it becomes an issue.
   - name: Security vulnerability
-    url: https://github.com/AMRITO-KUNDU/agentbrowser/security/advisories/new
+    url: https://github.com/AMRITO-KUNDU/openwebhands/security/advisories/new
     about: Please report security problems privately, not as a public issue.

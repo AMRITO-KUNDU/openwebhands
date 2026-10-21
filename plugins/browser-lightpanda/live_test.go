@@ -5,16 +5,16 @@ import (
 	"testing"
 	"time"
 
-	"agentbrowser/contracts"
 	"github.com/go-rod/rod"
 	"github.com/go-rod/rod/lib/proto"
+	"openwebhands/contracts"
 )
 
 // These tests run against a real browser and are skipped unless
-// AGENTBROWSER_LIVE_CDP is set to its websocket endpoint:
+// OPENWEBHANDS_LIVE_CDP is set to its websocket endpoint:
 //
 //	chromium --headless=new --no-sandbox --remote-debugging-port=9222 about:blank &
-//	AGENTBROWSER_LIVE_CDP=ws://127.0.0.1:9222/devtools/browser/<id> go test -run TestLive -v ./...
+//	OPENWEBHANDS_LIVE_CDP=ws://127.0.0.1:9222/devtools/browser/<id> go test -run TestLive -v ./...
 //
 // They exist because browser-level work was, for a long time, compile-verified
 // and never run. This is the check that closes that gap.
@@ -23,13 +23,13 @@ func liveCDP(t *testing.T) string {
 	t.Helper()
 	cdp := contracts.Env("LIVE_CDP")
 	if cdp == "" {
-		t.Skip("set AGENTBROWSER_LIVE_CDP to a browser websocket endpoint to run")
+		t.Skip("set OPENWEBHANDS_LIVE_CDP to a browser websocket endpoint to run")
 	}
 	return cdp
 }
 
 // TestLiveRodPageCreation isolates the transport: rod attaches to the browser
-// and creates a page, with no agentbrowser code in the path. If this fails, the
+// and creates a page, with no openwebhands code in the path. If this fails, the
 // problem is rod against this Chrome, not our plumbing.
 func TestLiveRodPageCreation(t *testing.T) {
 	cdp := liveCDP(t)

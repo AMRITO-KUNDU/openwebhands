@@ -1,9 +1,8 @@
 # Default owner for everything in the repository.
 *       @AMRITO-KUNDU
 
-# The constitution and the audit are governance: review these deliberately.
+# The constitution is governance: review it deliberately.
 /docs/CONSTITUTION.md        @AMRITO-KUNDU
-/docs/PRINCIPLES-AUDIT.md    @AMRITO-KUNDU
 /GOVERNANCE.md               @AMRITO-KUNDU
 
 # The contracts are the architecture; changes ripple everywhere.

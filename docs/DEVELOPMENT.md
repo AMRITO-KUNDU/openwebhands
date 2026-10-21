@@ -2,7 +2,7 @@
 
 ## Overview
 
-This guide provides everything you need to know to develop, extend, and contribute to agentbrowser.
+This guide provides everything you need to know to develop, extend, and contribute to openwebhands.
 
 ---
 
@@ -32,8 +32,8 @@ This guide provides everything you need to know to develop, extend, and contribu
 
 ```bash
 # Clone the repository
-git clone https://github.com/AMRITO-KUNDU/agentbrowser.git
-cd agentbrowser
+git clone https://github.com/AMRITO-KUNDU/openwebhands.git
+cd openwebhands
 
 # Initialize Go workspace
 go work sync
@@ -42,7 +42,7 @@ go work sync
 go mod download
 
 # Build the project
-go build -o agentbrowser ./apps/cli
+go build -o openwebhands ./apps/cli
 ```
 
 ---
@@ -50,7 +50,7 @@ go build -o agentbrowser ./apps/cli
 ## Project Structure
 
 ```
-agentbrowser/
+openwebhands/
 ├── apps/                      # Application entry points
 │   └── cli/                  # Command-line interface
 │       ├── main.go          # Main entry point
@@ -110,7 +110,7 @@ agentbrowser/
 │
 ├── sdk/                      # SDK implementations
 │   └── python/              # Python SDK
-│       ├── agentbrowser/    # Python package
+│       ├── openwebhands/    # Python package
 │       │   ├── __init__.py
 │       │   └── client.py   # Python client
 │       └── pyproject.toml   # Python project configuration
@@ -123,16 +123,19 @@ agentbrowser/
 │   └── run.py               # Benchmark script
 │
 ├── docs/                     # Documentation
-│   ├── ARCHITECTURE.md       # Architecture documentation
+│   ├── CONSTITUTION.md      # The standing principles
+│   ├── DESIGN.md            # Design and the module map
 │   ├── API.md               # API reference
 │   ├── DEVELOPMENT.md       # This file
 │   ├── PLUGINS.md           # Plugin development guide
-│   └── PRODUCTION.md        # Production deployment guide
+│   ├── DEPLOYMENT.md        # Deployment guide
+│   ├── RESILIENCE.md        # What makes it work on real pages
+│   └── RUNBOOK.md           # Operational runbook
 │
 ├── scripts/                  # Utility scripts
-│   ├── build.sh             # Build script
-│   ├── test.sh              # Test script
-│   └── deploy.sh            # Deploy script
+│   ├── live-test.py         # Live end-to-end checks against a real browser
+│   ├── corpus-test.py       # A corpus of real sites
+│   └── benchmark.py         # Benchmarks
 │
 ├── .github/                  # GitHub configuration
 │   └── workflows/           # GitHub Actions workflows
@@ -164,33 +167,33 @@ go work sync
 go build ./...
 
 # Build the main binary
-go build -o agentbrowser ./apps/cli
+go build -o openwebhands ./apps/cli
 ```
 
 ### Build for Different Platforms
 
 ```bash
 # Linux
-GOOS=linux GOARCH=amd64 go build -o agentbrowser-linux ./apps/cli
+GOOS=linux GOARCH=amd64 go build -o openwebhands-linux ./apps/cli
 
 # macOS (Intel)
-GOOS=darwin GOARCH=amd64 go build -o agentbrowser-mac-intel ./apps/cli
+GOOS=darwin GOARCH=amd64 go build -o openwebhands-mac-intel ./apps/cli
 
 # macOS (Apple Silicon)
-GOOS=darwin GOARCH=arm64 go build -o agentbrowser-mac-arm ./apps/cli
+GOOS=darwin GOARCH=arm64 go build -o openwebhands-mac-arm ./apps/cli
 
 # Windows
-GOOS=windows GOARCH=amd64 go build -o agentbrowser.exe ./apps/cli
+GOOS=windows GOARCH=amd64 go build -o openwebhands.exe ./apps/cli
 ```
 
 ### Docker Build
 
 ```bash
 # Build Docker image
-docker build -t agentbrowser:latest .
+docker build -t openwebhands:latest .
 
 # Build with multi-platform support
-docker buildx build --platform linux/amd64,linux/arm64,darwin/amd64,darwin/arm64 -t agentbrowser:latest --push .
+docker buildx build --platform linux/amd64,linux/arm64,darwin/amd64,darwin/arm64 -t openwebhands:latest --push .
 ```
 
 ### Makefile Commands
@@ -235,7 +238,7 @@ cd plugins/your-plugin
 touch plugin.go
 
 # Initialize Go module
-go mod init agentbrowser/plugins/your-plugin
+go mod init openwebhands/plugins/your-plugin
 ```
 
 #### Step 2: Implement the Plugin Interface
@@ -245,8 +248,8 @@ package main
 
 import (
     "context"
-    "agentbrowser/contracts"
-    "agentbrowser/kernel"
+    "openwebhands/contracts"
+    "openwebhands/kernel"
 )
 
 // YourPlugin implements kernel.Plugin interface
@@ -318,7 +321,7 @@ Edit `apps/cli/main.go`:
 ```go
 import (
     // ... other imports
-    "agentbrowser/plugins/your-plugin"
+    "openwebhands/plugins/your-plugin"
 )
 
 func main() {
@@ -515,8 +518,8 @@ package integration
 import (
     "context"
     "testing"
-    "agentbrowser/contracts"
-    "agentbrowser/plugins/browser-lightpanda"
+    "openwebhands/contracts"
+    "openwebhands/plugins/browser-lightpanda"
 )
 
 func TestBrowserIntegration(t *testing.T) {
@@ -561,7 +564,7 @@ import time
 def test_mcp_handshake():
     """Test MCP handshake"""
     proc = subprocess.Popen(
-        ["./agentbrowser"],
+        ["./openwebhands"],
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
@@ -574,7 +577,7 @@ def test_mcp_handshake():
         "id": 1,
         "method": "initialize",
         "params": {
-            "protocolVersion": "2026-07-28",
+            "protocolVersion": "2025-06-18",
             "capabilities": {},
             "clientInfo": {"name": "test", "version": "1.0"}
         }
@@ -596,7 +599,7 @@ def test_mcp_handshake():
 def test_tools_list():
     """Test tools/list endpoint"""
     proc = subprocess.Popen(
-        ["./agentbrowser"],
+        ["./openwebhands"],
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
@@ -609,7 +612,7 @@ def test_tools_list():
         "id": 1,
         "method": "initialize",
         "params": {
-            "protocolVersion": "2026-07-28",
+            "protocolVersion": "2025-06-18",
             "capabilities": {},
             "clientInfo": {"name": "test", "version": "1.0"}
         }
@@ -686,13 +689,13 @@ logging:
 
 ```bash
 # Run with debug logging
-DEBUG=true LOG_LEVEL=debug ./agentbrowser
+DEBUG=true LOG_LEVEL=debug ./openwebhands
 
 # Run with delve debugger
 dlv debug ./apps/cli -- headless=true
 
 # Set breakpoints
-dlv exec ./agentbrowser --break main.main
+dlv exec ./openwebhands --break main.main
 
 # Inspect variables
 (dlv) p variableName
@@ -703,10 +706,10 @@ dlv exec ./agentbrowser --break main.main
 
 ```bash
 # Enable Chrome debug logging
-GOOGLE_CHROME_ARGS="--enable-logging --v=1 --log-net-log=net.log" ./agentbrowser
+GOOGLE_CHROME_ARGS="--enable-logging --v=1 --log-net-log=net.log" ./openwebhands
 
 # Remote debugging port
-GOOGLE_CHROME_ARGS="--remote-debugging-port=9222" ./agentbrowser
+GOOGLE_CHROME_ARGS="--remote-debugging-port=9222" ./openwebhands
 
 # View Chrome logs
 cat /tmp/chrome-debug.log
@@ -716,20 +719,20 @@ cat /tmp/chrome-debug.log
 
 ```bash
 # Log all MCP requests/responses
-DEBUG_MCP=true ./agentbrowser
+DEBUG_MCP=true ./openwebhands
 
 # Test MCP handshake manually
-echo '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2026-07-28","capabilities":{},"clientInfo":{"name":"test","version":"1.0"}}}' | ./agentbrowser
+echo '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"test","version":"1.0"}}}' | ./openwebhands
 
 # Test tools/list manually
-printf '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2026-07-28","capabilities":{},"clientInfo":{"name":"test","version":"1.0"}}}\n{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}\n' | ./agentbrowser
+printf '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"test","version":"1.0"}}}\n{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}\n' | ./openwebhands
 ```
 
 ### Network Debugging
 
 ```bash
 # Check network connections
-netstat -tuln | grep agentbrowser
+netstat -tuln | grep openwebhands
 lsof -i :8080
 
 # Test connectivity
@@ -855,7 +858,7 @@ import (
     "fmt"
     
     "github.com/go-rod/rod"
-    "agentbrowser/contracts"
+    "openwebhands/contracts"
 )
 
 // ZeroDOMMapper implements contracts.PageMapper
@@ -900,7 +903,7 @@ func (m *ZDM) Map(ctx context.Context, tab contracts.Tab) (contracts.PageState, 
 
 ### Versioning
 
-agentbrowser uses Semantic Versioning (SemVer 2.0.0):
+openwebhands uses Semantic Versioning (SemVer 2.0.0):
 
 - **MAJOR**: Breaking changes to the API
 - **MINOR**: Backwards-compatible new features
@@ -914,7 +917,7 @@ agentbrowser uses Semantic Versioning (SemVer 2.0.0):
    sed -i 's/0.1.0/0.2.0/g' README.md docs/* examples/*
    
    # Update go.mod files
-   sed -i 's/module agentbrowser.*//' contracts/go.mod kernel/go.mod plugins/*/go.mod
+   sed -i 's/module openwebhands.*//' contracts/go.mod kernel/go.mod plugins/*/go.mod
    ```
 
 2. **Update changelog**
@@ -958,11 +961,11 @@ agentbrowser uses Semantic Versioning (SemVer 2.0.0):
    make release
    
    # Upload to GitHub release
-   gh release upload v0.2.0 agentbrowser-linux-amd64
-   gh release upload v0.2.0 agentbrowser-linux-arm64
-   gh release upload v0.2.0 agentbrowser-darwin-amd64
-   gh release upload v0.2.0 agentbrowser-darwin-arm64
-   gh release upload v0.2.0 agentbrowser-windows-amd64.exe
+   gh release upload v0.2.0 openwebhands-linux-amd64
+   gh release upload v0.2.0 openwebhands-linux-arm64
+   gh release upload v0.2.0 openwebhands-darwin-amd64
+   gh release upload v0.2.0 openwebhands-darwin-arm64
+   gh release upload v0.2.0 openwebhands-windows-amd64.exe
    
    # Publish Docker image
    make push
@@ -987,7 +990,7 @@ agentbrowser uses Semantic Versioning (SemVer 2.0.0):
 
 #### 1. Go module not found
 
-**Error:** `cannot find module agentbrowser/contracts`
+**Error:** `cannot find module openwebhands/contracts`
 
 **Solution:**
 ```bash
@@ -1023,7 +1026,7 @@ fedora: sudo dnf install -y google-chrome-stable
 brew install --cask google-chrome
 
 # Or specify path
-GOOGLE_CHROME_BIN=/path/to/chrome ./agentbrowser
+GOOGLE_CHROME_BIN=/path/to/chrome ./openwebhands
 ```
 
 #### 4. Port already in use
@@ -1037,7 +1040,7 @@ lsof -i :8080
 kill -9 <PID>
 
 # Or use a different port
-./agentbrowser --port 8081
+./openwebhands --port 8081
 ```
 
 #### 5. Permission denied
@@ -1047,10 +1050,10 @@ kill -9 <PID>
 **Solution:**
 ```bash
 # Make binary executable
-chmod +x agentbrowser
+chmod +x openwebhands
 
 # Or run with sudo (not recommended for development)
-sudo ./agentbrowser
+sudo ./openwebhands
 ```
 
 ---
@@ -1068,10 +1071,10 @@ sudo ./agentbrowser
 
 ## Community
 
-- **GitHub Discussions**: https://github.com/AMRITO-KUNDU/agentbrowser/discussions
-- **Issues**: https://github.com/AMRITO-KUNDU/agentbrowser/issues
-- **Pull Requests**: https://github.com/AMRITO-KUNDU/agentbrowser/pulls
-- **Email**: support@agentbrowser.dev
+- **GitHub Discussions**: https://github.com/AMRITO-KUNDU/openwebhands/discussions
+- **Issues**: https://github.com/AMRITO-KUNDU/openwebhands/issues
+- **Pull Requests**: https://github.com/AMRITO-KUNDU/openwebhands/pulls
+- **Email**: support@openwebhands.dev
 
 ---
 

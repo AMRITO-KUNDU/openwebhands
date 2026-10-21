@@ -1,8 +1,8 @@
-# agentbrowser — Design: a browser for LLMs
+# openwebhands — Design: a browser for LLMs
 
 ## 1. What this is
 
-`agentbrowser` is a **browser for LLMs**: a single, self-hostable binary that gives
+`openwebhands` is a **browser for LLMs**: a single, self-hostable binary that gives
 any AI agent — Claude Code, Codex, Cursor, or a custom one — the ability to move
 around the web the way a person does: navigate across pages, read to understand,
 fill in forms, and get past the messy parts of real sites. It is not a scraper and
@@ -117,14 +117,14 @@ The browser connects **lazily** on first use, so the server starts and answers
 clickable: elements are resolved by ARIA role + accessible name, which survives
 DOM churn (the re-resolve resilience item).
 
-The CLI mirrors the tool surface (`agentbrowser find|emulate|pdf|block|…`). A
-Unix-socket daemon (`agentbrowser serve`) lets many commands share one browser, and
-`agentbrowser mcp-http` serves the same tools over MCP Streamable HTTP so many
+The CLI mirrors the tool surface (`openwebhands find|emulate|pdf|block|…`). A
+Unix-socket daemon (`openwebhands serve`) lets many commands share one browser, and
+`openwebhands mcp-http` serves the same tools over MCP Streamable HTTP so many
 agents can share one daemon — and each client gets its own **workspace** (tab +
 mapper + refs + dispatcher), so they never tread on each other. The same engine is
-also an embeddable **Go SDK** (`agentbrowser/sdk`), so Go services can drive a
+also an embeddable **Go SDK** (`openwebhands/sdk`), so Go services can drive a
 browser in-process.
-Human handoff is `agentbrowser ask "<question>"`.
+Human handoff is `openwebhands ask "<question>"`.
 
 Deep locators: `map` and `find` see into open shadow roots and iframes —
 including cross-origin ones, descended at the CDP level — and `deep:[...]`
@@ -157,12 +157,12 @@ session reuse and human handoff.
 
 ## 7. Deployment
 
-- **One static binary.** `go build -o agentbrowser ./apps/cli`. No runtime deps.
+- **One static binary.** `go build -o openwebhands ./apps/cli`. No runtime deps.
 - **MCP over stdio** (default) and a **CLI + daemon** surface for coding agents.
 - **HTTP transport** on the roadmap for shared, long-running servers.
-- **CLI + skill (done).** `agentbrowser serve` runs a daemon that owns the browser
-  session; `agentbrowser open|snapshot|map|click|fill|...` are thin commands. A
-  `skills/agentbrowser/SKILL.md` tells Claude Code / Codex when to reach for it.
+- **CLI + skill (done).** `openwebhands serve` runs a daemon that owns the browser
+  session; `openwebhands open|snapshot|map|click|fill|...` are thin commands. A
+  `skills/openwebhands/SKILL.md` tells Claude Code / Codex when to reach for it.
   The framework holds the hard parts — session, waits, element resolution, stable
   refs — so the agent just clicks and fills, the way a human does.
 - **Docker** included; `config.yaml` + environment variables for configuration.

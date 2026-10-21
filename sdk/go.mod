@@ -1,18 +1,18 @@
-module agentbrowser/sdk
+module openwebhands/sdk
 
 go 1.25.5
 
 require (
-	agentbrowser/contracts v0.0.0
-	agentbrowser/plugins/browser-lightpanda v0.0.0
-	agentbrowser/plugins/dispatcher-default v0.0.0
-	agentbrowser/plugins/mapper-zerodom v0.0.0
+	openwebhands/contracts v0.0.0
+	openwebhands/plugins/browser-lightpanda v0.0.0
+	openwebhands/plugins/dispatcher-default v0.0.0
+	openwebhands/plugins/mapper-zerodom v0.0.0
 )
 
-replace agentbrowser/contracts => ../contracts
+replace openwebhands/contracts => ../contracts
 
-replace agentbrowser/plugins/browser-lightpanda => ../plugins/browser-lightpanda
+replace openwebhands/plugins/browser-lightpanda => ../plugins/browser-lightpanda
 
-replace agentbrowser/plugins/dispatcher-default => ../plugins/dispatcher-default
+replace openwebhands/plugins/dispatcher-default => ../plugins/dispatcher-default
 
-replace agentbrowser/plugins/mapper-zerodom => ../plugins/mapper-zerodom
+replace openwebhands/plugins/mapper-zerodom => ../plugins/mapper-zerodom

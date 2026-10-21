@@ -1,10 +1,10 @@
 apiVersion: policy/v1
 kind: PodDisruptionBudget
 metadata:
-  name: agentbrowser
-  namespace: agentbrowser
+  name: openwebhands
+  namespace: openwebhands
 spec:
   minAvailable: 1
   selector:
     matchLabels:
-      app.kubernetes.io/name: agentbrowser
+      app.kubernetes.io/name: openwebhands

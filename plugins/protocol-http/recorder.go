@@ -15,7 +15,7 @@ import (
 	"sync"
 	"time"
 
-	"agentbrowser/contracts"
+	"openwebhands/contracts"
 )
 
 // A session recorder: the timeline of what the browser did, kept as frames, so a
@@ -72,7 +72,7 @@ func (h *Protocol) startRecorder() {
 	if !h.cfg.Record || h.deps.Tab == nil {
 		return
 	}
-	dir, err := os.MkdirTemp("", "agentbrowser-replay-")
+	dir, err := os.MkdirTemp("", "openwebhands-replay-")
 	if err != nil {
 		return
 	}

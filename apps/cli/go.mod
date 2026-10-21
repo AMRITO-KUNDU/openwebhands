@@ -1,27 +1,27 @@
-module agentbrowser/apps/cli
+module openwebhands/apps/cli
 
 go 1.25.5
 
 require (
-	agentbrowser/contracts v0.0.0
-	agentbrowser/kernel v0.0.0
-	agentbrowser/plugins/action-click v0.0.0
-	agentbrowser/plugins/action-fill v0.0.0
-	agentbrowser/plugins/action-form v0.0.0
-	agentbrowser/plugins/action-auth v0.0.0
-	agentbrowser/plugins/action-navigate v0.0.0
-	agentbrowser/plugins/dispatcher-default v0.0.0
-	agentbrowser/plugins/browser-lightpanda v0.0.0
-	agentbrowser/plugins/extract-trafilatura v0.0.0
-	agentbrowser/plugins/mapper-zerodom v0.0.0
-	agentbrowser/plugins/observer-network v0.0.0
-	agentbrowser/plugins/observer-events v0.0.0
-	agentbrowser/plugins/observer-audit v0.0.0
-	agentbrowser/plugins/observer-metrics v0.0.0
-	agentbrowser/plugins/session-state v0.0.0
-	agentbrowser/plugins/protocol-mcp v0.0.0
-	agentbrowser/plugins/protocol-http v0.0.0
-	agentbrowser/plugins/protocol-socket v0.0.0
+	openwebhands/contracts v0.0.0
+	openwebhands/kernel v0.0.0
+	openwebhands/plugins/action-click v0.0.0
+	openwebhands/plugins/action-fill v0.0.0
+	openwebhands/plugins/action-form v0.0.0
+	openwebhands/plugins/action-auth v0.0.0
+	openwebhands/plugins/action-navigate v0.0.0
+	openwebhands/plugins/dispatcher-default v0.0.0
+	openwebhands/plugins/browser-lightpanda v0.0.0
+	openwebhands/plugins/extract-trafilatura v0.0.0
+	openwebhands/plugins/mapper-zerodom v0.0.0
+	openwebhands/plugins/observer-network v0.0.0
+	openwebhands/plugins/observer-events v0.0.0
+	openwebhands/plugins/observer-audit v0.0.0
+	openwebhands/plugins/observer-metrics v0.0.0
+	openwebhands/plugins/session-state v0.0.0
+	openwebhands/plugins/protocol-mcp v0.0.0
+	openwebhands/plugins/protocol-http v0.0.0
+	openwebhands/plugins/protocol-socket v0.0.0
 	github.com/go-rod/rod v0.116.0
 	github.com/mark3labs/mcp-go v1.2.1
 )
@@ -40,44 +40,44 @@ require (
 	golang.org/x/text v0.14.0 // indirect
 )
 
-replace agentbrowser/contracts => ../../contracts
+replace openwebhands/contracts => ../../contracts
 
-replace agentbrowser/kernel => ../../kernel
+replace openwebhands/kernel => ../../kernel
 
-replace agentbrowser/plugins/browser-lightpanda => ../../plugins/browser-lightpanda
+replace openwebhands/plugins/browser-lightpanda => ../../plugins/browser-lightpanda
 
-replace agentbrowser/plugins/extract-trafilatura => ../../plugins/extract-trafilatura
+replace openwebhands/plugins/extract-trafilatura => ../../plugins/extract-trafilatura
 
-replace agentbrowser/plugins/mapper-zerodom => ../../plugins/mapper-zerodom
+replace openwebhands/plugins/mapper-zerodom => ../../plugins/mapper-zerodom
 
-replace agentbrowser/plugins/action-fill => ../../plugins/action-fill
+replace openwebhands/plugins/action-fill => ../../plugins/action-fill
 
-replace agentbrowser/plugins/action-form => ../../plugins/action-form
+replace openwebhands/plugins/action-form => ../../plugins/action-form
 
-replace agentbrowser/plugins/action-auth => ../../plugins/action-auth
+replace openwebhands/plugins/action-auth => ../../plugins/action-auth
 
-replace agentbrowser/plugins/action-click => ../../plugins/action-click
+replace openwebhands/plugins/action-click => ../../plugins/action-click
 
-replace agentbrowser/plugins/action-navigate => ../../plugins/action-navigate
+replace openwebhands/plugins/action-navigate => ../../plugins/action-navigate
 
-replace agentbrowser/plugins/dispatcher-default => ../../plugins/dispatcher-default
+replace openwebhands/plugins/dispatcher-default => ../../plugins/dispatcher-default
 
-replace agentbrowser/plugins/action-wait => ../../plugins/action-wait
+replace openwebhands/plugins/action-wait => ../../plugins/action-wait
 
-replace agentbrowser/plugins/observer-network => ../../plugins/observer-network
+replace openwebhands/plugins/observer-network => ../../plugins/observer-network
 
-replace agentbrowser/plugins/observer-events => ../../plugins/observer-events
+replace openwebhands/plugins/observer-events => ../../plugins/observer-events
 
-replace agentbrowser/plugins/observer-audit => ../../plugins/observer-audit
+replace openwebhands/plugins/observer-audit => ../../plugins/observer-audit
 
-replace agentbrowser/plugins/session-state => ../../plugins/session-state
+replace openwebhands/plugins/session-state => ../../plugins/session-state
 
-replace agentbrowser/plugins/observer-metrics => ../../plugins/observer-metrics
+replace openwebhands/plugins/observer-metrics => ../../plugins/observer-metrics
 
-replace agentbrowser/plugins/protocol-mcp => ../../plugins/protocol-mcp
+replace openwebhands/plugins/protocol-mcp => ../../plugins/protocol-mcp
 
-replace agentbrowser/plugins/protocol-http => ../../plugins/protocol-http
+replace openwebhands/plugins/protocol-http => ../../plugins/protocol-http
 
-replace agentbrowser/plugins/protocol-socket => ../../plugins/protocol-socket
+replace openwebhands/plugins/protocol-socket => ../../plugins/protocol-socket
 
-replace agentbrowser/plugins/protocol-stdio => ../../plugins/protocol-stdio
+replace openwebhands/plugins/protocol-stdio => ../../plugins/protocol-stdio

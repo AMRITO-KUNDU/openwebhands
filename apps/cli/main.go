@@ -17,21 +17,21 @@ import (
 	"syscall"
 	"time"
 
-	"agentbrowser/contracts"
-	limitsPkg "agentbrowser/plugins/limits-default"
-	"agentbrowser/kernel"
-	browser "agentbrowser/plugins/browser-lightpanda"
-	dispatcher "agentbrowser/plugins/dispatcher-default"
-	extract "agentbrowser/plugins/extract-trafilatura"
-	mapper "agentbrowser/plugins/mapper-zerodom"
-	audit "agentbrowser/plugins/observer-audit"
-	events "agentbrowser/plugins/observer-events"
-	metrics "agentbrowser/plugins/observer-metrics"
-	observer "agentbrowser/plugins/observer-network"
-	mcphttp "agentbrowser/plugins/protocol-http"
-	mcp "agentbrowser/plugins/protocol-mcp"
-	socket "agentbrowser/plugins/protocol-socket"
-	session "agentbrowser/plugins/session-state"
+	"openwebhands/contracts"
+	"openwebhands/kernel"
+	browser "openwebhands/plugins/browser-lightpanda"
+	dispatcher "openwebhands/plugins/dispatcher-default"
+	extract "openwebhands/plugins/extract-trafilatura"
+	limitsPkg "openwebhands/plugins/limits-default"
+	mapper "openwebhands/plugins/mapper-zerodom"
+	audit "openwebhands/plugins/observer-audit"
+	events "openwebhands/plugins/observer-events"
+	metrics "openwebhands/plugins/observer-metrics"
+	observer "openwebhands/plugins/observer-network"
+	mcphttp "openwebhands/plugins/protocol-http"
+	mcp "openwebhands/plugins/protocol-mcp"
+	socket "openwebhands/plugins/protocol-socket"
+	session "openwebhands/plugins/session-state"
 )
 
 // Version is overridden at build time via -ldflags "-X main.Version=...".
@@ -57,9 +57,9 @@ type Config struct {
 	// WorkspaceIdleMinutes frees a client's tab after this much inactivity.
 	WorkspaceIdleMinutes int
 
-	// HTTP transport (agentbrowser mcp-http). Prefer the environment for the
+	// HTTP transport (openwebhands mcp-http). Prefer the environment for the
 	// token and keys so they do not appear in `ps`.
-	HTTPToken      string
+	HTTPToken string
 	// Tokens maps bearer token -> tenant, for multi-tenant deployments.
 	Tokens         map[string]string
 	TLSCert        string
@@ -90,7 +90,6 @@ func defaults() Config {
 		WorkspaceIdleMinutes: 30,
 	}
 }
-
 
 // stripComment removes a trailing inline comment from a config value.
 //
@@ -267,7 +266,6 @@ func loadConfig(path string) Config {
 	return cfg
 }
 
-
 // --- lifecycle --------------------------------------------------------------
 //
 // init, start, status, stop. The point is that setting this up is a command
@@ -301,7 +299,7 @@ func runInit(args []string) {
 
 	token := randomToken()
 	fmt.Printf("\nA token for this deployment:\n\n  %s\n\n", token)
-	fmt.Println("Put it in config.yaml as `http_token: <token>`, or export AGENTBROWSER_HTTP_TOKEN.")
+	fmt.Println("Put it in config.yaml as `http_token: <token>`, or export OPENWEBHANDS_HTTP_TOKEN.")
 	fmt.Println("Then run:  " + contracts.ProductName + " start")
 }
 
@@ -340,7 +338,7 @@ func runStart(args []string) {
 	if token != "" {
 		fmt.Printf("  Token          %s\n", token)
 		fmt.Printf("\n  MCP config for your agent:\n"+
-			"    {\"mcpServers\":{\"" + contracts.ProductName + "\":{\"type\":\"http\",\n"+
+			"    {\"mcpServers\":{\""+contracts.ProductName+"\":{\"type\":\"http\",\n"+
 			"      \"url\":\"http://127.0.0.1%s/mcp\",\n"+
 			"      \"headers\":{\"Authorization\":\"Bearer %s\"}}}}\n", *addr, token)
 	}
@@ -479,8 +477,8 @@ type workspacePool struct {
 	// stateless, and the same plugin instances are what the dependency carries.
 	extractor contracts.Extractor
 	pdfReader contracts.PDFReader
-	mu          sync.Mutex
-	byClient    map[string]*workspace
+	mu        sync.Mutex
+	byClient  map[string]*workspace
 }
 
 func newWorkspacePool(b *browser.LightpandaBrowser, pinchTabURL string, max int, ext contracts.Extractor, pdf contracts.PDFReader) *workspacePool {
@@ -495,7 +493,7 @@ func (p *workspacePool) For(clientID string) (contracts.Workspace, error) {
 		return w, nil
 	}
 	if p.max > 0 && len(p.byClient) >= p.max {
-		return nil, fmt.Errorf("workspace limit reached (%d) — release clients or raise AGENTBROWSER_MAX_WORKSPACES", p.max)
+		return nil, fmt.Errorf("workspace limit reached (%d) — release clients or raise OPENWEBHANDS_MAX_WORKSPACES", p.max)
 	}
 	tab, err := p.browser.NewTab(context.Background())
 	if err != nil {
@@ -570,11 +568,11 @@ func bootstrap(ctx context.Context, cfg Config) (kernel.Dependencies, *kernel.Re
 
 	browserInst := browser.NewLightpandaBrowser(cfg.CDPURL)
 	if err := browserInst.Launch(ctx, contracts.LaunchConfig{
-		Headless:  cfg.Headless,
+		Headless:    cfg.Headless,
 		UserDataDir: cfg.Profile,
-		Mode:      cfg.Mode,
-		Proxy:     cfg.Proxy,
-		UserAgent: cfg.UserAgent,
+		Mode:        cfg.Mode,
+		Proxy:       cfg.Proxy,
+		UserAgent:   cfg.UserAgent,
 	}); err != nil {
 		log.Fatalf("failed to configure browser: %v", err)
 	}
@@ -747,7 +745,7 @@ func runMCPHTTP(args []string) {
 		scheme = "https"
 	}
 	if cfg.HTTPToken == "" && len(cfg.Tokens) == 0 {
-		log.Printf("WARNING: no AGENTBROWSER_HTTP_TOKEN or AGENTBROWSER_TOKENS set — %s://%s/mcp is unauthenticated", scheme, proto.Addr())
+		log.Printf("WARNING: no OPENWEBHANDS_HTTP_TOKEN or OPENWEBHANDS_TOKENS set — %s://%s/mcp is unauthenticated", scheme, proto.Addr())
 	}
 	log.Printf("MCP over %s listening on %s/mcp — the browser connects lazily on first call", scheme, proto.Addr())
 
@@ -761,7 +759,7 @@ func runMCPHTTP(args []string) {
 func runServe(args []string) {
 	fs := flag.NewFlagSet("serve", flag.ExitOnError)
 	configPath := fs.String("config", "", "path to config file")
-	sockPath := fs.String("socket", "", "unix socket path (default $AGENTBROWSER_SOCK or /tmp/openwebhands.sock)")
+	sockPath := fs.String("socket", "", "unix socket path (default $OPENWEBHANDS_SOCK or /tmp/openwebhands.sock)")
 	_ = fs.Parse(args)
 
 	ctx := context.Background()
@@ -792,42 +790,42 @@ func printHelp() {
 
 Start the daemon once, then drive the web with simple commands:
 
-  agentbrowser serve                 start the daemon (owns the browser session)
-  agentbrowser mcp-http [--addr :8080]   serve MCP over Streamable HTTP (shared)
-  agentbrowser healthcheck           probe the local /healthz (for containers)
+  openwebhands serve                 start the daemon (owns the browser session)
+  openwebhands mcp-http [--addr :8080]   serve MCP over Streamable HTTP (shared)
+  openwebhands healthcheck           probe the local /healthz (for containers)
 
 Then, from your agent or shell:
 
-  agentbrowser open <url>            go to a URL
-  agentbrowser read [--max-chars N] [--offset N] [--selector CSS]
-  agentbrowser snapshot              accessibility tree (roles + names)
-  agentbrowser download --target \"Download receipt\"  save the file a click produces
-  agentbrowser look                      see the page the way a person would
-  agentbrowser map                   interactive elements with refs
-  agentbrowser click <ref> | --target "visible name"
-  agentbrowser fill <ref> <value>
-  agentbrowser select <ref> <value>
-  agentbrowser check <ref> [--uncheck]
-  agentbrowser upload <ref> <path>
-  agentbrowser submit <ref>
-  agentbrowser wait <js-condition> [--timeout-ms N]
-  agentbrowser eval <js>             run JS, print its value
-  agentbrowser extract '<json>'      named fields by CSS selector -> JSON
-  agentbrowser assert <js-condition> PASS or FAIL
-  agentbrowser totp <base32-secret>  current 2FA code
-  agentbrowser screenshot [--full-page] [--out file.png]   save a PNG
-  agentbrowser pdf [--landscape] [--background] [--out file.pdf]   save a PDF
-  agentbrowser console | network | dialogs   what the page did
-  agentbrowser find "<text>" [--by role|regex]   locate elements, get refs
-  agentbrowser emulate [--width N --height N --mobile --timezone X --locale X --offline]
-  agentbrowser block "*.png,*/ads/*"   drop matching requests (determinism)
-  agentbrowser ask "<question>"      hand control to a human (2FA, CAPTCHA)
-  agentbrowser back | forward | reload | url
-  agentbrowser tabs [list|open|switch|close] [id]
-  agentbrowser session save <path> | session load <path>
-  agentbrowser run <recipe.json>     run a recorded workflow, PASS/FAIL
-  agentbrowser bench [dir]           score every recipe in a directory
-  agentbrowser ping
+  openwebhands open <url>            go to a URL
+  openwebhands read [--max-chars N] [--offset N] [--selector CSS]
+  openwebhands snapshot              accessibility tree (roles + names)
+  openwebhands download --target \"Download receipt\"  save the file a click produces
+  openwebhands look                      see the page the way a person would
+  openwebhands map                   interactive elements with refs
+  openwebhands click <ref> | --target "visible name"
+  openwebhands fill <ref> <value>
+  openwebhands select <ref> <value>
+  openwebhands check <ref> [--uncheck]
+  openwebhands upload <ref> <path>
+  openwebhands submit <ref>
+  openwebhands wait <js-condition> [--timeout-ms N]
+  openwebhands eval <js>             run JS, print its value
+  openwebhands extract '<json>'      named fields by CSS selector -> JSON
+  openwebhands assert <js-condition> PASS or FAIL
+  openwebhands totp <base32-secret>  current 2FA code
+  openwebhands screenshot [--full-page] [--out file.png]   save a PNG
+  openwebhands pdf [--landscape] [--background] [--out file.pdf]   save a PDF
+  openwebhands console | network | dialogs   what the page did
+  openwebhands find "<text>" [--by role|regex]   locate elements, get refs
+  openwebhands emulate [--width N --height N --mobile --timezone X --locale X --offline]
+  openwebhands block "*.png,*/ads/*"   drop matching requests (determinism)
+  openwebhands ask "<question>"      hand control to a human (2FA, CAPTCHA)
+  openwebhands back | forward | reload | url
+  openwebhands tabs [list|open|switch|close] [id]
+  openwebhands session save <path> | session load <path>
+  openwebhands run <recipe.json>     run a recorded workflow, PASS/FAIL
+  openwebhands bench [dir]           score every recipe in a directory
+  openwebhands ping
 
 Refs are stable across commands, so you can map once and click repeatedly.
 Run with no arguments to serve MCP over stdio instead.

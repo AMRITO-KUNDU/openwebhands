@@ -1,9 +1,9 @@
-module agentbrowser/plugins/browser-lightpanda
+module openwebhands/plugins/browser-lightpanda
 
 go 1.25.5
 
 require (
-	agentbrowser/contracts v0.0.0
+	openwebhands/contracts v0.0.0
 	github.com/go-rod/rod v0.116.0
 )
 
@@ -15,4 +15,4 @@ require (
 	github.com/ysmood/leakless v0.8.0 // indirect
 )
 
-replace agentbrowser/contracts => ../../contracts
+replace openwebhands/contracts => ../../contracts

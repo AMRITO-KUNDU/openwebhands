@@ -1,6 +1,6 @@
 # Resilience: what "works everywhere" actually takes
 
-This is the plan for making agentbrowser work on real pages — shopping, forms,
+This is the plan for making openwebhands work on real pages — shopping, forms,
 mock tests, PDFs, multi-page flows — and it starts with an honest sentence.
 
 **Nothing works on 99 of 100 pages.** Playwright, browser-use and every

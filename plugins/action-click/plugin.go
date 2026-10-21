@@ -4,8 +4,8 @@ import (
 	"context"
 
 	"github.com/go-rod/rod"
-	browser "agentbrowser/plugins/browser-lightpanda"
-	"agentbrowser/contracts"
+	"openwebhands/contracts"
+	browser "openwebhands/plugins/browser-lightpanda"
 )
 
 // ClickAction implements contracts.ActionDispatcher.Click using go-rod.

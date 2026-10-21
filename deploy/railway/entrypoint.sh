@@ -38,5 +38,5 @@ if [ -z "${CDP_URL:-}" ]; then
   exit 1
 fi
 
-echo "==> agentbrowser mcp-http on :${PORT:-8080}"
-exec agentbrowser mcp-http --addr ":${PORT:-8080}"
+echo "==> openwebhands mcp-http on :${PORT:-8080}"
+exec openwebhands mcp-http --addr ":${PORT:-8080}"

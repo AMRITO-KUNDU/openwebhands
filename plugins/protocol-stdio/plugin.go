@@ -2,8 +2,8 @@ package stdio
 
 import (
 	"context"
-	"agentbrowser/contracts"
-	"agentbrowser/kernel"
+	"openwebhands/contracts"
+	"openwebhands/kernel"
 )
 
 type StdIOProtocol struct {
@@ -15,10 +15,10 @@ func (p *StdIOProtocol) Name() string { return "protocol-stdio" }
 
 func (p *StdIOProtocol) Manifest() contracts.Manifest {
 	return contracts.Manifest{
-		Name:    "protocol-stdio",
-		Version: "0.1.0",
+		Name:     "protocol-stdio",
+		Version:  "0.1.0",
 		Language: "go",
-		Entry:   ".",
+		Entry:    ".",
 		Provides: []string{"stdio"},
 	}
 }

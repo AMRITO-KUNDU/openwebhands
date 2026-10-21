@@ -21,7 +21,7 @@ import (
 
 	trafilatura "github.com/markusmobius/go-trafilatura"
 
-	"agentbrowser/contracts"
+	"openwebhands/contracts"
 )
 
 // Extractor implements contracts.Extractor.

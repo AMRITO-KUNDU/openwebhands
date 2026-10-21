@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Drive a DEPLOYED agentbrowser through a real multi-step task, over MCP.
+Drive a DEPLOYED openwebhands through a real multi-step task, over MCP.
 
 Nothing here knows a ref, a selector or a CSS path in advance. Every step reads
 the page the way a person would and picks its target by name — which is the whole

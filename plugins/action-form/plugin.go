@@ -8,8 +8,8 @@ import (
 
 	"github.com/go-rod/rod"
 	"github.com/go-rod/rod/lib/proto"
-	browser "agentbrowser/plugins/browser-lightpanda"
-	"agentbrowser/contracts"
+	"openwebhands/contracts"
+	browser "openwebhands/plugins/browser-lightpanda"
 )
 
 // FormAction implements the form-control actions using go-rod.

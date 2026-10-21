@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"agentbrowser/contracts"
-	"agentbrowser/kernel"
+	"openwebhands/contracts"
+	"openwebhands/kernel"
 )
 
 // syncBuf is a buffer the bus's goroutines can write while the test reads.

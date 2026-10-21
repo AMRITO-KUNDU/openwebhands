@@ -10,8 +10,8 @@ import (
 	"path/filepath"
 	"time"
 
-	"agentbrowser/contracts"
-	"agentbrowser/kernel"
+	"openwebhands/contracts"
+	"openwebhands/kernel"
 )
 
 // SessionState implements kernel.Plugin and contracts.SessionStore.

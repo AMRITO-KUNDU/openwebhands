@@ -17,7 +17,7 @@ on:
       base_url:
         description: "Deployed base URL, no trailing slash"
         required: true
-        default: "https://agentbrowser-production.up.railway.app"
+        default: "https://openwebhands-production.up.railway.app"
       target:
         description: "Optional: aim at one URL instead of the full flow"
         required: false
@@ -36,7 +36,7 @@ jobs:
       - name: multi-step acceptance task over MCP
         env:
           BASE: ${{ inputs.base_url }}
-          TOKEN: ${{ secrets.AGENTBROWSER_HTTP_TOKEN }}
+          TOKEN: ${{ secrets.OPENWEBHANDS_HTTP_TOKEN }}
           TARGET: ${{ inputs.target }}
           WALL_SECONDS: ${{ inputs.wall_seconds }}
         run: python3 scripts/acceptance.py

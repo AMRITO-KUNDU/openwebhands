@@ -1,16 +1,16 @@
-# Makefile for agentbrowser
+# Makefile for openwebhands
 # Provides common development tasks
 
 # Version
-VERSION := 0.18.0
-BINARY := agentbrowser
+VERSION := 0.31.0
+BINARY := openwebhands
 
 # Go parameters
 GO_BUILD_FLAGS := -ldflags "-X main.Version=$(VERSION) -s -w"
 GO_TEST_FLAGS := -race
 
 # Docker parameters
-DOCKER_IMAGE := ghcr.io/amrito-kundu/agentbrowser
+DOCKER_IMAGE := ghcr.io/amrito-kundu/openwebhands
 DOCKER_TAGS := $(VERSION) latest
 
 # Platforms for cross-compilation
@@ -20,7 +20,7 @@ PLATFORMS := linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64
 
 # Default target
 help:
-	@echo "agentbrowser - Makefile Commands"
+	@echo "openwebhands - Makefile Commands"
 	@echo ""
 	@echo "Building:"
 	@echo "  make build            - Build the main binary"
@@ -116,9 +116,9 @@ test-python:
 test-e2e:
 	@echo "Running end-to-end tests..."
 	@# Test MCP handshake
-	echo '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2026-07-28","capabilities":{},"clientInfo":{"name":"test","version":"1.0"}}}' | ./agentbrowser
+	echo '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"test","version":"1.0"}}}' | ./openwebhands
 	@# Test tools list
-	printf '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2026-07-28","capabilities":{},"clientInfo":{"name":"test","version":"1.0"}}}\n{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}\n' | ./agentbrowser
+	printf '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"test","version":"1.0"}}}\n{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}\n' | ./openwebhands
 
 # Run all tests
 test-all: check test-python test-e2e
@@ -199,7 +199,7 @@ check-updates:
 
 # Print environment information
 info:
-	@echo "agentbrowser Build Information"
+	@echo "openwebhands Build Information"
 	@echo "Version: $(VERSION)"
 	@echo "Go version: $(shell go version)"
 	@echo "Git commit: $(shell git rev-parse --short HEAD 2>/dev/null || echo 'N/A')"

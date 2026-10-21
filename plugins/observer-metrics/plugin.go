@@ -12,8 +12,8 @@ import (
 	"sync"
 	"time"
 
-	"agentbrowser/contracts"
-	"agentbrowser/kernel"
+	"openwebhands/contracts"
+	"openwebhands/kernel"
 )
 
 // Observer implements kernel.Plugin.
@@ -128,40 +128,40 @@ func (o *Observer) handleMetrics(w http.ResponseWriter, r *http.Request) {
 
 	var sb strings.Builder
 
-	sb.WriteString("# HELP agentbrowser_events_total Bus events observed, by topic.\n")
-	sb.WriteString("# TYPE agentbrowser_events_total counter\n")
+	sb.WriteString("# HELP openwebhands_events_total Bus events observed, by topic.\n")
+	sb.WriteString("# TYPE openwebhands_events_total counter\n")
 	for _, k := range sortedKeys(o.counts) {
-		fmt.Fprintf(&sb, "agentbrowser_events_total{topic=%q} %d\n", k, o.counts[k])
+		fmt.Fprintf(&sb, "openwebhands_events_total{topic=%q} %d\n", k, o.counts[k])
 	}
 
-	sb.WriteString("# HELP agentbrowser_tool_calls_total MCP tool calls, by tool and status.\n")
-	sb.WriteString("# TYPE agentbrowser_tool_calls_total counter\n")
+	sb.WriteString("# HELP openwebhands_tool_calls_total MCP tool calls, by tool and status.\n")
+	sb.WriteString("# TYPE openwebhands_tool_calls_total counter\n")
 	for _, k := range sortedKeys(o.calls) {
 		parts := strings.SplitN(k, "|", 2)
-		fmt.Fprintf(&sb, "agentbrowser_tool_calls_total{tool=%q,status=%q} %d\n", parts[0], parts[1], o.calls[k])
+		fmt.Fprintf(&sb, "openwebhands_tool_calls_total{tool=%q,status=%q} %d\n", parts[0], parts[1], o.calls[k])
 	}
 
-	sb.WriteString("# HELP agentbrowser_tool_duration_seconds_sum Total time spent in a tool.\n")
-	sb.WriteString("# TYPE agentbrowser_tool_duration_seconds_sum counter\n")
+	sb.WriteString("# HELP openwebhands_tool_duration_seconds_sum Total time spent in a tool.\n")
+	sb.WriteString("# TYPE openwebhands_tool_duration_seconds_sum counter\n")
 	for _, tool := range sortedKeys(o.durSum) {
-		fmt.Fprintf(&sb, "agentbrowser_tool_duration_seconds_sum{tool=%q} %.3f\n", tool, o.durSum[tool]/1000.0)
+		fmt.Fprintf(&sb, "openwebhands_tool_duration_seconds_sum{tool=%q} %.3f\n", tool, o.durSum[tool]/1000.0)
 	}
 
-	sb.WriteString("# HELP agentbrowser_tool_duration_seconds_count Number of timed tool calls.\n")
-	sb.WriteString("# TYPE agentbrowser_tool_duration_seconds_count counter\n")
+	sb.WriteString("# HELP openwebhands_tool_duration_seconds_count Number of timed tool calls.\n")
+	sb.WriteString("# TYPE openwebhands_tool_duration_seconds_count counter\n")
 	for _, tool := range sortedKeys(o.durCount) {
-		fmt.Fprintf(&sb, "agentbrowser_tool_duration_seconds_count{tool=%q} %d\n", tool, o.durCount[tool])
+		fmt.Fprintf(&sb, "openwebhands_tool_duration_seconds_count{tool=%q} %d\n", tool, o.durCount[tool])
 	}
 
-	sb.WriteString("# HELP agentbrowser_tool_tokens_total Approximate tokens returned, by tool.\n")
-	sb.WriteString("# TYPE agentbrowser_tool_tokens_total counter\n")
+	sb.WriteString("# HELP openwebhands_tool_tokens_total Approximate tokens returned, by tool.\n")
+	sb.WriteString("# TYPE openwebhands_tool_tokens_total counter\n")
 	for _, tool := range sortedKeys(o.tokens) {
-		fmt.Fprintf(&sb, "agentbrowser_tool_tokens_total{tool=%q} %d\n", tool, o.tokens[tool])
+		fmt.Fprintf(&sb, "openwebhands_tool_tokens_total{tool=%q} %d\n", tool, o.tokens[tool])
 	}
 
-	sb.WriteString("# HELP agentbrowser_uptime_seconds Process uptime.\n")
-	sb.WriteString("# TYPE agentbrowser_uptime_seconds gauge\n")
-	fmt.Fprintf(&sb, "agentbrowser_uptime_seconds %.0f\n", time.Since(o.started).Seconds())
+	sb.WriteString("# HELP openwebhands_uptime_seconds Process uptime.\n")
+	sb.WriteString("# TYPE openwebhands_uptime_seconds gauge\n")
+	fmt.Fprintf(&sb, "openwebhands_uptime_seconds %.0f\n", time.Since(o.started).Seconds())
 
 	w.Header().Set("Content-Type", "text/plain; version=0.0.4")
 	fmt.Fprint(w, sb.String())

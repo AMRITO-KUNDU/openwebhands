@@ -21,8 +21,8 @@ Nothing yet.
   bytes and extracts the text, behind `contracts.PDFReader`:
 
   ```
-  $ agentbrowser open https://example.com/report.pdf
-  $ agentbrowser read
+  $ openwebhands open https://example.com/report.pdf
+  $ openwebhands read
   Sign in
   Email
   Password
@@ -58,7 +58,7 @@ Nothing yet.
   description and retries once:
 
   ```
-  $ agentbrowser click 3
+  $ openwebhands click 3
   clicked (re-found after the page changed)
   ```
 
@@ -145,7 +145,7 @@ interface it belongs to, so the next swap is a new plugin rather than a rewrite.
 ### Added
 - **Downloads.** A page that answers with a *file* instead of a page — a receipt, a
   statement, an export — was a dead end: the click looked like it did nothing.
-  `browser_download` (or `agentbrowser download --target "Download receipt"`)
+  `browser_download` (or `openwebhands download --target "Download receipt"`)
   arms the catcher, clicks, and returns the file. It is saved under the name the
   page suggested, and a second download does not overwrite the first.
 - **`fixtures/wizard.html`** (a three-step checkout), **`fixtures/quiz.html`** (a
@@ -276,7 +276,7 @@ passes 17/17 checks. It found three bugs, all fixed below.
 - **The daemon lost the page between commands.** Per-client workspaces keyed on
   the socket *connection*, so every CLI invocation got a fresh tab: `open` in one
   command and `map` in the next saw different pages. The daemon is a single-user
-  surface and now uses one shared workspace; `AGENTBROWSER_CLIENT` (or a `client`
+  surface and now uses one shared workspace; `OPENWEBHANDS_CLIENT` (or a `client`
   field) opts a caller into its own. Per-client isolation stays on the HTTP
   transport, where many agents really do share a daemon.
 - **A failed assertion exited in silence.** The client exited 1 without printing
@@ -286,13 +286,13 @@ passes 17/17 checks. It found three bugs, all fixed below.
 - `scripts/live-test.py` — the automated live test: real Chrome, the daemon, the
   recipe and 17 checks, no network needed.
 - `plugins/browser-lightpanda/live_test.go` — a Go live test that runs when
-  `AGENTBROWSER_LIVE_CDP` points at a browser. It isolates rod from our own
+  `OPENWEBHANDS_LIVE_CDP` points at a browser. It isolates rod from our own
   plumbing, which is how the deadlock was found.
 
 ## [0.21.0]
 
 ### Added
-- **Multi-tenant tokens**: `AGENTBROWSER_TOKENS=tok1:team-a,tok2:team-b` maps each
+- **Multi-tenant tokens**: `OPENWEBHANDS_TOKENS=tok1:team-a,tok2:team-b` maps each
   bearer token to a tenant, so one daemon serves several tenants and a token can
   be revoked alone. Tokens are compared in constant time with no early exit. The
   tenant travels from the edge into the tool handler's context.
@@ -313,11 +313,11 @@ passes 17/17 checks. It found three bugs, all fixed below.
 - **Enterprise deployment surface** for `mcp-http`: bearer-token authentication
   (constant-time, `/healthz` and `/readyz` open), optional TLS, request timeouts,
   an `X-Request-Id` on every response, and a graceful shutdown that drains.
-- **Health and readiness endpoints**, and an `agentbrowser healthcheck` command
+- **Health and readiness endpoints**, and an `openwebhands healthcheck` command
   that works in a distroless image — no shell, no curl.
 - **Workspace lifecycle**: idle workspaces are reaped and their tabs closed, the
   socket daemon releases a client's workspace on disconnect, and
-  `AGENTBROWSER_MAX_WORKSPACES` caps concurrency. Without this a long-running
+  `OPENWEBHANDS_MAX_WORKSPACES` caps concurrency. Without this a long-running
   daemon leaked a tab per client that ever connected.
 - **Deployment artefacts**: a distroless, non-root `Dockerfile` with a
   healthcheck; `docker-compose.yml` with a Chrome sidecar; and Kubernetes
@@ -343,7 +343,7 @@ passes 17/17 checks. It found three bugs, all fixed below.
 - A test that fails if any CLI command is missing from the agent-facing skill.
 
 ### Changed
-- `skills/agentbrowser/SKILL.md` rewritten: it documented 16 of 37 commands and
+- `skills/openwebhands/SKILL.md` rewritten: it documented 16 of 37 commands and
   gave no instruction to verify. It now leads with a discipline — look before
   acting, locate rather than guess, read the delta, verify with `assert`, wait
   rather than sleep.
@@ -353,7 +353,7 @@ passes 17/17 checks. It found three bugs, all fixed below.
 ## [0.17.0]
 
 ### Added
-- **Embeddable Go SDK** (`sdk/`, package `agentbrowser`): the whole engine as a
+- **Embeddable Go SDK** (`sdk/`, package `openwebhands`): the whole engine as a
   library. No daemon, no subprocess, no runtime other than Go.
 
 ### Changed
@@ -370,7 +370,7 @@ passes 17/17 checks. It found three bugs, all fixed below.
 ## [0.15.0]
 
 ### Added
-- **MCP over Streamable HTTP** (`agentbrowser mcp-http`), so many agents share one
+- **MCP over Streamable HTTP** (`openwebhands mcp-http`), so many agents share one
   daemon.
 
 ## [0.14.0]
@@ -407,7 +407,7 @@ passes 17/17 checks. It found three bugs, all fixed below.
   auto-dismissed so they cannot stall a run.
 - `browser_screenshot` (a real MCP image block), `browser_console`,
   `browser_network`, `browser_dialogs`.
-- Launch mode with proxy and user-agent; `agentbrowser ask` for human handoff.
+- Launch mode with proxy and user-agent; `openwebhands ask` for human handoff.
 
 ## [0.9.0]
 
@@ -422,7 +422,7 @@ passes 17/17 checks. It found three bugs, all fixed below.
 ## [0.8.0]
 
 ### Added
-- Recipe runner and benchmark harness: `agentbrowser run`, `agentbrowser bench`,
+- Recipe runner and benchmark harness: `openwebhands run`, `openwebhands bench`,
   and `docs/BENCHMARK.md`.
 
 ## [0.7.0]
@@ -434,7 +434,7 @@ passes 17/17 checks. It found three bugs, all fixed below.
 ## [0.6.0]
 
 ### Added
-- CLI + Unix-socket daemon (`agentbrowser serve`) and the agent-facing skill.
+- CLI + Unix-socket daemon (`openwebhands serve`) and the agent-facing skill.
 
 ## [0.5.0]
 

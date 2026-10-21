@@ -11,7 +11,7 @@
 - [ ] Actions still return a **delta**, not the whole page (Article V).
 - [ ] It is exposed on the surfaces it should be (MCP tool, CLI verb, SDK).
 - [ ] Docs updated: README, `docs/API.md`, and — if it is a command —
-      `skills/agentbrowser/SKILL.md`.
+      `skills/openwebhands/SKILL.md`.
 - [ ] The Constitution capability map is updated if this adds a capability.
 - [ ] Tests added, and they run **without** a browser where possible.
 

@@ -1,4 +1,4 @@
-package agentbrowser
+package openwebhands
 
 import (
 	"context"

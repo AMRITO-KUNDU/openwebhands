@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"testing"
 
-	"agentbrowser/contracts"
+	"openwebhands/contracts"
 )
 
 // TestAsJSFunc locks in the fix for the `wait`/`eval` bug: the CDP evaluate path

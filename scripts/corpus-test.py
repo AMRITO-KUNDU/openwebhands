@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Score agentbrowser against a corpus of real pages.
+"""Score openwebhands against a corpus of real pages.
 
 "Works on 99 of 100 pages" is a claim, and a claim needs a number. This runs a
 fixed corpus and reports a pass rate, per page, with the reason for every
@@ -7,7 +7,7 @@ failure. Extend PAGES with your own sites — that is the point: the corpus is t
 spec, and a page that fails becomes a regression test.
 
     python3 scripts/corpus-test.py
-    AGENTBROWSER_BIN=./agentbrowser python3 scripts/corpus-test.py
+    OPENWEBHANDS_BIN=./openwebhands python3 scripts/corpus-test.py
 
 Each page is asked to do the ordinary things: go there, describe it, read it, and
 locate something specific. A page passes only if every step works.
@@ -15,9 +15,9 @@ locate something specific. A page passes only if every step works.
 import json, os, tempfile, subprocess, sys, time, urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-BIN = os.environ.get("AGENTBROWSER_BIN", os.path.join(ROOT, "agentbrowser"))
-CHROME = os.environ.get("AGENTBROWSER_CHROME", "chromium")
-PORT = int(os.environ.get("AGENTBROWSER_LIVE_PORT", "8000"))
+BIN = os.environ.get("OPENWEBHANDS_BIN", os.path.join(ROOT, "openwebhands"))
+CHROME = os.environ.get("OPENWEBHANDS_CHROME", "chromium")
+PORT = int(os.environ.get("OPENWEBHANDS_LIVE_PORT", "8000"))
 DEVNULL = subprocess.DEVNULL
 
 # name, url, something that must be findable, and optional extra steps.
@@ -57,7 +57,7 @@ PAGES = [
     ]),
     ("new tab",           f"http://localhost:{PORT}/popup.html",        "Open the second page", [
         (["click", "--target", "Open the second page"], "followed a new tab"),
-        (["assert", "document.title === 'agentbrowser second page'"], "PASS"),
+        (["assert", "document.title === 'openwebhands second page'"], "PASS"),
     ]),
     # A PDF has no elements, so there is nothing for `find` to locate; the point
     # of the entry is that it reads.
@@ -107,7 +107,7 @@ def main():
                                stdout=DEVNULL, stderr=DEVNULL)
         chrome = subprocess.Popen([CHROME, "--headless=new", "--no-sandbox", "--disable-gpu",
                                    "--disable-dev-shm-usage", "--remote-debugging-port=9222",
-                                   "--user-data-dir=/tmp/agentbrowser-corpus", "about:blank"],
+                                   "--user-data-dir=/tmp/openwebhands-corpus", "about:blank"],
                                   stdout=DEVNULL, stderr=DEVNULL)
         ver = wait_http("http://127.0.0.1:9222/json/version")
         if not ver:
@@ -122,8 +122,8 @@ def main():
         # Resolve the socket the same way the daemon does: an explicit override,
         # then the platform temp dir. Hardcoding /tmp broke on Windows and
         # whenever TMPDIR is set.
-        sock = os.environ.get("AGENTBROWSER_SOCK") or os.path.join(
-            tempfile.gettempdir(), "agentbrowser.sock")
+        sock = os.environ.get("OPENWEBHANDS_SOCK") or os.path.join(
+            tempfile.gettempdir(), "openwebhands.sock")
         if os.path.exists(sock):
             os.remove(sock)
         daemon = subprocess.Popen([BIN, "serve"], cwd=ROOT, env=env, stdout=DEVNULL, stderr=DEVNULL)

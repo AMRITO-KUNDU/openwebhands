@@ -1,8 +1,8 @@
 <#
 .SYNOPSIS
-    agentbrowser One-Click Installer for Windows
+    openwebhands One-Click Installer for Windows
 .DESCRIPTION
-    This PowerShell script automates the setup of agentbrowser on Windows.
+    This PowerShell script automates the setup of openwebhands on Windows.
     It installs prerequisites, clones the repository, and builds the project.
 .NOTES
     File Name      : install.ps1
@@ -30,7 +30,7 @@ if (([Security.Principal.WindowsPrincipal] [Security.Principal.WindowsIdentity]:
 }
 
 Write-Host "$Blue========================================$Reset" -ForegroundColor Blue
-Write-Host "$Blue  agentbrowser One-Click Installer    $Reset" -ForegroundColor Blue
+Write-Host "$Blue  openwebhands One-Click Installer    $Reset" -ForegroundColor Blue
 Write-Host "$Blue========================================$Reset" -ForegroundColor Blue
 Write-Host "`n"
 
@@ -151,22 +151,22 @@ if (Test-CommandAvailable python) {
 }
 
 # Clone or update repository
-Write-Host "`n$Yellow📥 Setting up agentbrowser...$Reset" -ForegroundColor Yellow
+Write-Host "`n$Yellow📥 Setting up openwebhands...$Reset" -ForegroundColor Yellow
 
-$repoDir = "$env:USERPROFILE\agentbrowser"
+$repoDir = "$env:USERPROFILE\openwebhands"
 
 if (Test-Path $repoDir) {
-    Write-Host "$Yellow⚠️  agentbrowser directory already exists. Pulling latest changes...$Reset" -ForegroundColor Yellow
+    Write-Host "$Yellow⚠️  openwebhands directory already exists. Pulling latest changes...$Reset" -ForegroundColor Yellow
     Set-Location $repoDir
     git pull origin master
 } else {
     Write-Host "$Yellow📤 Cloning repository...$Reset" -ForegroundColor Yellow
-    git clone https://github.com/AMRITO-KUNDU/agentbrowser.git $repoDir
+    git clone https://github.com/AMRITO-KUNDU/openwebhands.git $repoDir
     Set-Location $repoDir
 }
 
 # Build the project
-Write-Host "`n$Yellow🔨 Building agentbrowser...$Reset" -ForegroundColor Yellow
+Write-Host "`n$Yellow🔨 Building openwebhands...$Reset" -ForegroundColor Yellow
 
 # Set GOPATH
 $env:GOPATH = "$env:USERPROFILE\go"
@@ -183,9 +183,9 @@ go work sync
 # Build the binary
 Write-Host "$Yellow   Compiling...$Reset" -ForegroundColor Yellow
 try {
-    go build -o agentbrowser ./apps/cli
-    if (Test-Path .\agentbrowser) {
-        Write-Host "$Green✅ agentbrowser built successfully!$Reset" -ForegroundColor Green
+    go build -o openwebhands ./apps/cli
+    if (Test-Path .\openwebhands) {
+        Write-Host "$Green✅ openwebhands built successfully!$Reset" -ForegroundColor Green
     } else {
         Write-Host "$Red❌ Build failed. Check the error messages above.$Reset" -ForegroundColor Red
         exit 1
@@ -211,13 +211,13 @@ if ($pythonInstalled) {
 # Create desktop shortcut
 Write-Host "`n$Yellow🖥️  Creating desktop shortcut...$Reset" -ForegroundColor Yellow
 $desktopPath = [Environment]::GetFolderPath("Desktop")
-$shortcutPath = Join-Path $desktopPath "agentbrowser.lnk"
+$shortcutPath = Join-Path $desktopPath "openwebhands.lnk"
 
 try {
     $WshShell = New-Object -ComObject WScript.Shell
     $Shortcut = $WshShell.CreateShortcut($shortcutPath)
     $Shortcut.TargetPath = "powershell.exe"
-    $Shortcut.Arguments = "-NoExit -Command `"cd '$repoDir'; .\agentbrowser`""
+    $Shortcut.Arguments = "-NoExit -Command `"cd '$repoDir'; .\openwebhands`""
     $Shortcut.WorkingDirectory = $repoDir
     $Shortcut.Description = "Browser Automation Framework for AI Agents"
     $Shortcut.Save()
@@ -231,9 +231,9 @@ Write-Host "`n$Blue========================================$Reset" -ForegroundCo
 Write-Host "$Green✅ Installation Complete!$Reset" -ForegroundColor Green
 Write-Host "$Blue========================================$Reset" -ForegroundColor Blue
 Write-Host "`n"
-Write-Host "$Yellow To start agentbrowser:$Reset" -ForegroundColor Yellow
+Write-Host "$Yellow To start openwebhands:$Reset" -ForegroundColor Yellow
 Write-Host "  cd $repoDir"
-Write-Host "  .\agentbrowser"
+Write-Host "  .\openwebhands"
 Write-Host "`n"
 Write-Host "$Yellow To run the example:$Reset" -ForegroundColor Yellow
 Write-Host "  cd $repoDir"
@@ -241,8 +241,8 @@ Write-Host "  python examples\login.py"
 Write-Host "`n"
 Write-Host "$Yellow Documentation:$Reset" -ForegroundColor Yellow
 Write-Host "  Full documentation: $repoDir\README.md"
-Write-Host "  Architecture: $repoDir\docs\ARCHITECTURE.md"
-Write-Host "  Production Guide: $repoDir\docs\PRODUCTION.md"
+Write-Host "  Design: $repoDir\docs\DESIGN.md"
+Write-Host "  Deployment: $repoDir\docs\DEPLOYMENT.md"
 Write-Host "  API Reference: $repoDir\docs\API.md"
 Write-Host "`n"
 Write-Host "$Yellow Next Steps:$Reset" -ForegroundColor Yellow

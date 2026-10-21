@@ -1,12 +1,12 @@
-module agentbrowser/plugins/session-state
+module openwebhands/plugins/session-state
 
 go 1.25.5
 
 require (
-	agentbrowser/contracts v0.0.0
-	agentbrowser/kernel v0.0.0
+	openwebhands/contracts v0.0.0
+	openwebhands/kernel v0.0.0
 )
 
-replace agentbrowser/contracts => ../../contracts
+replace openwebhands/contracts => ../../contracts
 
-replace agentbrowser/kernel => ../../kernel
+replace openwebhands/kernel => ../../kernel

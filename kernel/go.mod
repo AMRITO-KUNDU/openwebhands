@@ -1,7 +1,7 @@
-module agentbrowser/kernel
+module openwebhands/kernel
 
 go 1.25.5
 
-require agentbrowser/contracts v0.0.0
+require openwebhands/contracts v0.0.0
 
-replace agentbrowser/contracts => ../contracts
+replace openwebhands/contracts => ../contracts

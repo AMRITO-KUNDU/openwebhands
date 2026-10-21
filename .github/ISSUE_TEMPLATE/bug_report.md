@@ -24,11 +24,11 @@ great deal.
 
 ## Environment
 
-- `agentbrowser version`:
+- `openwebhands version`:
 - OS:
 - Browser and CDP endpoint (e.g. Chrome 151, `ws://127.0.0.1:9222`):
 - How you drove it (CLI / MCP stdio / MCP http / Go SDK):
 
 ## Anything else
 
-<!-- Logs, a screenshot, the output of `agentbrowser snapshot` at the failure. -->
+<!-- Logs, a screenshot, the output of `openwebhands snapshot` at the failure. -->

@@ -1,7 +1,7 @@
-# agentbrowser Python SDK
+# openwebhands Python SDK
 
-A dependency-free Python client for the `agentbrowser` MCP server. It spawns the
-`agentbrowser` binary and speaks MCP JSON-RPC 2.0 over stdio.
+A dependency-free Python client for the `openwebhands` MCP server. It spawns the
+`openwebhands` binary and speaks MCP JSON-RPC 2.0 over stdio.
 
 ## Install
 
@@ -12,9 +12,9 @@ pip install -e ./sdk/python
 ## Usage
 
 ```python
-from agentbrowser import BrowserClient
+from openwebhands import BrowserClient
 
-client = BrowserClient("./agentbrowser")
+client = BrowserClient("./openwebhands")
 try:
     client.initialize()
     client.browser_navigate("https://example.com")
@@ -28,14 +28,14 @@ finally:
 The client is also a context manager:
 
 ```python
-with BrowserClient("./agentbrowser") as client:
+with BrowserClient("./openwebhands") as client:
     client.initialize()
     print(client.browser_map())
 ```
 
 ## Notes
 
-- Build the binary first: `go build -o agentbrowser ./apps/cli`.
+- Build the binary first: `go build -o openwebhands ./apps/cli`.
 - The binary needs a running CDP endpoint (see `scripts/setup-lightpanda.sh`).
 
 ## Any tool

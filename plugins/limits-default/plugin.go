@@ -12,7 +12,7 @@ import (
 	"sync"
 	"time"
 
-	"agentbrowser/contracts"
+	"openwebhands/contracts"
 )
 
 type tenantState struct {

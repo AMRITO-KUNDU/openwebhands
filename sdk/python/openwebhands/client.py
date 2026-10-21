@@ -1,6 +1,6 @@
-"""Subprocess client for the agentbrowser MCP server.
+"""Subprocess client for the openwebhands MCP server.
 
-The client spawns the ``agentbrowser`` binary and speaks MCP JSON-RPC 2.0 over
+The client spawns the ``openwebhands`` binary and speaks MCP JSON-RPC 2.0 over
 the process's stdin/stdout. It uses only the Python standard library.
 """
 
@@ -21,9 +21,9 @@ class MCPError(RuntimeError):
 
 
 class BrowserClient:
-    """Drive an ``agentbrowser`` MCP server over stdio."""
+    """Drive an ``openwebhands`` MCP server over stdio."""
 
-    def __init__(self, binary_path: str = "./agentbrowser", timeout: float = 30.0):
+    def __init__(self, binary_path: str = "./openwebhands", timeout: float = 30.0):
         self.binary_path = binary_path
         self.timeout = timeout
         self._proc: Optional[subprocess.Popen] = None
@@ -119,7 +119,7 @@ class BrowserClient:
             {
                 "protocolVersion": PROTOCOL_VERSION,
                 "capabilities": {},
-                "clientInfo": {"name": "agentbrowser-python", "version": "0.1.0"},
+                "clientInfo": {"name": "openwebhands-python", "version": "0.1.0"},
             },
         )
         self._notify("notifications/initialized")

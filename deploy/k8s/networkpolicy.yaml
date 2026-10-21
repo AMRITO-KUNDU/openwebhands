@@ -4,12 +4,12 @@
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: agentbrowser
-  namespace: agentbrowser
+  name: openwebhands
+  namespace: openwebhands
 spec:
   podSelector:
     matchLabels:
-      app.kubernetes.io/name: agentbrowser
+      app.kubernetes.io/name: openwebhands
   policyTypes: ["Ingress", "Egress"]
   ingress:
     - from:

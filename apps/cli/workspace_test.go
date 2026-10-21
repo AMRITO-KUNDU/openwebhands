@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	browser "agentbrowser/plugins/browser-lightpanda"
+	browser "openwebhands/plugins/browser-lightpanda"
 )
 
 func newTestPool(max int) *workspacePool {

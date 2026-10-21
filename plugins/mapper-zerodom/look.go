@@ -1,17 +1,17 @@
 package mapper
 
 import (
-	"time"
 	"context"
 	"encoding/json"
 	"fmt"
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 	"unicode"
 
-	"agentbrowser/contracts"
-	browser "agentbrowser/plugins/browser-lightpanda"
+	"openwebhands/contracts"
+	browser "openwebhands/plugins/browser-lightpanda"
 )
 
 // The accessibility tree, with the structure a person perceives: what is inside
@@ -519,7 +519,6 @@ func (m *ZeroDOMMapper) Look(ctx context.Context, tab contracts.Tab) (contracts.
 	}, nil
 }
 
-
 // outlineLine is one line of the outline, and whether it belongs to the page's
 // spine: the things that can be acted on, the headings, and the landmarks that
 // give the rest its context.
@@ -655,7 +654,6 @@ func writeDelta(out *strings.Builder, now []contracts.Element, prev map[string]c
 		}
 	}
 }
-
 
 // botWall reports whether this is a bot-protection interstitial rather than the
 // page the caller asked for.

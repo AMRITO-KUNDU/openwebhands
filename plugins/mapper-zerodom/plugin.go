@@ -2,18 +2,18 @@ package mapper
 
 import (
 	"context"
-	"io"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"regexp"
 	"sort"
 	"strings"
 	"time"
 
-	browser "agentbrowser/plugins/browser-lightpanda"
-	"agentbrowser/contracts"
 	"github.com/go-rod/rod"
+	"openwebhands/contracts"
+	browser "openwebhands/plugins/browser-lightpanda"
 )
 
 // interactiveRoles defines which element roles/tags are considered interactive.
@@ -231,7 +231,7 @@ func (m *ZeroDOMMapper) fetchURL(ctx context.Context, tab *browser.LightpandaTab
 	if err != nil {
 		return nil, false
 	}
-	req.Header.Set("User-Agent", "agentbrowser")
+	req.Header.Set("User-Agent", "openwebhands")
 	if c := tab.CookieHeader(ctx, url); c != "" {
 		req.Header.Set("Cookie", c)
 	}

@@ -2,7 +2,7 @@ name: image
 
 # Publish the container image the Kubernetes manifests reference.
 #
-# deploy/k8s/deployment.yaml pulls ghcr.io/amrito-kundu/agentbrowser:latest. A
+# deploy/k8s/deployment.yaml pulls ghcr.io/amrito-kundu/openwebhands:latest. A
 # manifest that names an image nobody builds is a manifest that cannot pull, so
 # this is what makes it real rather than aspirational.
 
@@ -39,7 +39,7 @@ jobs:
           file: ./Dockerfile
           push: true
           tags: |
-            ghcr.io/amrito-kundu/agentbrowser:latest
-            ghcr.io/amrito-kundu/agentbrowser:${{ github.sha }}
+            ghcr.io/amrito-kundu/openwebhands:latest
+            ghcr.io/amrito-kundu/openwebhands:${{ github.sha }}
           cache-from: type=gha
           cache-to: type=gha,mode=max

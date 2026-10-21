@@ -11,7 +11,7 @@ on:
       base_url:
         description: "Deployed base URL, no trailing slash"
         required: true
-        default: "https://agentbrowser-production.up.railway.app"
+        default: "https://openwebhands-production.up.railway.app"
       only:
         description: "Optional substring to run a subset (e.g. news, shop)"
         required: false
@@ -26,6 +26,6 @@ jobs:
       - name: breadth sweep over MCP
         env:
           BASE: ${{ inputs.base_url }}
-          TOKEN: ${{ secrets.AGENTBROWSER_HTTP_TOKEN }}
+          TOKEN: ${{ secrets.OPENWEBHANDS_HTTP_TOKEN }}
           ONLY: ${{ inputs.only }}
         run: python3 scripts/sweep.py

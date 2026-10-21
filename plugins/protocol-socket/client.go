@@ -1,14 +1,14 @@
 package socket
 
 import (
-	"agentbrowser/contracts"
 	"bufio"
 	"encoding/json"
 	"fmt"
 	"net"
+	"openwebhands/contracts"
 )
 
-// Client is a connection to a running agentbrowser daemon. It holds one buffered
+// Client is a connection to a running openwebhands daemon. It holds one buffered
 // reader so many commands can be sent and received over the same connection.
 type Client struct {
 	conn net.Conn
@@ -29,7 +29,7 @@ func Dial(path string) (*Client, error) {
 	return &Client{conn: conn, sc: sc}, nil
 }
 
-// Send writes one command and reads its reply. Set AGENTBROWSER_CLIENT to give
+// Send writes one command and reads its reply. Set OPENWEBHANDS_CLIENT to give
 // this client its own workspace on a shared daemon; leave it unset to use the
 // daemon's single workspace, which is what a person at a terminal wants.
 func (c *Client) Send(req Request) (Response, error) {

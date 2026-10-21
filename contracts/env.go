@@ -14,5 +14,5 @@ func Env(name string) string {
 	if v := os.Getenv("OPENWEBHANDS_" + name); v != "" {
 		return v
 	}
-	return os.Getenv("AGENTBROWSER_" + name)
+	return os.Getenv("OPENWEBHANDS_" + name)
 }

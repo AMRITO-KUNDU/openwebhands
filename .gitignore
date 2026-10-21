@@ -5,7 +5,7 @@
 debug
 
 # Binary
-agentbrowser
+/openwebhands
 
 # IDE
 .idea/

@@ -1,4 +1,4 @@
-# Contributing to agentbrowser
+# Contributing to openwebhands
 
 Thanks for wanting to help. This project has a written
 [constitution](docs/CONSTITUTION.md) that governs what it is and is not, so the
@@ -36,11 +36,11 @@ Two more that are easy to get wrong:
 ## Setting up
 
 ```bash
-git clone https://github.com/AMRITO-KUNDU/agentbrowser.git
-cd agentbrowser
+git clone https://github.com/AMRITO-KUNDU/openwebhands.git
+cd openwebhands
 go build all
-go build -o agentbrowser ./apps/cli
-./agentbrowser --version
+go build -o openwebhands ./apps/cli
+./openwebhands --version
 ```
 
 The repo is a `go.work` over ~17 modules, so `go build ./...` and `go vet all`
@@ -63,7 +63,7 @@ You do **not** need a browser for any of that. Live browser work is manual — s
 4. **Expose it** on every surface it belongs to: `protocol-mcp` (a tool),
    `protocol-socket` (an op), `apps/cli/client.go` (a verb), and `sdk/client.go`.
 5. **Document it**: README, `docs/API.md`, the Constitution capability map, and
-   `skills/agentbrowser/SKILL.md` — a test fails if a command is missing there.
+   `skills/openwebhands/SKILL.md` — a test fails if a command is missing there.
 6. **Test it.** Prefer a test that runs without a browser.
 
 ## Code style
@@ -102,7 +102,7 @@ not run a browser.
 ## Reporting bugs
 
 Use the [issue template](.github/ISSUE_TEMPLATE/bug_report.md). Include
-`agentbrowser version`, your OS, the browser and CDP endpoint, and how you drove it
+`openwebhands version`, your OS, the browser and CDP endpoint, and how you drove it
 (CLI / MCP / SDK). For a browser-behaviour problem, the page URL and the exact
 commands are the most useful things you can give.
 

@@ -1,4 +1,4 @@
-// Package mcphttp serves the agentbrowser tool surface over MCP Streamable HTTP,
+// Package mcphttp serves the openwebhands tool surface over MCP Streamable HTTP,
 // so many agents can share one browser daemon instead of each spawning its own
 // stdio process. The tools are identical to the stdio transport's — they are
 // built once, in the MCP plugin, and served here.
@@ -9,25 +9,25 @@
 package mcphttp
 
 import (
+	"bytes"
 	"context"
 	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"image/jpeg"
+	"image/png"
 	"net"
 	"net/http"
 	"net/url"
-	"image/png"
-	"image/jpeg"
-	"bytes"
 	"os"
 	"strings"
 	"time"
 
-	"agentbrowser/contracts"
-	"agentbrowser/kernel"
-	mcp "agentbrowser/plugins/protocol-mcp"
 	"github.com/mark3labs/mcp-go/server"
+	"openwebhands/contracts"
+	"openwebhands/kernel"
+	mcp "openwebhands/plugins/protocol-mcp"
 )
 
 // Config configures the HTTP transport.
@@ -163,7 +163,7 @@ func (h *Protocol) Start(ctx context.Context) error {
 			err = h.http.Serve(ln)
 		}
 		if err != nil && !errors.Is(err, http.ErrServerClosed) {
-			fmt.Fprintf(os.Stderr, "agentbrowser http: serve: %v\n", err)
+			fmt.Fprintf(os.Stderr, "openwebhands http: serve: %v\n", err)
 		}
 	}()
 	return nil
@@ -276,7 +276,7 @@ func (h *Protocol) handleHome(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	fmt.Fprintf(w, `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><title>agentbrowser</title>
+<html lang="en"><head><meta charset="utf-8"><title>openwebhands</title>
 <style>
  body{font:15px system-ui;margin:0;background:#0d1117;color:#e6edf3}
  header{padding:14px 22px;border-bottom:1px solid #21262d;display:flex;gap:14px;align-items:baseline}
@@ -288,7 +288,7 @@ func (h *Protocol) handleHome(w http.ResponseWriter, r *http.Request) {
  li{margin:7px 0;color:#8b949e}
  a{color:#58a6ff;text-decoration:none}
 </style></head><body>
-<header><h1>agentbrowser</h1><span style="color:#8b949e">a browser for AI agents</span></header>
+<header><h1>openwebhands</h1><span style="color:#8b949e">a browser for AI agents</span></header>
 <main>
   <div class="pane">
     <p style="color:#8b949e">Live view of the browser the agent is driving. This is the real page, not a replay.</p>
@@ -367,7 +367,7 @@ func (h *Protocol) withAuth(next http.Handler) http.Handler {
 			}
 		}
 		if !ok {
-			w.Header().Set("WWW-Authenticate", `Bearer realm="agentbrowser"`)
+			w.Header().Set("WWW-Authenticate", `Bearer realm="openwebhands"`)
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}

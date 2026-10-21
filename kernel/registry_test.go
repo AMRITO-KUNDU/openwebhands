@@ -6,14 +6,14 @@ import (
 	"strings"
 	"testing"
 
-	"agentbrowser/contracts"
+	"openwebhands/contracts"
 )
 
 // recorder is a test plugin that appends its lifecycle to a shared log.
 type recorder struct {
-	name    string
-	log     *[]string
-	failAt  string // "init" or "start" to fail
+	name   string
+	log    *[]string
+	failAt string // "init" or "start" to fail
 }
 
 func (p *recorder) Name() string { return p.name }

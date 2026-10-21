@@ -1,10 +1,10 @@
-module agentbrowser/plugins/mapper-zerodom
+module openwebhands/plugins/mapper-zerodom
 
 go 1.25.5
 
 require (
-	agentbrowser/contracts v0.0.0
-	agentbrowser/plugins/browser-lightpanda v0.0.0
+	openwebhands/contracts v0.0.0
+	openwebhands/plugins/browser-lightpanda v0.0.0
 	github.com/go-rod/rod v0.116.0
 )
 
@@ -16,6 +16,6 @@ require (
 	github.com/ysmood/leakless v0.8.0 // indirect
 )
 
-replace agentbrowser/contracts => ../../contracts
+replace openwebhands/contracts => ../../contracts
 
-replace agentbrowser/plugins/browser-lightpanda => ../browser-lightpanda
+replace openwebhands/plugins/browser-lightpanda => ../browser-lightpanda

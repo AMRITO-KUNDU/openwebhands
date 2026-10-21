@@ -1,13 +1,13 @@
 # AGENTS.md
 
 Instructions for AI coding agents (Codex, Cursor, Copilot, Claude Code, …) working
-**on** this repository. If you are an agent that wants to *use* agentbrowser to
-browse the web, read [`skills/agentbrowser/SKILL.md`](skills/agentbrowser/SKILL.md)
+**on** this repository. If you are an agent that wants to *use* openwebhands to
+browse the web, read [`skills/openwebhands/SKILL.md`](skills/openwebhands/SKILL.md)
 instead.
 
 ## What this repository is
 
-`agentbrowser` is a **browser for AI agents** — a single, self-hostable Go binary
+`openwebhands` is a **browser for AI agents** — a single, self-hostable Go binary
 that gives an agent a real browser over MCP, a CLI + daemon, an HTTP transport and
 an embeddable Go SDK. The framework carries the hard parts (page state, waits,
 element resolution, stable refs, sessions, observation); the **control loop
@@ -17,11 +17,9 @@ belongs to the caller**.
 
 1. [`docs/CONSTITUTION.md`](docs/CONSTITUTION.md) — the standing law. Features are
    judged against it.
-2. [`docs/DESIGN.md`](docs/DESIGN.md) — the design and the token model.
-3. [`docs/PRINCIPLES-AUDIT.md`](docs/PRINCIPLES-AUDIT.md) — how the code currently
-   measures against the principles, including the gaps.
-4. [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) and
-   [`docs/PLUGINS.md`](docs/PLUGINS.md) — the module map.
+2. [`docs/DESIGN.md`](docs/DESIGN.md) — the design, the token model, and the module map.
+3. [`docs/PLUGINS.md`](docs/PLUGINS.md) — how to write a plugin and wire it in.
+4. [`README.md`](README.md) § "Project status" — what is verified and what is not.
 
 ## The one rule you must not break
 
@@ -35,7 +33,7 @@ Resilience (waits, retries, re-resolution) is in scope; evasion is not.
 
 ## Build, test, vet
 
-The workspace root is a `go.work` over ~17 modules. Two things behave differently
+The workspace root is a `go.work` over 24 modules. Two things behave differently
 from a normal single-module repo:
 
 ```bash
@@ -49,9 +47,9 @@ for m in $(go work edit -json | jq -r '.Use[].DiskPath'); do (cd "$m" && go vet 
 for m in $(go work edit -json | jq -r '.Use[].DiskPath'); do (cd "$m" && go test ./...); done
 
 # Build the binary and smoke-test the MCP surface
-go build -ldflags "-X main.Version=dev" -o agentbrowser ./apps/cli
-./agentbrowser --version
-printf '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"t","version":"1"}}}\n{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}\n' | ./agentbrowser
+go build -ldflags "-X main.Version=dev" -o openwebhands ./apps/cli
+./openwebhands --version
+printf '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"t","version":"1"}}}\n{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}\n' | ./openwebhands
 ```
 
 `make help` lists the wrapped targets. `make check` runs the whole gate.
@@ -66,8 +64,8 @@ A browser is only needed for live end-to-end work; everything above runs without
 one. For the live test:
 
 ```bash
-go build -o agentbrowser ./apps/cli
-python3 scripts/live-test.py          # brings up Chrome + the daemon, 17 checks
+go build -o openwebhands ./apps/cli
+python3 scripts/live-test.py          # brings up Chrome + the daemon, 39 checks
 ```
 
 It found three bugs the compiler could not, so run it after touching the browser
@@ -89,7 +87,7 @@ plugins/       one directory per capability:
   session-state/        cookies + storage
   protocol-*/           mcp (stdio), http (Streamable), socket (CLI daemon), stdio
 apps/cli/      the binary: config, wiring, CLI verbs, recipes
-sdk/           the embeddable Go library (package agentbrowser)
+sdk/           the embeddable Go library (package openwebhands)
 docs/          the constitution, design, API, runbook, audits
 skills/        the agent-facing skill
 recipes/       replayable workflows; fixtures/ a local test page
@@ -108,7 +106,7 @@ A capability is a module behind a `contracts` interface. The checklist:
    `plugins/protocol-socket` (an op), `apps/cli/client.go` (a verb), and the SDK
    in `sdk/client.go` if it is user-facing.
 5. **Document it**: README tool list, `docs/API.md`, the Constitution capability
-   map, and **`skills/agentbrowser/SKILL.md`** (a test fails if a command is
+   map, and **`skills/openwebhands/SKILL.md`** (a test fails if a command is
    missing there).
 6. **Test it.** Prefer a test that runs without a browser.
 
@@ -128,4 +126,4 @@ A capability is a module behind a `contracts` interface. The checklist:
 The browser-level work (deep locators, the event layer, frame targeting,
 emulation) is compile-verified and unit-tested but has **not** been run against a
 live page recently. Treat "it builds" as weaker evidence than usual here, and see
-[`docs/PRINCIPLES-AUDIT.md`](docs/PRINCIPLES-AUDIT.md) for the open gaps.
+the "Project status" section of [`README.md`](README.md) for the open gaps.

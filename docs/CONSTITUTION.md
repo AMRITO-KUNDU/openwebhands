@@ -1,4 +1,4 @@
-# The agentbrowser Constitution
+# The openwebhands Constitution
 
 A project, like a nation, is stronger when it takes the best of what already
 exists rather than reinventing everything. This document records the ideas we
@@ -8,7 +8,7 @@ against it.
 
 ## Preamble
 
-`agentbrowser` is a **browser for AI coding agents**: a single, self-hostable
+`openwebhands` is a **browser for AI coding agents**: a single, self-hostable
 binary that lets Claude Code, Codex, Cursor or a custom agent move around the
 web the way a person does — navigate, read, fill, verify — while the framework
 carries the hard parts (session, waits, element resolution, refs). It is a

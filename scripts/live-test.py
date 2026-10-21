@@ -4,25 +4,25 @@
 Brings up a real headless Chrome, serves fixtures/ on :8000, starts the daemon,
 and drives the CLI against it — then reports PASS/FAIL per check.
 
-    python3 scripts/live-test.py                 # uses ./agentbrowser or $AGENTBROWSER_BIN
-    AGENTBROWSER_BIN=/path/to/agentbrowser python3 scripts/live-test.py
+    python3 scripts/live-test.py                 # uses ./openwebhands or $OPENWEBHANDS_BIN
+    OPENWEBHANDS_BIN=/path/to/openwebhands python3 scripts/live-test.py
 
 This is the script that closed the project's longest-standing gap: the
 browser-level work had been compile-verified and never run. It found three real
 bugs on its first run — a deadlock in the event watcher, a workspace regression
 that broke the daemon, and a silent assertion failure.
 
-Requires: a `chromium` or `google-chrome` on PATH (or $AGENTBROWSER_CHROME), and
+Requires: a `chromium` or `google-chrome` on PATH (or $OPENWEBHANDS_CHROME), and
 a built binary. No network access is needed — everything is served locally.
 """
 import json, os, tempfile, subprocess, sys, time, urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-BIN = os.environ.get("AGENTBROWSER_BIN", os.path.join(ROOT, "agentbrowser"))
-CHROME = os.environ.get("AGENTBROWSER_CHROME", "chromium")
+BIN = os.environ.get("OPENWEBHANDS_BIN", os.path.join(ROOT, "openwebhands"))
+CHROME = os.environ.get("OPENWEBHANDS_CHROME", "chromium")
 FIXTURES = os.path.join(ROOT, "fixtures")
-PORT = int(os.environ.get("AGENTBROWSER_LIVE_PORT", "8000"))
-CDP_PORT = int(os.environ.get("AGENTBROWSER_LIVE_CDP_PORT", "9222"))
+PORT = int(os.environ.get("OPENWEBHANDS_LIVE_PORT", "8000"))
+CDP_PORT = int(os.environ.get("OPENWEBHANDS_LIVE_CDP_PORT", "9222"))
 DEVNULL = subprocess.DEVNULL
 CMD_TIMEOUT = 30
 
@@ -57,7 +57,7 @@ def check(name, ok, detail=""):
 
 def main():
     if not os.path.exists(BIN):
-        print(f"no binary at {BIN} — build it first (go build -o agentbrowser ./apps/cli)")
+        print(f"no binary at {BIN} — build it first (go build -o openwebhands ./apps/cli)")
         return 2
 
     srv = chrome = daemon = None
@@ -69,7 +69,7 @@ def main():
 
         chrome = subprocess.Popen([CHROME, "--headless=new", "--no-sandbox", "--disable-gpu",
                                    "--disable-dev-shm-usage", f"--remote-debugging-port={CDP_PORT}",
-                                   "--user-data-dir=/tmp/agentbrowser-live-chrome", "about:blank"],
+                                   "--user-data-dir=/tmp/openwebhands-live-chrome", "about:blank"],
                                   stdout=DEVNULL, stderr=DEVNULL)
         ver = wait_http(f"http://127.0.0.1:{CDP_PORT}/json/version")
         if not ver:
@@ -90,7 +90,7 @@ def main():
         # whenever TMPDIR is set.
         # Resolved the way the daemon resolves it: the new prefix first, then the
         # old one, then the default name — which moved with the rename.
-        sock = (os.environ.get("OPENWEBHANDS_SOCK") or os.environ.get("AGENTBROWSER_SOCK")
+        sock = (os.environ.get("OPENWEBHANDS_SOCK") or os.environ.get("OPENWEBHANDS_SOCK")
                 or os.path.join(tempfile.gettempdir(), "openwebhands.sock"))
         if os.path.exists(sock):
             os.remove(sock)
@@ -158,7 +158,7 @@ def main():
         rc, ev, err = run(["eval", "document.title"], env)
         check("eval", rc == 0 and "hands" in ev, ev[:60])
 
-        shot = "/tmp/agentbrowser-live.png"
+        shot = "/tmp/openwebhands-live.png"
         if os.path.exists(shot):
             os.remove(shot)
         rc, out, err = run(["screenshot", "--out", shot], env)
@@ -241,7 +241,7 @@ def main():
 
         # --- a click that produces a file ---------------------------------------
         print("\n== a click that produces a file ==", flush=True)
-        dl = "/tmp/agentbrowser-live-downloads"
+        dl = "/tmp/openwebhands-live-downloads"
         subprocess.run(["rm", "-rf", dl])
         rc, out, err = run(["open", f"http://localhost:{PORT}/download.html"], env)
         rc, out, err = run(["download", "--target", "Download receipt", "--dir", dl], env)

@@ -13,9 +13,9 @@ not see succeed.
 
 ---
 
-## Task: get `agentbrowser` running end-to-end on this machine and report results
+## Task: get `openwebhands` running end-to-end on this machine and report results
 
-You are working with `agentbrowser`, a Go framework that gives AI agents a
+You are working with `openwebhands`, a Go framework that gives AI agents a
 browser over MCP and a CLI. Get it running against a real browser and report what
 you observe. Change application code only if a step fails; if you do, note it.
 
@@ -35,10 +35,10 @@ for b in google-chrome google-chrome-stable chromium chromium-browser brave-brow
 ### 2. Get the code and build
 
 ```bash
-git clone https://github.com/AMRITO-KUNDU/agentbrowser.git
-cd agentbrowser
-go build -o agentbrowser ./apps/cli
-./agentbrowser --version        # expect: agentbrowser <version>
+git clone https://github.com/AMRITO-KUNDU/openwebhands.git
+cd openwebhands
+go build -o openwebhands ./apps/cli
+./openwebhands --version        # expect: openwebhands <version>
 ```
 
 (The repo is private — authenticate first with `gh auth login` or a PAT.)
@@ -59,19 +59,19 @@ If that JSON is empty, the browser did not start — fix this before continuing.
 ### 4. Start the daemon
 
 ```bash
-./agentbrowser serve &
+./openwebhands serve &
 sleep 1
-./agentbrowser ping            # expect: pong
+./openwebhands ping            # expect: pong
 ```
 
 ### 5. Live smoke test against a real site
 
 ```bash
-./agentbrowser open https://example.com
-./agentbrowser snapshot
-./agentbrowser map
-./agentbrowser read --max-chars 300
-./agentbrowser assert "document.title.length > 0"     # expect: PASS
+./openwebhands open https://example.com
+./openwebhands snapshot
+./openwebhands map
+./openwebhands read --max-chars 300
+./openwebhands assert "document.title.length > 0"     # expect: PASS
 ```
 
 ### 6. Deterministic local flow (no network)
@@ -79,17 +79,17 @@ sleep 1
 ```bash
 ( cd fixtures && python3 -m http.server 8000 & )
 sleep 1
-./agentbrowser run recipes/local-login.json            # expect: PASS 6/6
+./openwebhands run recipes/local-login.json            # expect: PASS 6/6
 ```
 
-If refs differ from the note in the recipe, run `./agentbrowser map` first, note
+If refs differ from the note in the recipe, run `./openwebhands map` first, note
 the actual refs for the username field, password field and button, and report
 them (do not silently edit the recipe).
 
 ### 7. Benchmark
 
 ```bash
-./agentbrowser bench recipes/
+./openwebhands bench recipes/
 ```
 
 Report the `score: N/M recipes passed` line.
@@ -119,5 +119,5 @@ Do not fabricate any output. If a step did not run, say "not run".
 ## Shutting down
 
 ```bash
-pkill -f "agentbrowser serve"; pkill -f remote-debugging-port
+pkill -f "openwebhands serve"; pkill -f remote-debugging-port
 ```

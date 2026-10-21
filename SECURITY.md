@@ -10,21 +10,21 @@ reporting](https://docs.github.com/en/code-security/security-advisories/guidance
 the maintainer listed in [`GOVERNANCE.md`](GOVERNANCE.md).
 
 Please include: what you found, how to reproduce it, the version
-(`agentbrowser version`), and the impact you believe it has.
+(`openwebhands version`), and the impact you believe it has.
 
 You can expect an acknowledgement within a few days. We will keep you informed as
 we work on a fix and will credit you in the release notes unless you ask us not to.
 
 ## What is in scope
 
-`agentbrowser` drives a real browser and can hold credentials, so these matter:
+`openwebhands` drives a real browser and can hold credentials, so these matter:
 
 - **Remote code execution or sandbox escape** through a page, a recipe, or a tool
   argument.
 - **Credential or session leakage** — cookies, storage or saved sessions leaving
   the machine, or being readable by a page that should not see them.
 - **The HTTP transport** (`mcp-http`): bearer-token authentication
-  (`AGENTBROWSER_HTTP_TOKEN`), TLS, session isolation between clients, and denial
+  (`OPENWEBHANDS_HTTP_TOKEN`), TLS, session isolation between clients, and denial
   of service. An auth bypass, a weak or default token path, a way to reach another
   client's workspace, or a crash reachable from a request are all in scope. The
   `/healthz` and `/readyz` probes are intentionally unauthenticated — that is by

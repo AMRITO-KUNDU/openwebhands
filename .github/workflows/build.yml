@@ -28,10 +28,10 @@ jobs:
           done
 
       - name: Build the CLI binary
-        run: go build -ldflags "-X main.Version=ci" -o agentbrowser ./apps/cli
+        run: go build -ldflags "-X main.Version=ci" -o openwebhands ./apps/cli
 
       - name: Smoke test (version)
-        run: ./agentbrowser --version
+        run: ./openwebhands --version
 
       - name: Python SDK import check
-        run: python3 -c "import sys; sys.path.insert(0, 'sdk/python'); from agentbrowser import BrowserClient; print('ok')"
+        run: python3 -c "import sys; sys.path.insert(0, 'sdk/python'); from openwebhands import BrowserClient; print('ok')"

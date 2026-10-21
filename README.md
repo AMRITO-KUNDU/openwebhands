@@ -175,7 +175,7 @@ openwebhands click --target "Sign in"   # act on it by name
 ### Go SDK
 
 ```go
-import "agentbrowser/contracts"
+import "openwebhands/contracts"
 
 view, err := mapper.Look(ctx, tab)      // the page, once
 res, err := dispatcher.Click(ctx, tab, view.Targets[0].Handle)
@@ -279,9 +279,37 @@ writes a commented one. Nothing requires an account.
 
 ---
 
+## Project status
+
+OpenWebHands is pre-1.0 and built in the open; interfaces may change between minor
+versions until 1.0. What is solid and what is not, stated plainly:
+
+- **Verified.** The build, the plugin registry, the contract boundary, the delta
+  engine, the MCP surface and the HTTP transport are compile-checked and unit-tested.
+  `scripts/live-test.py` drives a real Chrome end to end (39 checks): attach, navigate,
+  look/map, find, read, eval, screenshot, console capture, tabs and assert.
+- **Compile-verified, not yet run live.** Deep locators into shadow DOM and
+  cross-origin iframes, device emulation, request blocking, PDF export,
+  select/check/upload/submit, network capture, session save/load and TOTP. Treat
+  "it builds" as weaker evidence than usual for these.
+- **Declared, not implemented.** `contracts.LLM` is an extension point with no
+  implementation yet.
+
+Working notes for contributors and coding agents are in [`AGENTS.md`](AGENTS.md).
+
+---
+
+## Contributing
+
+Contributions are welcome — see [`CONTRIBUTING.md`](CONTRIBUTING.md). Please report
+security problems privately per [`SECURITY.md`](SECURITY.md), and read the
+[`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md).
+
+---
+
 ## License
 
-Apache-2.0.
+Apache-2.0. See [`LICENSE`](LICENSE).
 
 <div align="center">
 

@@ -7,7 +7,7 @@ import (
 
 	"github.com/ledongthuc/pdf"
 
-	"agentbrowser/contracts"
+	"openwebhands/contracts"
 )
 
 // PDF implements contracts.PDFReader.
