@@ -1,0 +1,11 @@
+{
+  "name": "login flow (illustrative)",
+  "steps": [
+    {"op": "open", "args": {"url": "https://example.com/login"}},
+    {"op": "map", "note": "see the fields and their refs"},
+    {"op": "fill", "args": {"ref": "1", "value": "alice@example.com"}},
+    {"op": "fill", "args": {"ref": "2", "value": "hunter2"}},
+    {"op": "click", "args": {"ref": "3"}},
+    {"op": "assert", "args": {"condition": "location.pathname !== '/login'"}, "note": "we left the login page"}
+  ]
+}

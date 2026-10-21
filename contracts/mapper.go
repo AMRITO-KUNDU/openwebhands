@@ -1,0 +1,153 @@
+package contracts
+
+import (
+	"context"
+	"fmt"
+	"strings"
+)
+
+type PageMapper interface {
+	// Locator returns the identifier a handle resolves to, so a caller can hand
+	// the same element to the tab directly. Visual grounding needs this: the
+	// picture must name the elements the text outline named.
+	Locator(handle string) (string, bool)
+
+	// Map returns the page's interactive elements as a compact, indexed list.
+	Map(ctx context.Context, tab Tab) (PageState, error)
+
+	// Snapshot returns the page's accessibility tree as compact text (roles and
+	// names) — the engine-native, LLM-friendly view of a page.
+	Snapshot(ctx context.Context, tab Tab) (string, error)
+
+	// Diff computes the difference between two page states, so an agent can be
+	// told only what changed rather than re-reading the whole page.
+	Diff(before, after PageState) PageDelta
+
+	// Read returns the page's readable text (not just interactive elements),
+	// capped at a token budget. This is what lets an agent understand a page
+	// well enough to decide where to navigate next.
+	Read(ctx context.Context, tab Tab, opts ReadOptions) (PageContent, error)
+
+	// Find returns elements matching a locator query, each with a stable ref.
+	// by is "text" (default), "regex" or "role". It reports what matches and
+	// never decides which one to use — that is the caller's job.
+	Find(ctx context.Context, tab Tab, query, by string) ([]Element, error)
+
+	// Look returns the page the way a person would describe it — the structure in
+	// reading order, each element's role, name, state, and what it will do — in a
+	// single call. It is the perception surface: an agent should not need several
+	// commands to see a page, nor a ref to remember between them.
+	Look(ctx context.Context, tab Tab) (PageView, error)
+
+	// Heal re-finds an element whose handle no longer resolves, using the role
+	// and name it was remembered by, and returns a handle that resolves. A page that
+	// re-renders between a look and an action leaves the caller holding a handle
+	// that quietly means nothing; re-finding it by what it was is what a person
+	// does, and it is the difference between a flow that survives a re-render and
+	// one that dies with "handle not found".
+	Heal(ctx context.Context, tab Tab, handle string) (string, bool)
+
+	// Resolve reports every element a person's description refers to. It never
+	// chooses between matches: a caller about to act must refuse an ambiguous
+	// target rather than guess. That refusal is what prevents a misclick.
+	Resolve(ctx context.Context, tab Tab, query string) ([]Element, error)
+}
+
+// PageView is a page described the way a person would describe it: the layout in
+// reading order, what each element is, what state it is in, and what it will do.
+type PageView struct {
+	URL     string
+	Title   string
+	Outline string // the indented, human-readable page
+	Targets []Element
+	// Nodes is every element of the page as an object, in reading order — not only
+	// the ones that can be acted on. The outline already describes all of them;
+	// this is the same page for a caller that would rather read fields than text.
+	Nodes  []Element
+	Tokens int
+}
+
+type PageState struct {
+	URL      string
+	Title    string
+	Elements []Element
+	Tokens   int
+}
+
+// Element is one node of a page, as an object.
+//
+// Everything the text outline says about a node is here. It used to carry only a
+// role, a name and a value, while the outline quietly held the state, the action
+// and the depth — so a caller working from objects got less than a caller reading
+// text, which is the wrong way round for a surface meant to be read by a program.
+type Element struct {
+	Handle string `json:"handle,omitempty"` // stable within a page; empty for a node that cannot be acted on
+	Role   string `json:"role"`
+	Name   string `json:"name,omitempty"`
+	Value  string `json:"value,omitempty"`
+
+	// State is the node's flags in plain words: required, disabled, checked,
+	// unchecked, expanded, collapsed, invalid, empty.
+	State []string `json:"state,omitempty"`
+
+	// Action is what the element will do when acted on, in plain words, or empty
+	// when it does nothing. This is the "-> follows a link" the outline prints.
+	Action string `json:"action,omitempty"`
+
+	// Depth is how deep the node sits in the structure. Indentation, as a number.
+	Depth int `json:"depth"`
+
+	Attrs map[string]string `json:"attrs,omitempty"` // context: the landmark or heading this node lives under
+}
+
+type PageDelta struct {
+	FromURL string
+	ToURL   string
+	Added   []Element
+	Removed []Element
+	Changed []Element
+}
+
+// Empty reports whether the delta carries no information at all.
+func (d PageDelta) Empty() bool {
+	return d.FromURL == d.ToURL && len(d.Added) == 0 && len(d.Removed) == 0 && len(d.Changed) == 0
+}
+
+// String renders the delta compactly for a CLI or an LLM.
+func (d PageDelta) String() string {
+	var sb strings.Builder
+	if d.FromURL != d.ToURL && d.ToURL != "" {
+		fmt.Fprintf(&sb, "URL: %s\n", d.ToURL)
+	}
+	for _, e := range d.Added {
+		fmt.Fprintf(&sb, "+[%s] %s '%s'\n", e.Handle, e.Role, e.Name)
+	}
+	for _, e := range d.Removed {
+		fmt.Fprintf(&sb, "-%s '%s'\n", e.Role, e.Name)
+	}
+	for _, e := range d.Changed {
+		fmt.Fprintf(&sb, "~[%s] %s '%s' = %q\n", e.Handle, e.Role, e.Name, e.Value)
+	}
+	return strings.TrimRight(sb.String(), "\n")
+}
+
+// ReadOptions controls how much page text is returned.
+type ReadOptions struct {
+	// MaxChars caps the returned text (default 8000). The agent can page
+	// further with Offset.
+	MaxChars int
+	// Offset starts reading from this character position, for long pages.
+	Offset int
+	// Selector restricts reading to a subtree (CSS selector, default "body").
+	Selector string
+}
+
+// PageContent is readable page text plus its cost.
+type PageContent struct {
+	URL        string
+	Title      string
+	Text       string
+	Tokens     int
+	Truncated  bool
+	TotalChars int
+}

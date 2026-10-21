@@ -1,0 +1,37 @@
+name: build
+
+on:
+  push:
+    branches: [ master ]
+  pull_request:
+    branches: [ master ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.x'
+
+      - name: Build
+        run: go build all
+
+      - name: Vet (workspace modules only)
+        run: |
+          for m in $(go work edit -json | jq -r '.Use[].DiskPath'); do
+            echo "== vet $m =="
+            (cd "$m" && go vet ./...)
+          done
+
+      - name: Build the CLI binary
+        run: go build -ldflags "-X main.Version=ci" -o agentbrowser ./apps/cli
+
+      - name: Smoke test (version)
+        run: ./agentbrowser --version
+
+      - name: Python SDK import check
+        run: python3 -c "import sys; sys.path.insert(0, 'sdk/python'); from agentbrowser import BrowserClient; print('ok')"

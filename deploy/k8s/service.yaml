@@ -1,0 +1,27 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: agentbrowser
+  namespace: agentbrowser
+  labels:
+    app.kubernetes.io/name: agentbrowser
+spec:
+  # A session lives in the process that created it, so a client that lands on a
+  # different replica on its next call finds nothing and starts a new browser. That
+  # is the whole of the two-replica problem in this manifest, and client-IP affinity
+  # is the smallest honest answer to it.
+  #
+  # It is not the durable fix. Affinity is per-client-address, it breaks behind a
+  # proxy that rewrites addresses, and it does not survive a pod restart — a session
+  # still dies with its replica. A shared session store (contracts.StateStore) is
+  # what makes replicas interchangeable; until then, keep this, or run one replica.
+  sessionAffinity: ClientIP
+  selector:
+    app.kubernetes.io/name: agentbrowser
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+    - name: metrics
+      port: 9090
+      targetPort: metrics

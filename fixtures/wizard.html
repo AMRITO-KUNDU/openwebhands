@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>hands wizard fixture</title></head>
+<body>
+  <h1>Checkout</h1>
+
+  <!-- A multi-step flow: the kind of thing a single-page read cannot complete. -->
+  <section id="step-1">
+    <h2>Step 1 — Delivery</h2>
+    <label for="addr">Address</label>
+    <input id="addr" name="addr" type="text" placeholder="Delivery address">
+    <button id="to-2" type="button">Next</button>
+  </section>
+
+  <section id="step-2" hidden>
+    <h2>Step 2 — Payment</h2>
+    <label for="card">Card</label>
+    <input id="card" name="card" type="text" placeholder="Card number">
+    <button id="to-3" type="button">Next</button>
+  </section>
+
+  <section id="step-3" hidden>
+    <h2>Step 3 — Review</h2>
+    <p id="summary"></p>
+    <button id="place" type="button">Place order</button>
+    <p id="done" hidden>Order placed.</p>
+  </section>
+
+  <script>
+    const show = n => {
+      for (const i of [1, 2, 3]) document.getElementById('step-' + i).hidden = i !== n;
+    };
+    document.getElementById('to-2').addEventListener('click', () => show(2));
+    document.getElementById('to-3').addEventListener('click', () => {
+      document.getElementById('summary').textContent =
+        'Address: ' + document.getElementById('addr').value;
+      show(3);
+    });
+    document.getElementById('place').addEventListener('click', () => {
+      document.getElementById('done').hidden = false;
+      window.__ordered = true;
+    });
+  </script>
+</body>
+</html>

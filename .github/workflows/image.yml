@@ -1,0 +1,45 @@
+name: image
+
+# Publish the container image the Kubernetes manifests reference.
+#
+# deploy/k8s/deployment.yaml pulls ghcr.io/amrito-kundu/agentbrowser:latest. A
+# manifest that names an image nobody builds is a manifest that cannot pull, so
+# this is what makes it real rather than aspirational.
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - "Dockerfile"
+      - "deploy/**"
+      - "**.go"
+      - "go.work"
+      - "go.sum"
+      - ".github/workflows/image.yml"
+  workflow_dispatch:
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./Dockerfile
+          push: true
+          tags: |
+            ghcr.io/amrito-kundu/agentbrowser:latest
+            ghcr.io/amrito-kundu/agentbrowser:${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

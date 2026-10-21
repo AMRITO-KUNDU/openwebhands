@@ -1,0 +1,432 @@
+// Package mcphttp serves the agentbrowser tool surface over MCP Streamable HTTP,
+// so many agents can share one browser daemon instead of each spawning its own
+// stdio process. The tools are identical to the stdio transport's — they are
+// built once, in the MCP plugin, and served here.
+//
+// This is the deployment surface, so it carries what an operator needs: bearer
+// authentication, TLS, health and readiness endpoints, request timeouts, a
+// request id on every call, and a graceful shutdown that drains in-flight work.
+package mcphttp
+
+import (
+	"context"
+	"crypto/subtle"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net"
+	"net/http"
+	"net/url"
+	"image/png"
+	"image/jpeg"
+	"bytes"
+	"os"
+	"strings"
+	"time"
+
+	"agentbrowser/contracts"
+	"agentbrowser/kernel"
+	mcp "agentbrowser/plugins/protocol-mcp"
+	"github.com/mark3labs/mcp-go/server"
+)
+
+// Config configures the HTTP transport.
+type Config struct {
+	// Addr is the listen address, e.g. ":8080".
+	Addr string
+	// Path is the MCP endpoint path (default "/mcp").
+	Path string
+	// Token is the single-tenant shorthand: it is required as
+	// `Authorization: Bearer <token>` and maps to the tenant "default".
+	Token string
+	// Tokens maps each bearer token to a tenant id. The tenant names the
+	// client in the audit log and keys its workspace, so two tenants never
+	// share a browser. Takes precedence over Token.
+	Tokens map[string]string
+	// TLSCert and TLSKey, if both set, serve HTTPS instead of HTTP.
+	TLSCert string
+	TLSKey  string
+	// AllowLocalhost disables mcp-go's localhost/DNS-rebinding protection.
+	// Turn it on when the server sits behind a reverse proxy or ingress that
+	// rewrites the Host header — otherwise requests are rejected with 403.
+	AllowLocalhost bool
+	// IdleTTL expires an idle MCP session.
+	IdleTTL time.Duration
+	// Limits bounds what one tenant may consume. Nil means unbounded.
+	Limits contracts.Limits
+	// Record keeps a timeline of frames so a session can be replayed at /replay.
+	// Off by default: it costs a frame every two seconds and a little disk, and a
+	// deployment should choose that rather than discover it.
+	Record bool
+	// ShutdownTimeout bounds the graceful drain.
+	ShutdownTimeout time.Duration
+}
+
+func (c *Config) withDefaults() {
+	if c.Addr == "" {
+		c.Addr = ":8080"
+	}
+	if c.Path == "" {
+		c.Path = "/mcp"
+	}
+	if c.IdleTTL <= 0 {
+		c.IdleTTL = 30 * time.Minute
+	}
+	if len(c.Tokens) == 0 && c.Token != "" {
+		c.Tokens = map[string]string{c.Token: "default"}
+	}
+	if c.ShutdownTimeout <= 0 {
+		c.ShutdownTimeout = 20 * time.Second
+	}
+}
+
+// Protocol implements kernel.Plugin.
+type Protocol struct {
+	cfg     Config
+	deps    kernel.Dependencies
+	rec     *recorder
+	http    *http.Server
+	ln      net.Listener
+	started time.Time
+}
+
+// New creates an HTTP transport. The zero Config listens on ":8080" at "/mcp"
+// with no authentication — set Token and TLS for anything reachable.
+func New(cfg Config) *Protocol {
+	cfg.withDefaults()
+	return &Protocol{cfg: cfg}
+}
+
+func (h *Protocol) Name() string { return "protocol-http" }
+
+func (h *Protocol) Manifest() contracts.Manifest {
+	return contracts.Manifest{
+		Name:     "protocol-http",
+		Version:  "0.2.0",
+		Language: "go",
+		Entry:    ".",
+		Provides: []string{"mcp-http"},
+	}
+}
+
+func (h *Protocol) Init(ctx context.Context, deps kernel.Dependencies) error {
+	h.deps = deps
+	return nil
+}
+
+// Start builds the shared tool surface, binds the listener, and begins serving.
+// It returns once the socket is bound, so a failure to bind is reported here
+// rather than in a goroutine.
+func (h *Protocol) Start(ctx context.Context) error {
+	h.startRecorder()
+	mcpServer, err := mcp.BuildServer(h.deps)
+	if err != nil {
+		return err
+	}
+	handler := server.NewStreamableHTTPServer(mcpServer,
+		server.WithEndpointPath(h.cfg.Path),
+		server.WithDisableLocalhostProtection(h.cfg.AllowLocalhost),
+		server.WithSessionIdleTTL(h.cfg.IdleTTL),
+	)
+
+	mux := http.NewServeMux()
+	mux.Handle(h.cfg.Path, handler)
+	mux.HandleFunc("/healthz", h.handleHealth)
+	mux.HandleFunc("/readyz", h.handleReady)
+	mux.HandleFunc("/live", h.handleLive)
+	mux.HandleFunc("/replay", h.handleReplay)
+	mux.HandleFunc("/replay/", h.handleReplay)
+	mux.HandleFunc("/", h.handleHome)
+
+	h.http = &http.Server{
+		Handler:           h.withAuth(h.withRequestID(mux)),
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       60 * time.Second,
+		WriteTimeout:      5 * time.Minute, // tool calls can be long
+		IdleTimeout:       2 * time.Minute,
+		MaxHeaderBytes:    1 << 20,
+		ErrorLog:          nil,
+	}
+
+	ln, err := net.Listen("tcp", h.cfg.Addr)
+	if err != nil {
+		return fmt.Errorf("listen on %s: %w", h.cfg.Addr, err)
+	}
+	h.ln = ln
+	h.started = time.Now()
+
+	go func() {
+		var err error
+		if h.cfg.TLSCert != "" && h.cfg.TLSKey != "" {
+			err = h.http.ServeTLS(ln, h.cfg.TLSCert, h.cfg.TLSKey)
+		} else {
+			err = h.http.Serve(ln)
+		}
+		if err != nil && !errors.Is(err, http.ErrServerClosed) {
+			fmt.Fprintf(os.Stderr, "agentbrowser http: serve: %v\n", err)
+		}
+	}()
+	return nil
+}
+
+// Stop drains in-flight requests and shuts the listener down.
+func (h *Protocol) Stop(ctx context.Context) error {
+	if h.rec != nil {
+		h.rec.stopNow()
+	}
+	if h.http == nil {
+		return nil
+	}
+	sctx, cancel := context.WithTimeout(context.Background(), h.cfg.ShutdownTimeout)
+	defer cancel()
+	return h.http.Shutdown(sctx)
+}
+
+// Addr reports the bound address (useful when Addr was ":0").
+func (h *Protocol) Addr() string {
+	if h.ln == nil {
+		return ""
+	}
+	return h.ln.Addr().String()
+}
+
+// handleHealth is a liveness probe: the process is up and serving.
+
+// --- watching it work -------------------------------------------------------
+//
+// A person will not hand a browser to an agent they cannot see. browser-use
+// returns a liveUrl for every session and it is the feature that makes the rest
+// believable. This is that, without a cloud: the daemon already owns the browser,
+// so it can hand out a view of it.
+//
+// Frames are PNG from the same Screenshot path everything else uses, re-encoded
+// to JPEG because that is what a browser will play in an <img>. Re-encoding costs
+// a little CPU per frame and saves adding a second capture path that could drift
+// from the one the tools use.
+
+// handleLive streams the current page as MJPEG.
+func (h *Protocol) handleLive(w http.ResponseWriter, r *http.Request) {
+	tab := h.deps.Tab
+	// A session may be named, because an MCP client gets its own workspace and
+	// therefore its own tab — the default tab is blank while an agent works in one
+	// of those. Without a name this shows the default tab, which is what a CLI
+	// client and a single-agent daemon use.
+	if id := r.URL.Query().Get("session"); id != "" && h.deps.Workspaces != nil {
+		if ws, err := h.deps.Workspaces.For(id); err == nil && ws.Tab() != nil {
+			tab = ws.Tab()
+		}
+	}
+	if tab == nil {
+		http.Error(w, "no browser session yet — nothing to show", http.StatusServiceUnavailable)
+		return
+	}
+	flusher, ok := w.(http.Flusher)
+	if !ok {
+		http.Error(w, "this server cannot stream", http.StatusInternalServerError)
+		return
+	}
+
+	w.Header().Set("Content-Type", "multipart/x-mixed-replace; boundary=frame")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusOK)
+
+	tick := time.NewTicker(400 * time.Millisecond)
+	defer tick.Stop()
+	for {
+		select {
+		case <-r.Context().Done():
+			return
+		case <-tick.C:
+			pngBytes, err := tab.Screenshot(r.Context(), false)
+			if err != nil {
+				continue // a frame that fails is a frame skipped, not a stream ended
+			}
+			src, err := png.Decode(bytes.NewReader(pngBytes))
+			if err != nil {
+				continue
+			}
+			var buf bytes.Buffer
+			if err := jpeg.Encode(&buf, src, &jpeg.Options{Quality: 70}); err != nil {
+				continue
+			}
+			if _, err := fmt.Fprintf(w, "--frame\r\nContent-Type: image/jpeg\r\nContent-Length: %d\r\n\r\n", buf.Len()); err != nil {
+				return
+			}
+			if _, err := w.Write(buf.Bytes()); err != nil {
+				return
+			}
+			if _, err := w.Write([]byte("\r\n")); err != nil {
+				return
+			}
+			flusher.Flush()
+		}
+	}
+}
+
+// handleHome is a small page: the live view, and where everything is.
+func (h *Protocol) handleHome(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Path != "/" {
+		http.NotFound(w, r)
+		return
+	}
+	token := r.URL.Query().Get("token")
+	q := ""
+	if token != "" {
+		q = "?token=" + url.QueryEscape(token)
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	fmt.Fprintf(w, `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>agentbrowser</title>
+<style>
+ body{font:15px system-ui;margin:0;background:#0d1117;color:#e6edf3}
+ header{padding:14px 22px;border-bottom:1px solid #21262d;display:flex;gap:14px;align-items:baseline}
+ h1{font-size:16px;margin:0;font-weight:600}
+ main{display:flex;gap:22px;padding:22px;flex-wrap:wrap}
+ .pane{flex:1 1 560px;min-width:320px}
+ img{width:100%%;border:1px solid #30363d;border-radius:8px;background:#161b22}
+ code{background:#161b22;padding:2px 6px;border-radius:4px;font-size:13px}
+ li{margin:7px 0;color:#8b949e}
+ a{color:#58a6ff;text-decoration:none}
+</style></head><body>
+<header><h1>agentbrowser</h1><span style="color:#8b949e">a browser for AI agents</span></header>
+<main>
+  <div class="pane">
+    <p style="color:#8b949e">Live view of the browser the agent is driving. This is the real page, not a replay.</p>
+    <img src="/live%s" alt="live browser view">
+  </div>
+  <div class="pane">
+    <p><strong>Endpoints</strong></p>
+    <ul>
+      <li>MCP <code>/mcp</code> — the tool surface, token required</li>
+      <li>Live <code>/live</code> — this stream, MJPEG</li>
+      <li>Health <code>/healthz</code> · readiness <code>/readyz</code></li>
+    </ul>
+    <p><strong>Watch a session</strong></p>
+    <p style="color:#8b949e">Open <code>/live?token=&lt;your-token&gt;</code> in a tab while an agent works.</p>
+    <p style="color:#8b949e">An MCP client gets its own workspace, so the default view is blank while it
+       works. Name the tenant to follow it: <code>/live?token=&hellip;&amp;session=&lt;tenant&gt;</code>
+       (a tenant is the name your token maps to; all of one customer's sessions share one browser)</p>
+    <p><strong>Notes</strong></p>
+    <ul>
+      <li>A token in a URL can leak through history and referrers, so treat this page as an operator view rather than something to share.</li>
+      <li>No session yet? Nothing to show until the first navigation.</li>
+    </ul>
+  </div>
+</main>
+</body></html>`, q)
+}
+
+func (h *Protocol) handleHealth(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]any{
+		"status": "ok",
+		"uptime": time.Since(h.started).Round(time.Second).String(),
+	})
+}
+
+// handleReady is a readiness probe. The browser connects lazily, so readiness
+// means "able to accept work", not "a browser is attached".
+func (h *Protocol) handleReady(w http.ResponseWriter, r *http.Request) {
+	if h.ln == nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"status": "starting"})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"status": "ready"})
+}
+
+// withAuth requires a bearer token on everything except the health endpoints,
+// and stamps the request with the tenant the token belongs to. Every token is
+// compared in constant time with no early exit, so a token cannot be probed by
+// timing.
+func (h *Protocol) withAuth(next http.Handler) http.Handler {
+	if len(h.cfg.Tokens) == 0 {
+		return next
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/healthz", "/readyz":
+			next.ServeHTTP(w, r)
+			return
+		}
+		// /live and / are opened in a browser tab, and an <img> cannot send an
+		// Authorization header, so those two also accept the token in the query
+		// string. That is a real trade — a token in a URL can leak through history
+		// and referrers — and it is the standard way to serve a stream. The MCP
+		// endpoint itself still requires the header.
+		if r.Method == http.MethodGet && (r.URL.Path == "/live" || r.URL.Path == "/" ||
+			r.URL.Path == "/replay" || strings.HasPrefix(r.URL.Path, "/replay/")) {
+			if tenant, ok := h.tenantFor(r.URL.Query().Get("token")); ok {
+				next.ServeHTTP(w, r.WithContext(contracts.WithClientID(r.Context(), tenant)))
+				return
+			}
+		}
+		tenant, ok := h.tenantFor(bearerToken(r.Header.Get("Authorization")))
+		if ok && h.rec != nil && h.deps.Workspaces != nil {
+			// Film the browser this tenant is using, not the default tab.
+			if ws, err := h.deps.Workspaces.For(tenant); err == nil {
+				h.rec.watch(ws.Tab())
+			}
+		}
+		if !ok {
+			w.Header().Set("WWW-Authenticate", `Bearer realm="agentbrowser"`)
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			return
+		}
+		// One place to look for a quota, because this is the one place the tenant
+		// is known. A refusal says which limit and why, so a caller can act on it
+		// rather than retry blindly.
+		if h.cfg.Limits != nil {
+			if err := h.cfg.Limits.Allow(tenant); err != nil {
+				w.Header().Set("Retry-After", "60")
+				http.Error(w, err.Error(), http.StatusTooManyRequests)
+				return
+			}
+			defer h.cfg.Limits.Release(tenant)
+		}
+		// mcp-go copies the request context into the tool handler's context, so
+		// the tenant reaches the audit log and the workspace key.
+		next.ServeHTTP(w, r.WithContext(contracts.WithClientID(r.Context(), tenant)))
+	})
+}
+
+// tenantFor resolves a token to its tenant, comparing every candidate so the
+// work does not depend on which token matched.
+func (h *Protocol) tenantFor(token string) (string, bool) {
+	if token == "" {
+		return "", false
+	}
+	var tenant string
+	var found bool
+	for candidate, name := range h.cfg.Tokens {
+		if subtle.ConstantTimeCompare([]byte(token), []byte(candidate)) == 1 {
+			tenant, found = name, true
+		}
+	}
+	return tenant, found
+}
+
+// bearerToken extracts the token from an Authorization header.
+func bearerToken(header string) string {
+	const prefix = "Bearer "
+	if len(header) > len(prefix) && strings.EqualFold(header[:len(prefix)], prefix) {
+		return header[len(prefix):]
+	}
+	return ""
+}
+
+// withRequestID tags every request with an id, echoing a caller-supplied one.
+func (h *Protocol) withRequestID(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		id := r.Header.Get("X-Request-Id")
+		if id == "" {
+			id = fmt.Sprintf("%d", time.Now().UnixNano())
+		}
+		w.Header().Set("X-Request-Id", id)
+		next.ServeHTTP(w, r)
+	})
+}
+
+func writeJSON(w http.ResponseWriter, code int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(code)
+	_ = json.NewEncoder(w).Encode(v)
+}

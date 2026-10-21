@@ -1,0 +1,63 @@
+# A single-host deployment: the agentbrowser daemon plus a Chrome sidecar it
+# attaches to over CDP. Good for a team or a pilot; for production use the
+# Kubernetes manifests in deploy/k8s.
+#
+#   export AGENTBROWSER_HTTP_TOKEN="$(openssl rand -hex 32)"
+#   docker compose up -d
+#   curl -H "Authorization: Bearer $AGENTBROWSER_HTTP_TOKEN" http://localhost:8080/healthz
+#
+# Never expose this without a token: /mcp drives a real browser.
+
+services:
+  # The browser. Its own container keeps Chrome's footprint and privileges away
+  # from the daemon, and lets you replace either side independently.
+  chrome:
+    image: chromedp/headless-shell:latest
+    command:
+      - --headless
+      - --no-sandbox
+      - --disable-gpu
+      - --disable-dev-shm-usage
+      - --remote-debugging-address=0.0.0.0
+      - --remote-debugging-port=9222
+    shm_size: "1gb"          # Chrome crashes on the default 64MB /dev/shm
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+    # No published port: only the daemon needs to reach it.
+
+  agentbrowser:
+    build:
+      context: .
+    command: ["mcp-http", "--addr", ":8080"]
+    depends_on:
+      - chrome
+    environment:
+      CDP_URL: ws://chrome:9222
+      # The sidecar is the browser; attach to it rather than launching another.
+      BROWSER_LAUNCH_MODE: attach
+      AGENTBROWSER_HTTP_TOKEN: ${AGENTBROWSER_HTTP_TOKEN:?set AGENTBROWSER_HTTP_TOKEN first}
+      # Behind a proxy or ingress the Host header is rewritten; without this the
+      # MCP endpoint answers 403.
+      AGENTBROWSER_ALLOW_LOCALHOST: "true"
+      AGENTBROWSER_MAX_WORKSPACES: "25"
+      AGENTBROWSER_WORKSPACE_IDLE_MINUTES: "30"
+    ports:
+      - "8080:8080"          # MCP over HTTP, /healthz, /readyz
+      - "9090:9090"          # Prometheus metrics
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "agentbrowser", "healthcheck", "--url", "http://127.0.0.1:8080/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s

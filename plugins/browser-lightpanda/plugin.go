@@ -1,0 +1,1885 @@
+package browser
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"encoding/json"
+	"fmt"
+	"image"
+	"image/color"
+	"image/draw"
+	"image/png"
+	"io"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/go-rod/rod"
+	"github.com/go-rod/rod/lib/launcher"
+	"github.com/go-rod/rod/lib/launcher/flags"
+	"github.com/go-rod/rod/lib/proto"
+	"agentbrowser/contracts"
+)
+
+var tabCounter int64
+
+// LightpandaBrowser implements contracts.Browser using go-rod over CDP. The
+// connection is established lazily on first use, so the process starts (and
+// serves tools/list) even before a browser is reachable.
+type LightpandaBrowser struct {
+	mu        sync.Mutex
+	client    *rod.Browser
+	tabs      []*LightpandaTab
+	current   *LightpandaTab
+	cdpURL    string
+	headless  bool
+	mode      string
+	proxies    []string
+	proxyTurn atomic.Uint64
+	// profile is a persistent browser profile directory. It is how an agent works
+	// inside a session a person already established, rather than being shut out of
+	// it: the cookies, the storage and the logins are already there, so most checks
+	// never appear in the first place.
+	profile  string
+	execPath string
+	// launcher is the process we started, kept so it can be stopped. rod's
+	// Browser.Close is not enough: it disposes a browser CONTEXT when one exists
+	// and leaves the browser running, which is why browsers outlived the daemon,
+	// never flushed their profiles, and piled up.
+	launcher  *launcher.Launcher
+	userAgent string
+	extraArgs []string
+}
+
+// LightpandaTab wraps rod.Page to implement contracts.Tab. Page is populated on
+// first use (see Ensure).
+type LightpandaTab struct {
+	Page    *rod.Page // Exported for action plugins to access
+	id      string
+	browser *LightpandaBrowser
+
+	// navURL is where this tab was last told to go. It is needed because some
+	// documents do not become the page: Chrome renders a PDF out-of-band, leaving
+	// the tab on about:blank with no URL of its own, so the only record that we
+	// asked for a PDF is the request we made.
+	navURL string
+
+	// Watchdog buffers: what the page did, captured by the event layer.
+	mu        sync.Mutex
+	console   []contracts.ConsoleMessage
+	network   []contracts.NetworkEvent
+	dialogs   []contracts.Dialog
+	maxEvents int
+}
+
+// NewLightpandaBrowser creates a new LightpandaBrowser instance.
+// splitProxies reads a comma-separated list, so PROXY_URL can name a pool.
+func splitProxies(raw string) []string {
+	var out []string
+	for _, p := range strings.Split(raw, ",") {
+		if p = strings.TrimSpace(p); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// nextProxy returns the proxy this launch should use, cycling through the list.
+//
+// A pool is ordinary infrastructure: your own egress addresses to spread load, or
+// one per region so a page can be checked as it appears from there. This cycles;
+// it does not rotate to slip past a block, and there is no attempt here to look
+// like a residential address or to beat a check. Credentials belong in the URL
+// (http://user:pass@host:port) and are the proxy's own.
+func (b *LightpandaBrowser) nextProxy() string {
+	switch len(b.proxies) {
+	case 0:
+		return ""
+	case 1:
+		return b.proxies[0]
+	}
+	n := b.proxyTurn.Add(1) - 1
+	return b.proxies[n%uint64(len(b.proxies))]
+}
+
+func NewLightpandaBrowser(cdpURL string) *LightpandaBrowser {
+	if cdpURL == "" {
+		cdpURL = "ws://127.0.0.1:9222"
+	}
+	return &LightpandaBrowser{cdpURL: cdpURL}
+}
+
+// Launch records configuration. The connection is deferred, so startup never
+// depends on a browser being up.
+func (b *LightpandaBrowser) Launch(ctx context.Context, cfg contracts.LaunchConfig) error {
+	b.headless = cfg.Headless
+	b.profile = strings.TrimSpace(cfg.UserDataDir)
+	b.execPath = strings.TrimSpace(cfg.ExecPath)
+	b.mode = cfg.Mode
+	b.proxies = splitProxies(cfg.Proxy)
+	b.userAgent = cfg.UserAgent
+	b.extraArgs = cfg.ExtraArgs
+	return nil
+}
+
+// connect establishes the CDP connection if it is not already open.
+
+// resolveControlURL turns a bare "ws://host:port" or "http://host:port" into the
+// browser's real DevTools WebSocket endpoint by asking it. A URL that already
+// carries the /devtools/browser/ path is returned untouched, and any failure
+// returns the input unchanged so the caller reports the URL it was actually given.
+
+// browserCandidates lists where a Chromium-family browser usually lives. Brave
+// counts: it is Chromium and speaks the same protocol, so a machine that has
+// Brave needs nothing installed.
+func browserCandidates() []string {
+	var out []string
+	for _, env := range []string{"AGENTBROWSER_BROWSER_BIN", "ROD_BROWSER_BIN", "CHROME_PATH"} {
+		if v := os.Getenv(env); v != "" {
+			out = append(out, v)
+		}
+	}
+	home, _ := os.UserHomeDir()
+	pf := os.Getenv("ProgramFiles")
+	pf86 := os.Getenv("ProgramFiles(x86)")
+	local := os.Getenv("LOCALAPPDATA")
+	for _, p := range []string{
+		"/usr/bin/chromium", "/usr/bin/chromium-browser", "/usr/local/bin/chromium",
+		"/usr/bin/google-chrome", "/usr/bin/google-chrome-stable", "/usr/local/bin/google-chrome",
+		"/snap/bin/chromium",
+		"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+		"/Applications/Chromium.app/Contents/MacOS/Chromium",
+		"/Applications/Brave Browser.app/Contents/MacOS/Brave Browser",
+		filepath.Join(pf, `Google\Chrome\Application\chrome.exe`),
+		filepath.Join(pf86, `Google\Chrome\Application\chrome.exe`),
+		filepath.Join(local, `Google\Chrome\Application\chrome.exe`),
+		filepath.Join(pf, `BraveSoftware\Brave-Browser\Application\brave.exe`),
+		filepath.Join(pf86, `BraveSoftware\Brave-Browser\Application\brave.exe`),
+		filepath.Join(local, `BraveSoftware\Brave-Browser\Application\brave.exe`),
+		filepath.Join(pf, `Microsoft\Edge\Application\msedge.exe`),
+		filepath.Join(pf86, `Microsoft\Edge\Application\msedge.exe`),
+		filepath.Join(home, `Applications/Google Chrome.app/Contents/MacOS/Google Chrome`),
+	} {
+		if p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// findBrowser returns the first installed browser, or "" to let rod fetch one.
+func findBrowser() string {
+	for _, p := range browserCandidates() {
+		if st, err := os.Stat(p); err == nil && !st.IsDir() {
+			return p
+		}
+	}
+	return ""
+}
+
+
+func resolveControlURL(raw string) string {
+	u := strings.TrimSpace(raw)
+	if u == "" || strings.Contains(u, "/devtools/browser/") {
+		return u
+	}
+	base := u
+	if !strings.Contains(base, "://") {
+		base = "http://" + base
+	}
+	base = strings.TrimSuffix(base, "/")
+	base = strings.Replace(base, "wss://", "https://", 1)
+	base = strings.Replace(base, "ws://", "http://", 1)
+
+	req, err := http.NewRequest(http.MethodGet, base+"/json/version", nil)
+	if err != nil {
+		return u
+	}
+	resp, err := (&http.Client{Timeout: 5 * time.Second}).Do(req)
+	if err != nil {
+		return u
+	}
+	defer resp.Body.Close()
+
+	var v struct {
+		WebSocketDebuggerURL string `json:"webSocketDebuggerUrl"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&v); err != nil || v.WebSocketDebuggerURL == "" {
+		return u
+	}
+	return v.WebSocketDebuggerURL
+}
+
+func (b *LightpandaBrowser) connect(ctx context.Context) error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.client != nil {
+		return nil
+	}
+	if b.mode == "launch" {
+		l := launcher.New().Headless(b.headless)
+
+		// Use a browser that is already installed, and only fetch one when there
+		// is none. Downloading ~150 MB to replace a browser the machine already
+		// has is slow, and on a small machine it can exhaust memory before it
+		// finishes — the fetch buffers the archive in RAM.
+		// A configured binary wins over the search. ExecPath was a contract field
+		// that nothing read, so setting it did nothing at all.
+		if b.execPath != "" {
+			l = l.Bin(b.execPath)
+		} else if bin := findBrowser(); bin != "" {
+			l = l.Bin(bin)
+		}
+
+		if p := b.nextProxy(); p != "" {
+			l = l.Proxy(p)
+		}
+		// A real profile, not a fresh one. This is the difference between an agent
+		// that meets a sign-in wall on every run and one that starts already signed
+		// in as the person it is working for.
+		if b.profile != "" {
+			l = l.UserDataDir(b.profile)
+		}
+		for _, a := range b.extraArgs {
+			name := strings.TrimLeft(a, "-")
+			if i := strings.Index(name, "="); i >= 0 {
+				l = l.Set(flags.Flag(name[:i]), name[i+1:])
+			} else {
+				l = l.Set(flags.Flag(name))
+			}
+		}
+		b.launcher = l
+		url, err := l.Launch()
+		if err != nil {
+			return fmt.Errorf("launching browser: %w", err)
+		}
+		client := rod.New().ControlURL(url)
+		if err := client.Connect(); err != nil {
+			return fmt.Errorf("connecting to launched browser: %w", err)
+		}
+		b.client = client
+		return nil
+	}
+
+	hostPort := "127.0.0.1:9222"
+	if h, ok := cdpHostPort(b.cdpURL); ok {
+		hostPort = h
+	}
+	conn, err := net.DialTimeout("tcp", hostPort, 3*time.Second)
+	if err != nil {
+		return fmt.Errorf("no browser is listening at %s — start Chrome or Brave with --remote-debugging-port=%s: %w",
+			hostPort, strings.TrimPrefix(hostPort, "127.0.0.1:"), err)
+	}
+	conn.Close()
+
+	// A fixed CDP URL cannot name the browser's WebSocket endpoint, because its
+	// path carries a UUID regenerated on every launch. So the shape everyone
+	// writes down — "ws://host:port", which is exactly what this project's own
+	// config.yaml and Dockerfile document — has to be resolved by asking the
+	// browser for its endpoint. Without this, the documented value cannot connect.
+	control := resolveControlURL(b.cdpURL)
+
+	client := rod.New().ControlURL(control)
+	if err := client.Connect(); err != nil {
+		return fmt.Errorf("failed to connect to CDP server at %s: %w", control, err)
+	}
+	b.client = client
+	return nil
+}
+
+// NewTab creates a lazily-initialised tab and makes it current.
+func (b *LightpandaBrowser) NewTab(ctx context.Context) (contracts.Tab, error) {
+	id := atomic.AddInt64(&tabCounter, 1)
+	t := &LightpandaTab{id: fmt.Sprintf("tab-%d", id), browser: b, maxEvents: 500}
+	b.mu.Lock()
+	b.tabs = append(b.tabs, t)
+	b.current = t
+	b.mu.Unlock()
+	return t, nil
+}
+
+// OpenTab is an alias for NewTab.
+func (b *LightpandaBrowser) OpenTab(ctx context.Context) (contracts.Tab, error) {
+	return b.NewTab(ctx)
+}
+
+// Tabs returns all open tabs.
+func (b *LightpandaBrowser) Tabs(ctx context.Context) ([]contracts.Tab, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	out := make([]contracts.Tab, 0, len(b.tabs))
+	for _, t := range b.tabs {
+		out = append(out, t)
+	}
+	return out, nil
+}
+
+// CurrentTab returns the active tab.
+func (b *LightpandaBrowser) CurrentTab(ctx context.Context) (contracts.Tab, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.current == nil {
+		return nil, fmt.Errorf("no open tab")
+	}
+	return b.current, nil
+}
+
+// SwitchTab makes the tab with the given id current.
+func (b *LightpandaBrowser) SwitchTab(ctx context.Context, id string) error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	for _, t := range b.tabs {
+		if t.id == id {
+			b.current = t
+			return nil
+		}
+	}
+	return fmt.Errorf("no tab with id %q", id)
+}
+
+// CloseTab closes the tab with the given id.
+func (b *LightpandaBrowser) CloseTab(ctx context.Context, id string) error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	for i, t := range b.tabs {
+		if t.id == id {
+			_ = t.Close(ctx)
+			b.tabs = append(b.tabs[:i], b.tabs[i+1:]...)
+			if b.current == t {
+				if len(b.tabs) > 0 {
+					b.current = b.tabs[len(b.tabs)-1]
+				} else {
+					b.current = nil
+				}
+			}
+			return nil
+		}
+	}
+	return fmt.Errorf("no tab with id %q", id)
+}
+
+// SendCDP is intentionally not implemented at this layer; use the high-level
+// Browser/Tab API or go-rod directly.
+func (b *LightpandaBrowser) SendCDP(ctx context.Context, tab contracts.Tab, method string, params any) (any, error) {
+	return nil, fmt.Errorf("SendCDP is not implemented; use the high-level Browser/Tab API")
+}
+
+// GetCookies returns all cookies visible to the browser.
+func (b *LightpandaBrowser) GetCookies(ctx context.Context) ([]contracts.Cookie, error) {
+	if err := b.connect(ctx); err != nil {
+		return nil, err
+	}
+	cs, err := b.client.GetCookies()
+	if err != nil {
+		return nil, err
+	}
+	out := make([]contracts.Cookie, 0, len(cs))
+	for _, c := range cs {
+		out = append(out, contracts.Cookie{
+			Name:     c.Name,
+			Value:    c.Value,
+			Domain:   c.Domain,
+			Path:     c.Path,
+			Expires:  float64(c.Expires),
+			HTTPOnly: c.HTTPOnly,
+			Secure:   c.Secure,
+		})
+	}
+	return out, nil
+}
+
+// SetCookies applies cookies to the browser.
+func (b *LightpandaBrowser) SetCookies(ctx context.Context, cookies []contracts.Cookie) error {
+	if err := b.connect(ctx); err != nil {
+		return err
+	}
+	params := make([]*proto.NetworkCookieParam, 0, len(cookies))
+	for _, c := range cookies {
+		params = append(params, &proto.NetworkCookieParam{
+			Name:     c.Name,
+			Value:    c.Value,
+			Domain:   c.Domain,
+			Path:     c.Path,
+			HTTPOnly: c.HTTPOnly,
+			Secure:   c.Secure,
+			Expires:  proto.TimeSinceEpoch(c.Expires),
+		})
+	}
+	return b.client.SetCookies(params)
+}
+
+// Close detaches from the browser. It deliberately does NOT call
+// Browser.Close(), which sends `Browser.close` over CDP and would kill a browser
+// we merely attached to — such as the user's own Chrome (Constitution, VI).
+// Close shuts the browser down.
+//
+// It used to drop the reference and return, which closed nothing: the browser was
+// left for the operating system to kill when the daemon exited. Two things came of
+// that. Chrome never flushed its profile, so a persistent profile did not persist —
+// the feature was wired and silently did nothing. And every run left a browser
+// process behind.
+//
+// Only a browser this process started is ours to stop. Closing one we merely
+// attached to would kill a browser somebody else is using.
+func (b *LightpandaBrowser) Close(ctx context.Context) error {
+	b.mu.Lock()
+	client := b.client
+	launched := b.mode == "launch"
+	b.client, b.tabs, b.current = nil, nil, nil
+	b.mu.Unlock()
+
+	if client != nil && launched {
+		// Graceful first: this is what lets Chrome write its profile out.
+		_ = client.Close()
+	}
+	if b.launcher != nil {
+		// Then make sure it is actually gone. rod's Browser.Close only disposes a
+		// browser context when one exists, so on its own it left the browser
+		// running — measured: 16 chrome processes while the daemon ran, 15 still
+		// alive after it exited. A profile only persists if the browser that owns
+		// it is allowed to finish.
+		//
+		// Kill, not Cleanup: Cleanup also deletes the user-data-dir, which is
+		// exactly what a persistent profile exists to keep.
+		b.launcher.Kill()
+		b.launcher = nil
+	}
+	return nil
+}
+
+// ---- Tab ----
+
+// Ensure connects (if needed) and opens the page on first use.
+func (t *LightpandaTab) Ensure(ctx context.Context) error {
+	if t.Page != nil {
+		return nil
+	}
+	if err := t.browser.connect(ctx); err != nil {
+		return err
+	}
+	t.browser.mu.Lock()
+	defer t.browser.mu.Unlock()
+	if t.Page != nil {
+		return nil
+	}
+	page, err := t.browser.client.Page(proto.TargetCreateTarget{URL: "about:blank"})
+	if err != nil {
+		return err
+	}
+	// Deliberately NO page.Timeout() here. rod's Timeout sets an ABSOLUTE deadline
+	// from the moment it is called, so a page created with one expires for good
+	// after that interval — and every later call on the tab then fails instantly
+	// with "context deadline exceeded". A long-lived daemon died 30 seconds after
+	// it started. The bound is applied per call instead, by bounded().
+	t.Page = page
+	t.applyUserAgent()
+	t.startWatchers()
+	return nil
+}
+
+func (t *LightpandaTab) ID() string { return t.id }
+
+// Navigate navigates to the given URL.
+func (t *LightpandaTab) Navigate(ctx context.Context, url string) error {
+	t.navURL = url
+	if err := t.Ensure(ctx); err != nil {
+		return err
+	}
+
+	// Wait for the document, not for the page to finish loading.
+	//
+	// rod's Navigate waits for the load event, which on a heavy page means waiting
+	// for every advert, tracker and beacon to go quiet — and some never do. That is
+	// how a navigation becomes a hang: three sites in the breadth sweep died at
+	// exactly the caller's limit, having loaded perfectly well seconds earlier.
+	//
+	// So: bound the wait, and if the document actually arrived, the navigation
+	// succeeded and simply did not stop loading. Reporting that as an error turns a
+	// usable page into a failure, which is the worse of the two mistakes.
+	bctx, cancel := context.WithTimeout(ctx, defaultNavTimeout)
+	defer cancel()
+
+	err := t.Page.Context(bctx).Navigate(url)
+	if err == nil {
+		return nil
+	}
+	if got, uerr := t.URL(ctx); uerr == nil && strings.HasPrefix(got, "http") && got != "about:blank" {
+		return nil
+	}
+	return err
+}
+
+// URL returns the current page URL.
+func (t *LightpandaTab) URL(ctx context.Context) (string, error) {
+	if err := t.Ensure(ctx); err != nil {
+		return "", err
+	}
+	info, err := t.Page.Info()
+	if err != nil {
+		return "", err
+	}
+	return info.URL, nil
+}
+
+// Eval runs a JavaScript expression and returns its value as a string.
+// EvalAsync runs JavaScript that returns a promise and waits for it. It exists for
+// the things that must happen *in the page*: an in-page request carries the
+// session's cookies and origin, which a request made from here would not.
+func (t *LightpandaTab) EvalAsync(ctx context.Context, js string) (string, error) {
+	if err := t.Ensure(ctx); err != nil {
+		return "", err
+	}
+	bctx, cancel := context.WithTimeout(ctx, defaultActionTimeout)
+	defer cancel()
+	res, err := t.Page.Context(bctx).Evaluate(&rod.EvalOptions{
+		JS:           asJSFunc(js),
+		ByValue:      true,
+		AwaitPromise: true,
+	})
+	if err != nil {
+		return "", err
+	}
+	if res == nil {
+		return "", nil
+	}
+	return res.Value.Str(), nil
+}
+
+func (t *LightpandaTab) Eval(ctx context.Context, js string) (string, error) {
+	if err := t.Ensure(ctx); err != nil {
+		return "", err
+	}
+	res, err := t.Page.Context(ctx).Eval(asJSFunc(js))
+	if err != nil {
+		return "", err
+	}
+	if res == nil {
+		return "", nil
+	}
+	return res.Value.Str(), nil
+}
+
+// Close closes the tab.
+func (t *LightpandaTab) Close(ctx context.Context) error {
+	if t.Page == nil {
+		return nil
+	}
+	return t.Page.Close()
+}
+
+// Back navigates to the previous page in history.
+func (t *LightpandaTab) Back(ctx context.Context) error {
+	if err := t.Ensure(ctx); err != nil {
+		return err
+	}
+	return t.Page.NavigateBack()
+}
+
+// Forward navigates to the next page in history.
+func (t *LightpandaTab) Forward(ctx context.Context) error {
+	if err := t.Ensure(ctx); err != nil {
+		return err
+	}
+	return t.Page.NavigateForward()
+}
+
+// Reload reloads the current page.
+func (t *LightpandaTab) Reload(ctx context.Context) error {
+	if err := t.Ensure(ctx); err != nil {
+		return err
+	}
+	return t.Page.Reload()
+}
+
+// WaitFor blocks until `condition` (a JS expression) is truthy or the timeout
+// elapses.
+func (t *LightpandaTab) WaitFor(ctx context.Context, condition string, timeout time.Duration) error {
+	if err := t.Ensure(ctx); err != nil {
+		return err
+	}
+	if timeout <= 0 {
+		timeout = 30 * time.Second
+	}
+	return t.Page.Context(ctx).Timeout(timeout).Wait(&rod.EvalOptions{JS: asJSFunc(condition), ByValue: true})
+}
+
+// Screenshot captures the page as PNG bytes (the whole page if fullPage).
+
+// --- visual grounding -------------------------------------------------------
+//
+// The outline carries what structure can say; an image carries what it cannot —
+// canvas, maps, charts, and where things sit relative to each other. This draws
+// the same handles the outline uses over the picture, so a vision model and the
+// text description name the same elements.
+
+// digitGlyphs is a 3x5 bitmap font, enough for the numeric handles this draws.
+// A font package would add weight to a binary whose whole point is that it is one
+// small file, and nothing here needs more than ten digits.
+var digitGlyphs = map[rune][5]uint8{
+	'0': {0b111, 0b101, 0b101, 0b101, 0b111},
+	'1': {0b010, 0b110, 0b010, 0b010, 0b111},
+	'2': {0b111, 0b001, 0b111, 0b100, 0b111},
+	'3': {0b111, 0b001, 0b111, 0b001, 0b111},
+	'4': {0b101, 0b101, 0b111, 0b001, 0b001},
+	'5': {0b111, 0b100, 0b111, 0b001, 0b111},
+	'6': {0b111, 0b100, 0b111, 0b101, 0b111},
+	'7': {0b111, 0b001, 0b001, 0b001, 0b001},
+	'8': {0b111, 0b101, 0b111, 0b101, 0b111},
+	'9': {0b111, 0b101, 0b111, 0b001, 0b111},
+	'-': {0b000, 0b000, 0b111, 0b000, 0b000},
+	'?': {0b111, 0b001, 0b011, 0b000, 0b010},
+}
+
+func textWidth(s string, scale int) int {
+	if s == "" {
+		return 0
+	}
+	return (len([]rune(s))*4 - 1) * scale
+}
+
+func drawText(dst *image.RGBA, x, y int, s string, scale int, c color.RGBA) {
+	cx := x
+	for _, r := range s {
+		g, ok := digitGlyphs[r]
+		if !ok {
+			cx += 4 * scale
+			continue
+		}
+		for row := 0; row < 5; row++ {
+			for col := 0; col < 3; col++ {
+				if g[row]&(1<<uint(2-col)) == 0 {
+					continue
+				}
+				for dy := 0; dy < scale; dy++ {
+					for dx := 0; dx < scale; dx++ {
+						px, py := cx+col*scale+dx, y+row*scale+dy
+						if image.Pt(px, py).In(dst.Bounds()) {
+							dst.SetRGBA(px, py, c)
+						}
+					}
+				}
+			}
+		}
+		cx += 4 * scale
+	}
+}
+
+func fillRect(dst *image.RGBA, x, y, w, h int, c color.RGBA) {
+	for py := y; py < y+h; py++ {
+		for px := x; px < x+w; px++ {
+			if image.Pt(px, py).In(dst.Bounds()) {
+				dst.SetRGBA(px, py, c)
+			}
+		}
+	}
+}
+
+func strokeRect(dst *image.RGBA, x, y, w, h, t int, c color.RGBA) {
+	if w <= 0 || h <= 0 {
+		return
+	}
+	fillRect(dst, x, y, w, t, c)
+	fillRect(dst, x, y+h-t, w, t, c)
+	fillRect(dst, x, y, t, h, c)
+	fillRect(dst, x+w-t, y, t, h, c)
+}
+
+// See captures the page with each named element outlined and labelled.
+func (t *LightpandaTab) See(ctx context.Context, marks []contracts.Grounding, fullPage bool) ([]byte, error) {
+	type placed struct {
+		x, y, w, h int
+		label      string
+	}
+	var found []placed
+
+	// The screenshot is in device pixels; getBoundingClientRect is in CSS pixels.
+	dpr := 1.0
+	if v, err := t.Eval(ctx, "window.devicePixelRatio || 1"); err == nil {
+		if f, e := strconv.ParseFloat(strings.TrimSpace(v), 64); e == nil && f > 0 {
+			dpr = f
+		}
+	}
+
+	for _, m := range marks {
+		el, err := t.ResolveElement(ctx, m.Identifier)
+		if err != nil {
+			continue // a mark that cannot be placed is simply not drawn
+		}
+		res, err := el.Eval(`() => {
+			const r = this.getBoundingClientRect();
+			return [r.left, r.top, r.width, r.height].join(',');
+		}`)
+		if err != nil || res == nil {
+			continue
+		}
+		parts := strings.Split(res.Value.Str(), ",")
+		if len(parts) != 4 {
+			continue
+		}
+		var f [4]float64
+		bad := false
+		for i := range parts {
+			v, e := strconv.ParseFloat(parts[i], 64)
+			if e != nil {
+				bad = true
+				break
+			}
+			f[i] = v
+		}
+		if bad {
+			continue
+		}
+		found = append(found, placed{
+			x:     int(f[0] * dpr),
+			y:     int(f[1] * dpr),
+			w:     int(f[2] * dpr),
+			h:     int(f[3] * dpr),
+			label: m.Label,
+		})
+	}
+
+	raw, err := t.Screenshot(ctx, fullPage)
+	if err != nil {
+		return nil, err
+	}
+	src, err := png.Decode(bytes.NewReader(raw))
+	if err != nil {
+		return nil, err
+	}
+	dst := image.NewRGBA(src.Bounds())
+	draw.Draw(dst, dst.Bounds(), src, image.Point{}, draw.Src)
+
+	box := color.RGBA{0xE5, 0x39, 0x35, 0xFF}
+	tag := color.RGBA{0x0B, 0x0B, 0x0B, 0xFF}
+	txt := color.RGBA{0xFF, 0xFF, 0xFF, 0xFF}
+	const scale = 2
+	const minBox = 6 // a stroke on a smaller box than this is just noise
+	// Only boxes with room for a readable label get one. A dense navigation has
+	// hundreds of small links; labelling each produces a wall of overlapping
+	// numbers that hides the page and grounds nothing. Small boxes keep their
+	// outline — the layout is still visible — and the text legend still names them.
+	const minLabel = 18
+
+	var taken []image.Rectangle
+	free := func(r image.Rectangle) bool {
+		for _, t := range taken {
+			if r.Overlaps(t) {
+				return false
+			}
+		}
+		return true
+	}
+
+	for _, p := range found {
+		if p.w < minBox || p.h < minBox {
+			continue
+		}
+		strokeRect(dst, p.x, p.y, p.w, p.h, 2, box)
+
+		if p.w < minLabel || p.h < minLabel {
+			continue
+		}
+
+		lw := textWidth(p.label, scale) + 6
+		lh := 5*scale + 6
+
+		// Try above the box, then inside its top-left, then below. A label that
+		// lands on another label makes both unreadable, which is worse than no
+		// label at all — and on a page with a hundred and fifty of them that is
+		// exactly what happened. A box that can carry no label keeps its outline,
+		// and the text legend still names it.
+		for _, c := range []image.Point{
+			{p.x, p.y - lh},
+			{p.x + 2, p.y + 2},
+			{p.x, p.y + p.h},
+		} {
+			r := image.Rect(c.X, c.Y, c.X+lw, c.Y+lh)
+			if r.Min.X < 0 || r.Min.Y < 0 || !r.In(dst.Bounds()) || !free(r) {
+				continue
+			}
+			fillRect(dst, c.X, c.Y, lw, lh, tag)
+			drawText(dst, c.X+3, c.Y+3, p.label, scale, txt)
+			taken = append(taken, r)
+			break
+		}
+	}
+
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, dst); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
+}
+
+func (t *LightpandaTab) Screenshot(ctx context.Context, fullPage bool) ([]byte, error) {
+	if err := t.Ensure(ctx); err != nil {
+		return nil, err
+	}
+	return t.Page.Context(ctx).Screenshot(fullPage, nil)
+}
+
+// PDF renders the page to PDF bytes.
+func (t *LightpandaTab) PDF(ctx context.Context, opts contracts.PDFOptions) ([]byte, error) {
+	if err := t.Ensure(ctx); err != nil {
+		return nil, err
+	}
+	r, err := t.Page.Context(ctx).PDF(&proto.PagePrintToPDF{
+		Landscape:       opts.Landscape,
+		PrintBackground: opts.PrintBackground,
+	})
+	if err != nil {
+		return nil, err
+	}
+	defer r.Close()
+	return io.ReadAll(r)
+}
+
+// Emulate overrides device metrics, locale, geolocation, colour scheme and
+// network state over CDP. Zero values leave that override untouched.
+func (t *LightpandaTab) Emulate(ctx context.Context, e contracts.Emulation) error {
+	if err := t.Ensure(ctx); err != nil {
+		return err
+	}
+	p := t.Page
+	if e.Width > 0 && e.Height > 0 {
+		dsf := e.DeviceScale
+		if dsf == 0 {
+			dsf = 1
+		}
+		if err := (proto.EmulationSetDeviceMetricsOverride{
+			Width: e.Width, Height: e.Height, DeviceScaleFactor: dsf, Mobile: e.Mobile,
+		}).Call(p); err != nil {
+			return err
+		}
+	}
+	if e.UserAgent != "" {
+		if err := (proto.EmulationSetUserAgentOverride{UserAgent: e.UserAgent}).Call(p); err != nil {
+			return err
+		}
+	}
+	if e.Timezone != "" {
+		if err := (proto.EmulationSetTimezoneOverride{TimezoneID: e.Timezone}).Call(p); err != nil {
+			return err
+		}
+	}
+	if e.Locale != "" {
+		if err := (proto.EmulationSetLocaleOverride{Locale: e.Locale}).Call(p); err != nil {
+			return err
+		}
+	}
+	if e.Latitude != 0 || e.Longitude != 0 {
+		lat, lon, acc := e.Latitude, e.Longitude, 1.0
+		if err := (proto.EmulationSetGeolocationOverride{Latitude: &lat, Longitude: &lon, Accuracy: &acc}).Call(p); err != nil {
+			return err
+		}
+	}
+	if e.ColorScheme != "" {
+		if err := (proto.EmulationSetEmulatedMedia{
+			Features: []*proto.EmulationMediaFeature{{Name: "prefers-color-scheme", Value: e.ColorScheme}},
+		}).Call(p); err != nil {
+			return err
+		}
+	}
+	if e.Offline {
+		if err := (proto.NetworkEmulateNetworkConditions{Offline: true}).Call(p); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// BlockURLs blocks requests whose URL matches any of the given patterns.
+func (t *LightpandaTab) BlockURLs(ctx context.Context, patterns []string) error {
+	if err := t.Ensure(ctx); err != nil {
+		return err
+	}
+	return proto.NetworkSetBlockedURLs{Urls: patterns}.Call(t.Page)
+}
+
+// Console returns the console messages captured so far.
+func (t *LightpandaTab) Console() []contracts.ConsoleMessage {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	out := make([]contracts.ConsoleMessage, len(t.console))
+	copy(out, t.console)
+	return out
+}
+
+// Network returns the network requests observed so far.
+func (t *LightpandaTab) Network() []contracts.NetworkEvent {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	out := make([]contracts.NetworkEvent, len(t.network))
+	copy(out, t.network)
+	return out
+}
+
+// Dialogs returns the JavaScript dialogs seen so far.
+func (t *LightpandaTab) Dialogs() []contracts.Dialog {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	out := make([]contracts.Dialog, len(t.dialogs))
+	copy(out, t.dialogs)
+	return out
+}
+
+// ClearEvents empties the console, network and dialog buffers.
+func (t *LightpandaTab) ClearEvents() {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.console = nil
+	t.network = nil
+	t.dialogs = nil
+}
+
+// applyUserAgent overrides the user agent over CDP, which works in attach mode
+// too (a launch flag would not).
+func (t *LightpandaTab) applyUserAgent() {
+	if t.browser.userAgent == "" {
+		return
+	}
+	_ = proto.EmulationSetUserAgentOverride{UserAgent: t.browser.userAgent}.Call(t.Page)
+}
+
+// startWatchers subscribes to console, network and dialog events, so the
+// framework records what the page does — and so a blocking dialog is
+// auto-dismissed rather than hanging the run.
+func (t *LightpandaTab) startWatchers() {
+	page := t.Page
+	_ = proto.RuntimeEnable{}.Call(page)
+	_ = proto.NetworkEnable{}.Call(page)
+	_ = proto.PageEnable{}.Call(page)
+
+	// EachEvent runs the event loop and blocks until the page closes, so it must
+	// run in its own goroutine. Calling it inline here deadlocks Ensure — which
+	// holds the browser lock — and every browser operation then hangs until the
+	// 30s timeout. This was found by the first live run, not by the compiler.
+	go page.EachEvent(
+		func(e *proto.RuntimeConsoleAPICalled) {
+			parts := make([]string, 0, len(e.Args))
+			for _, a := range e.Args {
+				parts = append(parts, remoteObjectText(a))
+			}
+			t.recordConsole(string(e.Type), strings.Join(parts, " "))
+		},
+		func(e *proto.NetworkRequestWillBeSent) {
+			if e.Request != nil {
+				t.recordNetwork(e.Request.Method, e.Request.URL)
+			}
+		},
+		func(e *proto.PageJavascriptDialogOpening) {
+			t.recordDialog(string(e.Type), e.Message)
+			// Auto-dismiss: a dialog with no handler stalls page execution.
+			_ = proto.PageHandleJavaScriptDialog{Accept: false, PromptText: ""}.Call(page)
+		},
+	)()
+}
+
+func (t *LightpandaTab) recordConsole(level, text string) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.console = appendCappedConsole(t.console, contracts.ConsoleMessage{Level: level, Text: text, Time: time.Now()}, t.maxEvents)
+}
+
+func (t *LightpandaTab) recordNetwork(method, url string) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.network = appendCappedNetwork(t.network, contracts.NetworkEvent{Method: method, URL: url, Time: time.Now()}, t.maxEvents)
+}
+
+func (t *LightpandaTab) recordDialog(typ, msg string) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.dialogs = append(t.dialogs, contracts.Dialog{Type: typ, Message: msg, Handled: true, Time: time.Now()})
+}
+
+// remoteObjectText renders a console argument to text.
+func remoteObjectText(o *proto.RuntimeRemoteObject) string {
+	if o == nil || o.Value.Nil() {
+		return ""
+	}
+	return o.Value.Str()
+}
+
+// appendCappedConsole appends and trims the buffer to max (0 = unbounded).
+func appendCappedConsole(buf []contracts.ConsoleMessage, m contracts.ConsoleMessage, max int) []contracts.ConsoleMessage {
+	buf = append(buf, m)
+	if max > 0 && len(buf) > max {
+		buf = buf[len(buf)-max:]
+	}
+	return buf
+}
+
+// appendCappedNetwork appends and trims the buffer to max (0 = unbounded).
+func appendCappedNetwork(buf []contracts.NetworkEvent, e contracts.NetworkEvent, max int) []contracts.NetworkEvent {
+	buf = append(buf, e)
+	if max > 0 && len(buf) > max {
+		buf = buf[len(buf)-max:]
+	}
+	return buf
+}
+
+const (
+	// defaultActionTimeout bounds every element/page wait.
+	defaultActionTimeout = 30 * time.Second
+
+	// How long a navigation may wait for the page to go quiet. The document is
+	// usually usable in a second or two; the rest is adverts and analytics. This
+	// bounds the wait without bounding the page.
+	defaultNavTimeout = 45 * time.Second
+	// actionAttempts is how many times an action re-resolves before giving up.
+	actionAttempts = 3
+)
+
+// Act resolves a handle identifier, waits until the element is actionable, and
+// runs fn. On failure it re-resolves and retries: a page that re-renders between
+// Map and Click is the common failure, and re-resolution is the fix. Carrying
+// this is the framework's job, not the caller's (Articles VII and XIII).
+func (t *LightpandaTab) Act(ctx context.Context, identifier string, fn func(*rod.Element) error) error {
+	return retry(ctx, actionAttempts, func() error {
+		// Bound each attempt hard, at the one place every action passes through.
+		// An element resolved through the deep path comes from a context-bound
+		// page and does NOT inherit the page timeout, so rod would otherwise wait
+		// forever — precisely the hang the bounded waits exist to prevent. The
+		// context bounds it even if a rod call ignores its own timeout.
+		actx, cancel := context.WithTimeout(ctx, defaultActionTimeout)
+		defer cancel()
+
+		if err := t.Ensure(actx); err != nil {
+			return err
+		}
+		el, err := t.ResolveElement(actx, identifier)
+		if err != nil {
+			return err
+		}
+		el = el.Timeout(defaultActionTimeout)
+		if err := t.waitActionable(el); err != nil {
+			return err
+		}
+		return fn(el)
+	})
+}
+
+// waitActionable applies the ladder Playwright made standard, and which rod
+// already implements: the element must be visible, enabled, and no longer
+// moving, and it must actually receive the pointer — an element under an overlay
+// is not clickable, however visible it looks, and clicking through it acts on the
+// wrong thing.
+//
+// A transient overlay (a toast, a spinner) gets a few seconds to clear, because
+// waiting is what makes a click land on a slow page. A permanent one is reported
+// at once, with the reason, rather than retried.
+func (t *LightpandaTab) waitActionable(el *rod.Element) error {
+	if err := el.WaitVisible(); err != nil {
+		return err
+	}
+	if err := el.WaitEnabled(); err != nil {
+		return err
+	}
+	if err := el.WaitStable(50 * time.Millisecond); err != nil {
+		return err
+	}
+	deadline := time.Now().Add(3 * time.Second)
+	for {
+		kind, _, _, occ, err := t.clickPoint(el)
+		if err != nil || kind != "o" {
+			return nil
+		}
+		// The guard and the click must agree. This used to refuse anything covered,
+		// which meant ClickAt never got the chance to act on the element — the fix
+		// inside it could not be reached. Only a cover that leads somewhere else is
+		// a reason to stop.
+		if coverOf(occ) != "2" {
+			return nil
+		}
+		if time.Now().After(deadline) {
+			return &coveredError{what: stripCover(occ)}
+		}
+		time.Sleep(150 * time.Millisecond)
+	}
+}
+
+// retry runs fn up to attempts times with linear backoff, returning the last
+// error. It is the mechanical part of the resilience layer: a bounded policy,
+// not a decision about what to do (Article XIII).
+// coveredError means the element cannot be acted on because something is over
+// it. Retrying will not help — the overlay is not going to move — so it stops the
+// retry loop and carries the explanation.
+type coveredError struct{ what string }
+
+func (e *coveredError) Error() string {
+	return fmt.Sprintf("not clicked: %s covers it at the click point — dismiss it, or target that element instead", e.what)
+}
+
+func retry(ctx context.Context, attempts int, fn func() error) error {
+	var lastErr error
+	for i := 0; i < attempts; i++ {
+		if i > 0 {
+			select {
+			case <-time.After(time.Duration(150*i) * time.Millisecond):
+			case <-ctx.Done():
+				return ctx.Err()
+			}
+		}
+		if err := fn(); err != nil {
+			var ce *coveredError
+			if errors.As(err, &ce) {
+				return err // retrying cannot uncover it
+			}
+			lastErr = err
+			continue
+		}
+		return nil
+	}
+	return fmt.Errorf("after %d attempts: %w", attempts, lastErr)
+}
+
+// ResolveElement turns a stored handle identifier into a rod element. Handles:
+//
+//	"/xpath..."    → XPath lookup
+//	"ax:role|name" → resolve by ARIA role + accessible name (re-resolves after
+//	                  a re-render, so it survives DOM churn)
+//	"deep:[...]"   → walk into iframes / shadow roots to the element
+//	otherwise      → PinchTab ref (data-pinchtab-ref attribute)
+func (t *LightpandaTab) ResolveElement(ctx context.Context, identifier string) (*rod.Element, error) {
+	switch {
+	case strings.HasPrefix(identifier, "/"):
+		return t.Page.ElementX(identifier)
+	case strings.HasPrefix(identifier, "ax:"):
+		role, name, nth := splitAX(identifier)
+		return t.findByRoleName(role, name, nth)
+	case strings.HasPrefix(identifier, contracts.DeepPrefix):
+		return t.resolveDeep(ctx, identifier)
+	default:
+		return t.Page.Element(fmt.Sprintf("[data-pinchtab-ref=%q]", identifier))
+	}
+}
+
+// scanFrameJS runs inside one frame and returns its interactive elements (with
+// shadow paths) and the CSS selectors of the iframes it contains, so the caller
+// can descend into them at the CDP level.
+const scanFrameJS = `() => {
+	const tags = new Set(['a','button','input','select','textarea','option']);
+	const roles = new Set(['button','link','textbox','checkbox','radio','combobox','menuitem','tab','switch','searchbox','slider','spinbutton']);
+	const norm = s => (s || '').trim().replace(/\s+/g, ' ');
+	const cssPath = el => {
+		const parts = [];
+		while (el && el.nodeType === 1) {
+			const tag = el.tagName.toLowerCase();
+			let i = 1, s = el.previousElementSibling;
+			while (s) { if (s.tagName === el.tagName) i++; s = s.previousElementSibling; }
+			parts.unshift(tag + ':nth-of-type(' + i + ')');
+			el = el.parentElement;
+		}
+		return parts.join(' > ');
+	};
+	// The enclosing landmark a person would name to tell two identical elements
+	// apart ("the Submit in the Newsletter form").
+	const ctxOf = el => {
+		let p = el;
+		while (p && p !== document.body) {
+			const t = p.tagName;
+			const role = p.getAttribute('role') || '';
+			if (t === 'FORM' || t === 'FIELDSET' || t === 'SECTION' || t === 'NAV' ||
+			    t === 'MAIN' || t === 'HEADER' || t === 'FOOTER' || t === 'DIALOG' ||
+			    role === 'dialog' || role === 'region' || role === 'search') {
+				const h = p.querySelector('h1,h2,h3,h4,h5,legend,caption');
+				const label = norm(p.getAttribute('aria-label') || (h ? h.textContent : '') || '');
+				if (label) return label;
+			}
+			p = p.parentElement;
+		}
+		return '';
+	};
+	// The label a person sees, which for a radio or a checkbox is the text beside
+	// it — not the name="q1" attribute, which means nothing to a reader.
+	const labelOf = el => {
+		if (el.id) {
+			const byFor = document.querySelector('label[for="' + CSS.escape(el.id) + '"]');
+			if (byFor) return norm(byFor.textContent);
+		}
+		const wrap = el.closest('label');
+		if (wrap) return norm(wrap.textContent);
+		const labelledBy = el.getAttribute('aria-labelledby');
+		if (labelledBy) {
+			const t = labelledBy.split(/\s+/).map(id => {
+				const e = document.getElementById(id);
+				return e ? e.textContent : '';
+			}).join(' ');
+			if (norm(t)) return norm(t);
+		}
+		return '';
+	};
+
+	// A person perceives only what is visible, and so must this: a hidden step of a
+	// wizard, or a duplicate of a widget that is not on screen, is not something
+	// anyone would try to click — and including it turns one obvious target into an
+	// ambiguous pair. Matches Playwright's definition of visible.
+	const isVisible = el => {
+		if (el.hidden) return false;
+		const cs = getComputedStyle(el);
+		if (cs.display === 'none' || cs.visibility === 'hidden') return false;
+		const r = el.getBoundingClientRect();
+		return r.width > 0 && r.height > 0;
+	};
+	const els = [];
+	const frames = [];
+	const walk = (root, steps, depth) => {
+		if (depth > 6 || els.length >= 80) return;
+		let nodes;
+		try { nodes = root.querySelectorAll('*'); } catch (e) { return; }
+		for (const el of nodes) {
+			const tag = el.tagName.toLowerCase();
+			if (tag === 'iframe' && root === document) { frames.push(cssPath(el)); continue; }
+			const role = el.getAttribute('role') || tag;
+			// A field is often empty and unlabelled, its only clue a placeholder or a
+			// name attribute. Without these an empty textarea is invisible to map and
+			// find, which makes a form impossible to fill.
+			const name = norm(el.getAttribute('aria-label') || labelOf(el) ||
+				el.getAttribute('placeholder') || el.getAttribute('title') ||
+				el.getAttribute('name') || el.value || el.textContent || '');
+			if ((tags.has(tag) || roles.has(role)) && name && isVisible(el)) {
+				els.push({ role: role, name: name, ctx: ctxOf(el), steps: steps.concat([{ t: 'e', s: cssPath(el) }]) });
+			}
+			if (el.shadowRoot) walk(el.shadowRoot, steps.concat([{ t: 's', s: cssPath(el) }]), depth + 1);
+		}
+	};
+	walk(document, [], 0);
+	return JSON.stringify({ els: els, frames: frames });
+}`
+
+// DeepScan returns every interactive element in the page - top document, open
+// shadow roots, and iframes including cross-origin ones - each with a path that
+// can be re-resolved.
+func (t *LightpandaTab) DeepScan(ctx context.Context) ([]contracts.DeepElement, error) {
+	if err := t.Ensure(ctx); err != nil {
+		return nil, err
+	}
+	var out []contracts.DeepElement
+	if err := t.scanFrame(ctx, t.Page, nil, 0, &out); err != nil {
+		// Report it. A swallowed scan error reads as "nothing is on this page",
+		// which sends the caller looking for a problem that is ours, not the
+		// page's.
+		return out, err
+	}
+	return out, nil
+}
+
+func (t *LightpandaTab) scanFrame(ctx context.Context, page *rod.Page, frameSels []string, depth int, out *[]contracts.DeepElement) error {
+	if depth > 4 || len(*out) >= 80 {
+		return nil
+	}
+	// Bound the scan. An unbounded evaluation here makes map and find hang on a
+	// heavy page with nothing to show for it.
+	bctx, cancel := context.WithTimeout(ctx, defaultActionTimeout)
+	defer cancel()
+	raw, err := page.Context(bctx).Eval(asJSFunc(scanFrameJS))
+	if err != nil {
+		return fmt.Errorf("scanning the page: %w", err)
+	}
+	var res struct {
+		Els []struct {
+			Role  string               `json:"role"`
+			Name  string               `json:"name"`
+			Ctx   string               `json:"ctx"`
+			Steps []contracts.DeepStep `json:"steps"`
+		} `json:"els"`
+		Frames []string `json:"frames"`
+	}
+	if s := raw.Value.Str(); s != "" {
+		if err := json.Unmarshal([]byte(s), &res); err != nil {
+			return fmt.Errorf("reading the scan result: %w", err)
+		}
+	}
+	for _, e := range res.Els {
+		*out = append(*out, contracts.DeepElement{
+			Role: e.Role, Name: e.Name, Context: e.Ctx,
+			Path: contracts.DeepPath{Frames: frameSels, Steps: e.Steps},
+		})
+	}
+	for _, fsel := range res.Frames {
+		ifr, err := page.Context(ctx).Element(fsel)
+		if err != nil {
+			continue // a frame that vanished is not a scan failure
+		}
+		child, err := ifr.Frame()
+		if err != nil {
+			continue
+		}
+		next := make([]string, len(frameSels), len(frameSels)+1)
+		copy(next, frameSels)
+		next = append(next, fsel)
+		if err := t.scanFrame(ctx, child, next, depth+1, out); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// resolveDeep resolves a deep: locator into a real rod element via its CDP
+// object id. Frames are descended at the CDP level (so cross-origin works),
+// then shadow roots are walked by script within the final frame. Because the
+// result is a real element, ordinary mouse and keyboard actions work on it.
+func (t *LightpandaTab) resolveDeep(ctx context.Context, identifier string) (*rod.Element, error) {
+	path, ok := contracts.DecodeDeep(identifier)
+	if !ok {
+		return nil, fmt.Errorf("bad deep locator")
+	}
+	cur := t.Page.Context(ctx)
+	for _, sel := range path.Frames {
+		ifr, err := cur.Element(sel)
+		if err != nil {
+			return nil, fmt.Errorf("frame %q not found: %w", sel, err)
+		}
+		child, err := ifr.Frame()
+		if err != nil {
+			return nil, err
+		}
+		cur = child.Context(ctx)
+	}
+	stepsJSON, err := json.Marshal(path.Steps)
+	if err != nil {
+		return nil, err
+	}
+	js := fmt.Sprintf(`() => {
+		let root = document;
+		const steps = %s;
+		for (const st of steps) {
+			const el = root.querySelector(st.s);
+			if (!el) return null;
+			if (st.t === 's') { root = el.shadowRoot; if (!root) return null; }
+			else { root = el; }
+		}
+		return root;
+	}`, string(stepsJSON))
+	res, err := cur.Evaluate(&rod.EvalOptions{JS: js, ByValue: false})
+	if err != nil {
+		return nil, err
+	}
+	if res == nil || res.ObjectID == "" {
+		return nil, fmt.Errorf("deep element not found")
+	}
+	el, err := cur.ElementFromObject(res)
+	if err != nil {
+		return nil, err
+	}
+	// Carry the action bound: this page was created from a context, not from the
+	// timed page, so without this the element has no timeout at all.
+	return el.Timeout(defaultActionTimeout), nil
+}
+
+// asJSFunc turns a bare JS expression into a function definition, because the
+// CDP evaluate path calls the script as a function (a bare expression would be
+// invoked as `(<expr>).apply(...)` and fail).
+func asJSFunc(js string) string {
+	c := strings.TrimSpace(js)
+	if c == "" {
+		return c
+	}
+	if isFunctionScript(c) {
+		return c
+	}
+	return "() => (" + c + ")"
+}
+
+// arrowParams matches a function's parameter list: "()", "(a, b)", "x", or "".
+var arrowParams = regexp.MustCompile(`^(\(\s*[\w$,\s]*\)|[\w$]*)?$`)
+
+// isFunctionScript reports whether the script is a function for rod to call,
+// rather than an expression to evaluate.
+//
+// The earlier rule — "contains =>, so it is a function" — was wrong in both
+// directions: an expression like Array.from(x).map(v => v) contains an arrow but
+// is not a function, and an IIFE like (() => {...})() is an expression too. Both
+// made rod call .apply on something that is not callable. So the arrow is only
+// taken as a function when the text before it is a parameter list, and a
+// parenthesised function must close at the very end.
+func isFunctionScript(c string) bool {
+	if strings.HasPrefix(c, "function") || strings.HasPrefix(c, "async function") {
+		return true
+	}
+	// An async arrow, "async () => ..." or "async x => ...": judge what follows.
+	if strings.HasPrefix(c, "async ") || strings.HasPrefix(c, "async(") {
+		if rest := strings.TrimSpace(strings.TrimPrefix(c, "async")); rest != "" && isFunctionScript(rest) {
+			return true
+		}
+	}
+	// A top-level arrow: everything before the first "=>" must be a parameter
+	// list, never a call or a member access.
+	if i := strings.Index(c, "=>"); i >= 0 && arrowParams.MatchString(strings.TrimSpace(c[:i])) {
+		return true
+	}
+	// A parenthesised function expression, "(() => {...})". An IIFE has "()"
+	// after the closing paren and is an expression, so it gets wrapped.
+	if strings.HasPrefix(c, "(") {
+		return matchingParen(c, 0) == len(c)-1
+	}
+	return false
+}
+
+// bounded returns the page bound to a fresh context carrying the action timeout,
+// so one slow call cannot run forever without expiring the page for every call
+// that follows it.
+func (t *LightpandaTab) Bounded(ctx context.Context) (*rod.Page, context.CancelFunc) {
+	bctx, cancel := context.WithTimeout(ctx, defaultActionTimeout)
+	return t.Page.Context(bctx), cancel
+}
+
+// BoundedFor is Bounded with an explicit timeout.
+func (t *LightpandaTab) BoundedFor(ctx context.Context, d time.Duration) (*rod.Page, context.CancelFunc) {
+	bctx, cancel := context.WithTimeout(ctx, d)
+	return t.Page.Context(bctx), cancel
+}
+
+// Call runs one CDP method on the page, bounded by the action timeout.
+func (t *LightpandaTab) Call(ctx context.Context, method string, params any) (json.RawMessage, error) {
+	bctx, cancel := context.WithTimeout(ctx, defaultActionTimeout)
+	defer cancel()
+	return t.Page.Context(bctx).Call(bctx, string(t.Page.SessionID), method, params)
+}
+
+// NoteNavigation records where this tab was told to go. The navigate action drives
+// rod directly, so it has to tell the tab — and the tab needs to know, because a
+// PDF never becomes the page and leaves no other trace that we asked for one.
+func (t *LightpandaTab) NoteNavigation(url string) { t.navURL = url }
+
+// LastURL is where this tab was last told to navigate.
+func (t *LightpandaTab) LastURL() string { return t.navURL }
+
+// CookieHeader returns a Cookie header value for a URL, taken from the browser's
+// own cookie store, so a request made outside the page still carries the session.
+func (t *LightpandaTab) CookieHeader(ctx context.Context, url string) string {
+	if err := t.Ensure(ctx); err != nil {
+		return ""
+	}
+	cs, err := t.Page.Cookies([]string{url})
+	if err != nil {
+		return ""
+	}
+	parts := make([]string, 0, len(cs))
+	for _, c := range cs {
+		parts = append(parts, c.Name+"="+c.Value)
+	}
+	return strings.Join(parts, "; ")
+}
+
+// PageIDs returns the CDP target id of every open page, so a caller can notice a
+// page that appeared while an action ran.
+func (t *LightpandaTab) PageIDs(ctx context.Context) []string {
+	if t.browser == nil || t.browser.client == nil {
+		return nil
+	}
+	pages, err := t.browser.client.Pages()
+	if err != nil {
+		return nil
+	}
+	out := make([]string, 0, len(pages))
+	for _, p := range pages {
+		out = append(out, string(p.TargetID))
+	}
+	return out
+}
+
+// FollowNewPage adopts a page that appeared since `before`, and returns its URL.
+//
+// A click that opens a new window otherwise strands the caller: the page exists,
+// but nothing points at it, so the next command acts on the old one and the flow
+// looks broken. Following it is what a person does.
+func (t *LightpandaTab) FollowNewPage(ctx context.Context, before []string) (string, bool) {
+	if t.browser == nil || t.browser.client == nil {
+		return "", false
+	}
+	pages, err := t.browser.client.Pages()
+	if err != nil {
+		return "", false
+	}
+	seen := make(map[string]bool, len(before))
+	for _, id := range before {
+		seen[id] = true
+	}
+	for _, p := range pages {
+		if seen[string(p.TargetID)] {
+			continue
+		}
+		// Give the new page a moment to have a URL of its own.
+		deadline := time.Now().Add(5 * time.Second)
+		for time.Now().Before(deadline) {
+			if info, ierr := p.Info(); ierr == nil && info != nil && info.URL != "" && info.URL != "about:blank" {
+				break
+			}
+			time.Sleep(100 * time.Millisecond)
+		}
+		t.Page = p
+		t.startWatchers()
+		if u, uerr := t.URL(ctx); uerr == nil {
+			return u, true
+		}
+		return "", true
+	}
+	return "", false
+}
+
+// WaitDownload arms the download catcher, runs trigger (normally a click), and
+// returns the file the page produced.
+//
+// A page that answers with a file instead of a page is otherwise a dead end: the
+// click appears to do nothing, because what it produced never became a page. This
+// is the shape of a receipt, a statement or an export — the shopping case.
+func (b *LightpandaBrowser) WaitDownload(ctx context.Context, dir string, trigger func() error) (contracts.Download, error) {
+	if err := b.connect(ctx); err != nil {
+		return contracts.Download{}, err
+	}
+	if dir == "" {
+		dir = filepath.Join(os.TempDir(), "agentbrowser-downloads")
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return contracts.Download{}, fmt.Errorf("download dir: %w", err)
+	}
+
+	wait := b.client.WaitDownload(dir)
+
+	// Trigger first, then wait: the catcher is armed by the call above, and the
+	// download may begin before the click returns.
+	if err := trigger(); err != nil {
+		// A navigation that turns into a download can surface as an error here;
+		// the download may still be on its way, so keep waiting.
+		_ = err
+	}
+
+	done := make(chan *proto.PageDownloadWillBegin, 1)
+	go func() { done <- wait() }()
+
+	select {
+	case info := <-done:
+		if info == nil {
+			return contracts.Download{}, fmt.Errorf("nothing downloaded — did the target produce a file?")
+		}
+		path := filepath.Join(dir, info.GUID)
+		var size int64
+		if st, serr := os.Stat(path); serr == nil {
+			size = st.Size()
+		}
+		name := info.SuggestedFilename
+		if name == "" {
+			name = info.GUID
+		}
+		// Name it what the page suggested. A UUID on disk is useless to a caller
+		// who asked for "receipt.txt", and it is the caller who has to open it.
+		if final := uniquePath(filepath.Join(dir, sanitizeName(name))); final != path {
+			if rerr := os.Rename(path, final); rerr == nil {
+				path = final
+			}
+		}
+		return contracts.Download{Name: name, Path: path, URL: info.URL, Bytes: size}, nil
+	case <-ctx.Done():
+		return contracts.Download{}, fmt.Errorf("download did not finish: %w", ctx.Err())
+	}
+}
+
+// sanitizeName reduces a page-supplied filename to something safe to write.
+func sanitizeName(n string) string {
+	n = filepath.Base(strings.TrimSpace(n))
+	if n == "" || n == "." || n == ".." || n == string(filepath.Separator) {
+		return "download"
+	}
+	return n
+}
+
+// uniquePath avoids overwriting an earlier download of the same name.
+func uniquePath(p string) string {
+	if _, err := os.Stat(p); os.IsNotExist(err) {
+		return p
+	}
+	ext := filepath.Ext(p)
+	base := strings.TrimSuffix(p, ext)
+	for i := 2; i < 1000; i++ {
+		cand := fmt.Sprintf("%s-%d%s", base, i, ext)
+		if _, err := os.Stat(cand); os.IsNotExist(err) {
+			return cand
+		}
+	}
+	return p
+}
+
+// coverOf reads the classification clickPoint appends to an occluder: "0" paint,
+// "1" a route to the same place, "2" a route somewhere else.
+func coverOf(occ string) string {
+	if i := strings.LastIndex(occ, "|"); i >= 0 {
+		return occ[i+1:]
+	}
+	return "2"
+}
+
+// stripCover removes that classification, leaving what to tell the caller.
+func stripCover(occ string) string {
+	if i := strings.LastIndex(occ, "|"); i >= 0 {
+		return occ[:i]
+	}
+	return occ
+}
+
+func (t *LightpandaTab) clickPoint(el *rod.Element) (kind string, x, y float64, occluder string, err error) {
+	res, err := el.Eval(`() => {
+		const r = this.getBoundingClientRect();
+		if (!r.width || !r.height) return 'o:';
+
+		// elementFromPoint stops at a shadow host: for an element inside a web
+		// component it returns the host, not the element. Descend through the
+		// shadow roots to find what is really on top at that point.
+		const probe = (px, py) => {
+			let top = document.elementFromPoint(px, py);
+			for (let i = 0; top && top.shadowRoot && i < 20; i++) {
+				const inner = top.shadowRoot.elementFromPoint(px, py);
+				if (!inner || inner === top) break;
+				top = inner;
+			}
+			return top;
+		};
+		const mine = (top) => {
+			if (!top) return false;
+			if (top === this || this.contains(top) || top.contains(this)) return true;
+			// A host on the chain that reaches this element is how it is reached,
+			// not something laid over it.
+			for (let n = this.getRootNode(); n && n.host; n = n.host.getRootNode()) {
+				if (top === n.host) return true;
+			}
+			return false;
+		};
+		const describe = (top) => {
+			if (!top) return 'something';
+			const label = (top.getAttribute('aria-label') || top.innerText || top.tagName || '')
+				.trim().replace(/\s+/g, ' ').slice(0, 60);
+			return top.tagName.toLowerCase() + ' "' + label + '"';
+		};
+		// Can anyone act on this element? A cover nobody can act on cannot be the
+		// thing the caller meant, so it is not an obstruction — it is just paint.
+		const isInteractive = (n) => {
+			if (!n || n.nodeType !== 1) return false;
+			const tag = n.tagName;
+			if (tag === 'A' || tag === 'BUTTON' || tag === 'SELECT' || tag === 'INPUT' ||
+				tag === 'TEXTAREA' || tag === 'SUMMARY') return true;
+			const role = (n.getAttribute('role') || '').toLowerCase();
+			if (['button','link','menuitem','tab','checkbox','radio','option','switch'].includes(role)) return true;
+			if (n.hasAttribute('onclick') || n.hasAttribute('onmousedown') || n.hasAttribute('onpointerdown')) return true;
+			if (n.hasAttribute('href') || n.hasAttribute('contenteditable')) return true;
+			return false;
+		};
+		const nearestActable = (t) => {
+			for (let n = t; n; ) {
+				if (isInteractive(n)) return n;
+				n = n.parentElement || (n.getRootNode() && n.getRootNode().host);
+				if (n === document.body || n === document) break;
+			}
+			return null;
+		};
+		// What does the cover lead to?
+		//   0  nothing — it is paint, so it cannot be what the caller meant
+		//   1  the same thing this element leads to, so reaching it reaches the target
+		//   2  something else — a real ambiguity, and the one case worth refusing
+		const coverKind = (top) => {
+			const a = nearestActable(top);
+			if (!a) return '0';
+			if (a === this || a.contains(this) || this.contains(a)) return '1';
+			return '2';
+		};
+
+		// The centre first, then interior points that stay clear of the edges.
+		const fx = [0.5, 0.5, 0.5, 0.25, 0.75, 0.25, 0.75, 0.5, 0.5];
+		const fy = [0.5, 0.25, 0.75, 0.5, 0.5, 0.25, 0.75, 0.12, 0.88];
+		let firstBad = '';
+		for (let i = 0; i < fx.length; i++) {
+			const px = r.left + r.width * fx[i];
+			const py = r.top + r.height * fy[i];
+			if (px < 1 || py < 1) continue;
+			const top = probe(px, py);
+			if (mine(top)) {
+				if (i === 0) return 'c';
+				return 'p:' + px.toFixed(1) + ',' + py.toFixed(1);
+			}
+			if (!firstBad) firstBad = describe(top) + '|' + coverKind(top);
+		}
+		return 'o:' + firstBad;
+	}`)
+	if err != nil {
+		return "", 0, 0, "", err
+	}
+	if res == nil {
+		return "c", 0, 0, "", nil
+	}
+	raw := res.Value.Str()
+	switch {
+	case raw == "c":
+		return "c", 0, 0, "", nil
+	case strings.HasPrefix(raw, "p:"):
+		parts := strings.SplitN(strings.TrimPrefix(raw, "p:"), ",", 2)
+		if len(parts) != 2 {
+			return "c", 0, 0, "", nil
+		}
+		px, e1 := strconv.ParseFloat(parts[0], 64)
+		py, e2 := strconv.ParseFloat(parts[1], 64)
+		if e1 != nil || e2 != nil {
+			return "c", 0, 0, "", nil
+		}
+		return "p", px, py, "", nil
+	case strings.HasPrefix(raw, "o:"):
+		return "o", 0, 0, strings.TrimPrefix(raw, "o:"), nil
+	}
+	return "c", 0, 0, "", nil
+}
+
+// ClickAt clicks the element at a point a click would actually land on. It
+// prefers the centre and falls back to an interior point, so a link whose centre
+// happens to sit under a sibling image still works.
+func (t *LightpandaTab) ClickAt(ctx context.Context, el *rod.Element) error {
+	kind, x, y, occ, err := t.clickPoint(el)
+	if err != nil {
+		return err
+	}
+	if kind == "o" {
+		// If the thing on top is not something anyone can act on, it cannot be what
+		// the caller meant — it is paint. Refusing here treated an agent as a person
+		// with a mouse, whose click would land on the overlay and do nothing. An
+		// agent acts on the element, so activate the element itself; the cover then
+		// stops mattering and a whole class of card layouts stops being a dead end.
+		what, cover := stripCover(occ), coverOf(occ)
+		// Refuse only when the cover leads somewhere else. When it is paint, or when
+		// it leads to the same place this element does, the caller's intent is not in
+		// doubt — so act on the element rather than give up.
+		if cover != "2" {
+			if _, err := el.Eval(`() => {
+				if (typeof this.click === 'function') { this.click(); return true; }
+				return false;
+			}`); err == nil {
+				return nil
+			}
+		}
+		return &coveredError{what: what}
+	}
+	if kind == "c" {
+		return el.Click(proto.InputMouseButtonLeft, 1)
+	}
+	pg := el.Page().Context(ctx)
+	if err := pg.Mouse.MoveTo(proto.NewPoint(x, y)); err != nil {
+		return err
+	}
+	return pg.Mouse.Click(proto.InputMouseButtonLeft, 1)
+}
+
+// matchingParen returns the index of the ")" closing the "(" at start, or -1.
+// Parentheses inside string literals are not accounted for; that is acceptable
+// because this is only consulted for scripts that begin with "(".
+func matchingParen(s string, start int) int {
+	depth := 0
+	for i := start; i < len(s); i++ {
+		switch s[i] {
+		case '(':
+			depth++
+		case ')':
+			depth--
+			if depth == 0 {
+				return i
+			}
+		}
+	}
+	return -1
+}
+
+// splitAX parses "ax:role|name", with an optional "#n" for the nth element of
+// that role and name. Two buttons both called "Submit" are different elements,
+// and must be addressable separately or the caller cannot help but misclick.
+func splitAX(id string) (role, name string, nth int) {
+	body := strings.TrimPrefix(id, "ax:")
+	nth = 1
+	if i := strings.LastIndex(body, "#"); i >= 0 {
+		if n, err := strconv.Atoi(body[i+1:]); err == nil {
+			nth = n
+			body = body[:i]
+		}
+	}
+	if nth < 1 {
+		nth = 1
+	}
+	if i := strings.Index(body, "|"); i >= 0 {
+		return body[:i], body[i+1:], nth
+	}
+	return body, "", nth
+}
+
+// findByRoleName locates an element by ARIA role + accessible name using a
+// temporary marker attribute, then clears it.
+// findByRoleName resolves an element from the role and name the accessibility tree
+// reported.
+//
+// It walks the document INCLUDING shadow roots. document.querySelectorAll does not
+// pierce them, so an element inside a web component was invisible to this lookup —
+// which is why a whole class of modern sites could not be acted on. The same rules
+// now apply everywhere: a control is a control whether or not it lives inside a
+// component.
+//
+// It returns the element by reference rather than by re-selecting a marker
+// attribute, because a CSS selector cannot reach into a shadow root either. The
+// first half of that mistake found nothing; the second half would have found the
+// wrong thing.
+func (t *LightpandaTab) findByRoleName(role, name string, nth int) (*rod.Element, error) {
+	js := fmt.Sprintf(`() => {
+		const wantRole = %q, wantName = %q, wantNth = %d;
+		const norm = s => (s || '').trim().replace(/\s+/g, ' ');
+		const all = [];
+		const walk = (root) => {
+			for (const el of root.querySelectorAll('*')) {
+				all.push(el);
+				if (el.shadowRoot) walk(el.shadowRoot);
+			}
+		};
+		walk(document);
+
+		// Prefer an element whose explicit or computed role matches, falling back
+		// to name alone: implicit roles differ between the DOM, where a tag is "a",
+		// and the accessibility tree, where it is "link".
+		const named = all.filter(el =>
+			norm(el.getAttribute('aria-label') || el.textContent || el.value || '') === wantName);
+		let hits = named.filter(el => {
+			const r = el.getAttribute('role') || el.tagName.toLowerCase();
+			return wantRole === '*' || r === wantRole;
+		});
+		if (hits.length === 0) hits = named;
+		return hits[wantNth - 1] || null;
+	}`, role, name, nth)
+
+	res, err := t.Page.Evaluate(&rod.EvalOptions{JS: js, ByValue: false})
+	if err != nil {
+		return nil, err
+	}
+	if res == nil || res.ObjectID == "" {
+		return nil, fmt.Errorf("no element with role=%q name=%q", role, name)
+	}
+	el, err := t.Page.ElementFromObject(res)
+	if err != nil {
+		return nil, err
+	}
+	return el.Timeout(defaultActionTimeout), nil
+}
+
+// cdpHostPort extracts host:port from a ws:// or http:// CDP URL.
+func cdpHostPort(raw string) (string, bool) {
+	for _, scheme := range []string{"ws://", "wss://", "http://", "https://"} {
+		if len(raw) > len(scheme) && raw[:len(scheme)] == scheme {
+			rest := raw[len(scheme):]
+			for i := 0; i < len(rest); i++ {
+				if rest[i] == '/' {
+					return rest[:i], true
+				}
+			}
+			return rest, true
+		}
+	}
+	return "", false
+}
