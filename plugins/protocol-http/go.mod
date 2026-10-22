@@ -6,7 +6,7 @@ require (
 	openwebhands/contracts v0.0.0
 	openwebhands/kernel v0.0.0
 	openwebhands/plugins/protocol-mcp v0.0.0
-	github.com/mark3labs/mcp-go v1.2.1
+	github.com/mark3labs/mcp-go v1.3.0
 )
 
 require (
@@ -15,7 +15,7 @@ require (
 	github.com/santhosh-tekuri/jsonschema/v6 v6.0.2 // indirect
 	github.com/spf13/cast v1.7.1 // indirect
 	github.com/yosida95/uritemplate/v3 v3.0.2 // indirect
-	golang.org/x/text v0.14.0 // indirect
+	golang.org/x/text v0.19.0 // indirect
 )
 
 replace openwebhands/contracts => ../../contracts

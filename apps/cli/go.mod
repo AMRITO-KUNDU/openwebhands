@@ -3,31 +3,32 @@ module openwebhands/apps/cli
 go 1.25.5
 
 require (
+	github.com/go-rod/rod v0.116.2
+	github.com/mark3labs/mcp-go v1.3.0
 	openwebhands/contracts v0.0.0
 	openwebhands/kernel v0.0.0
+	openwebhands/plugins/action-auth v0.0.0
 	openwebhands/plugins/action-click v0.0.0
 	openwebhands/plugins/action-fill v0.0.0
 	openwebhands/plugins/action-form v0.0.0
-	openwebhands/plugins/action-auth v0.0.0
 	openwebhands/plugins/action-navigate v0.0.0
-	openwebhands/plugins/dispatcher-default v0.0.0
 	openwebhands/plugins/browser-lightpanda v0.0.0
 	openwebhands/plugins/captcha-solver v0.0.0
+	openwebhands/plugins/dispatcher-default v0.0.0
 	openwebhands/plugins/extract-trafilatura v0.0.0
 	openwebhands/plugins/mapper-zerodom v0.0.0
-	openwebhands/plugins/observer-network v0.0.0
-	openwebhands/plugins/observer-events v0.0.0
 	openwebhands/plugins/observer-audit v0.0.0
+	openwebhands/plugins/observer-events v0.0.0
 	openwebhands/plugins/observer-metrics v0.0.0
-	openwebhands/plugins/session-state v0.0.0
-	openwebhands/plugins/protocol-mcp v0.0.0
+	openwebhands/plugins/observer-network v0.0.0
 	openwebhands/plugins/protocol-http v0.0.0
+	openwebhands/plugins/protocol-mcp v0.0.0
 	openwebhands/plugins/protocol-socket v0.0.0
-	github.com/go-rod/rod v0.116.0
-	github.com/mark3labs/mcp-go v1.2.1
+	openwebhands/plugins/session-state v0.0.0
 )
 
 require (
+	github.com/goccy/go-yaml v1.19.2 // indirect
 	github.com/google/jsonschema-go v0.4.2 // indirect
 	github.com/google/uuid v1.6.0 // indirect
 	github.com/santhosh-tekuri/jsonschema/v6 v6.0.2 // indirect
@@ -35,10 +36,10 @@ require (
 	github.com/yosida95/uritemplate/v3 v3.0.2 // indirect
 	github.com/ysmood/fetchup v0.2.3 // indirect
 	github.com/ysmood/goob v0.4.0 // indirect
-	github.com/ysmood/got v0.34.1 // indirect
+	github.com/ysmood/got v0.40.0 // indirect
 	github.com/ysmood/gson v0.7.3 // indirect
-	github.com/ysmood/leakless v0.8.0 // indirect
-	golang.org/x/text v0.14.0 // indirect
+	github.com/ysmood/leakless v0.9.0 // indirect
+	golang.org/x/text v0.19.0 // indirect
 )
 
 replace openwebhands/contracts => ../../contracts
@@ -84,3 +85,5 @@ replace openwebhands/plugins/protocol-http => ../../plugins/protocol-http
 replace openwebhands/plugins/protocol-socket => ../../plugins/protocol-socket
 
 replace openwebhands/plugins/protocol-stdio => ../../plugins/protocol-stdio
+
+replace golang.org/x/text => github.com/golang/text v0.19.0

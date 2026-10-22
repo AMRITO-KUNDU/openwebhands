@@ -17,6 +17,8 @@ import (
 	"syscall"
 	"time"
 
+	yaml "github.com/goccy/go-yaml"
+
 	"openwebhands/contracts"
 	"openwebhands/kernel"
 	browser "openwebhands/plugins/browser-lightpanda"
@@ -95,101 +97,86 @@ func defaults() Config {
 	}
 }
 
-// stripComment removes a trailing inline comment from a config value.
-//
-// The shipped config.yaml annotates every value — "cdp_url: ws://... # where it
-// listens" — and without this the annotation is read as part of the value, so the
-// URL becomes unresolvable and the file is worse than useless. A quoted value is
-// taken literally, so a secret containing a hash survives.
-func stripComment(v string) string {
-	v = strings.TrimSpace(v)
-	if len(v) > 0 && (v[0] == '"' || v[0] == '\'') {
-		if end := strings.IndexByte(v[1:], v[0]); end >= 0 {
-			return v[1 : 1+end]
-		}
-		return strings.Trim(v, "\"'")
-	}
-	cut := len(v)
-	for _, marker := range []string{" #", "\t#"} {
-		if i := strings.Index(v, marker); i >= 0 && i < cut {
-			cut = i
-		}
-	}
-	return strings.TrimSpace(v[:cut])
+// fileConfig mirrors config.yaml. Every field is a pointer so that a key which
+// is absent stays distinguishable from one set to its zero value — "no opinion"
+// versus "explicitly off".
+type fileConfig struct {
+	BrowserMode          *string `yaml:"browser_mode"`
+	CDPURL               *string `yaml:"cdp_url"`
+	PinchTabURL          *string `yaml:"pinchtab_url"`
+	Headless             *bool   `yaml:"headless"`
+	MetricsPort          *int    `yaml:"metrics_port"`
+	Mode                 *string `yaml:"mode"`
+	Proxy                *string `yaml:"proxy"`
+	ProxyURL             *string `yaml:"proxy_url"`
+	UserAgent            *string `yaml:"user_agent"`
+	Stealth              *bool   `yaml:"stealth"`
+	MaxWorkspaces        *int    `yaml:"max_workspaces"`
+	WorkspaceIdleMinutes *int    `yaml:"workspace_idle_minutes"`
+	HTTPToken            *string `yaml:"http_token"`
+	Tokens               *string `yaml:"tokens"`
+	TLSCert              *string `yaml:"tls_cert"`
+	TLSKey               *string `yaml:"tls_key"`
+	AllowLocalhost       *bool   `yaml:"allow_localhost"`
+	MaxRequestsPerMinute *int    `yaml:"max_requests_per_minute"`
+	MaxConcurrent        *int    `yaml:"max_concurrent"`
+	Profile              *string `yaml:"profile"`
+	Record               *bool   `yaml:"record"`
 }
 
+// applyFile reads config.yaml over the defaults. A real YAML parser does the
+// reading now: the hand-rolled line splitter this replaces could not tell a
+// quoted value from a trailing comment without a special case for each, and it
+// had already missed a key — the shipped file says `proxy_url`, while the parser
+// looked for `proxy`, so a proxy set in the file silently did nothing.
 func (c *Config) applyFile(path string) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return
 	}
-	for _, line := range strings.Split(string(data), "\n") {
-		line = strings.TrimSpace(line)
-		if line == "" || strings.HasPrefix(line, "#") || strings.HasPrefix(line, "-") {
-			continue
-		}
-		if line[0] == ' ' || line[0] == '\t' {
-			continue
-		}
-		parts := strings.SplitN(line, ":", 2)
-		if len(parts) != 2 {
-			continue
-		}
-		key := strings.TrimSpace(parts[0])
-		val := stripComment(parts[1])
-		switch key {
-		case "browser_mode":
-			c.BrowserMode = val
-		case "cdp_url":
-			c.CDPURL = val
-		case "pinchtab_url":
-			c.PinchTabURL = val
-		case "headless":
-			c.Headless = val == "true"
-		case "metrics_port":
-			if n, err := strconv.Atoi(val); err == nil {
-				c.MetricsPort = n
-			}
-		case "mode":
-			c.Mode = val
-		case "proxy":
-			c.Proxy = val
-		case "user_agent":
-			c.UserAgent = val
-		case "stealth":
-			c.Stealth = val == "true"
-		case "max_workspaces":
-			if n, err := strconv.Atoi(val); err == nil {
-				c.MaxWorkspaces = n
-			}
-		case "workspace_idle_minutes":
-			if n, err := strconv.Atoi(val); err == nil {
-				c.WorkspaceIdleMinutes = n
-			}
-		case "http_token":
-			c.HTTPToken = val
-		case "tokens":
-			c.Tokens = parseTokens(val)
-		case "tls_cert":
-			c.TLSCert = val
-		case "tls_key":
-			c.TLSKey = val
-		case "allow_localhost":
-			c.AllowLocalhost = val == "true"
-		case "max_requests_per_minute":
-			if n, err := strconv.Atoi(val); err == nil {
-				c.MaxRequestsPerMinute = n
-			}
-		case "max_concurrent":
-			if n, err := strconv.Atoi(val); err == nil {
-				c.MaxConcurrent = n
-			}
-		case "profile":
-			c.Profile = val
-		case "record":
-			c.Record = val == "true"
+	var f fileConfig
+	if err := yaml.Unmarshal(data, &f); err != nil {
+		log.Printf("config %s: %v — using defaults", path, err)
+		return
+	}
+	setStr := func(dst *string, v *string) {
+		if v != nil {
+			*dst = *v
 		}
 	}
+	setInt := func(dst *int, v *int) {
+		if v != nil {
+			*dst = *v
+		}
+	}
+	setBool := func(dst *bool, v *bool) {
+		if v != nil {
+			*dst = *v
+		}
+	}
+	setStr(&c.BrowserMode, f.BrowserMode)
+	setStr(&c.CDPURL, f.CDPURL)
+	setStr(&c.PinchTabURL, f.PinchTabURL)
+	setBool(&c.Headless, f.Headless)
+	setInt(&c.MetricsPort, f.MetricsPort)
+	setStr(&c.Mode, f.Mode)
+	setStr(&c.Proxy, f.Proxy)
+	setStr(&c.Proxy, f.ProxyURL) // the key the shipped config.yaml actually uses
+	setStr(&c.UserAgent, f.UserAgent)
+	setBool(&c.Stealth, f.Stealth)
+	setInt(&c.MaxWorkspaces, f.MaxWorkspaces)
+	setInt(&c.WorkspaceIdleMinutes, f.WorkspaceIdleMinutes)
+	setStr(&c.HTTPToken, f.HTTPToken)
+	if f.Tokens != nil {
+		c.Tokens = parseTokens(*f.Tokens)
+	}
+	setStr(&c.TLSCert, f.TLSCert)
+	setStr(&c.TLSKey, f.TLSKey)
+	setBool(&c.AllowLocalhost, f.AllowLocalhost)
+	setInt(&c.MaxRequestsPerMinute, f.MaxRequestsPerMinute)
+	setInt(&c.MaxConcurrent, f.MaxConcurrent)
+	setStr(&c.Profile, f.Profile)
+	setBool(&c.Record, f.Record)
 }
 
 func (c *Config) applyEnv() {
