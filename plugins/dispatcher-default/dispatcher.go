@@ -131,6 +131,15 @@ func (d *Dispatcher) Click(ctx context.Context, tab contracts.Tab, handle string
 	})
 }
 
+// Hover implements contracts.ActionDispatcher.Hover.
+func (d *Dispatcher) Hover(ctx context.Context, tab contracts.Tab, handle string) (contracts.ActionResult, error) {
+	return d.withHeal(ctx, tab, handle, func(h string) (contracts.ActionResult, error) {
+		return d.withDelta(ctx, tab, func() (contracts.ActionResult, error) {
+			return d.ClickAction.Hover(ctx, tab, h)
+		})
+	})
+}
+
 // Drag implements contracts.ActionDispatcher.Drag.
 func (d *Dispatcher) Drag(ctx context.Context, tab contracts.Tab, handle string, dx, dy float64) (contracts.ActionResult, error) {
 	return d.withHeal(ctx, tab, handle, func(h string) (contracts.ActionResult, error) {

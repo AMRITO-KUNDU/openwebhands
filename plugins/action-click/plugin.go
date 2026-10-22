@@ -73,3 +73,25 @@ func (a *ClickAction) Drag(ctx context.Context, tab contracts.Tab, handle string
 	}
 	return contracts.ActionResult{OK: true, Message: fmt.Sprintf("dragged by %.0f,%.0f", dx, dy)}, nil
 }
+
+// Hover moves the pointer over an element without pressing — for menus,
+// tooltips and hover-only submenus.
+func (a *ClickAction) Hover(ctx context.Context, tab contracts.Tab, handle string) (contracts.ActionResult, error) {
+	lt, ok := tab.(*browser.CDPTab)
+	if !ok {
+		return contracts.ActionResult{OK: false, Message: "tab is not a CDPTab"}, nil
+	}
+	identifier, ok := a.HandleMap[handle]
+	if !ok {
+		return contracts.ActionResult{OK: false, Message: "handle not found"}, nil
+	}
+	if err := lt.Ensure(ctx); err != nil {
+		return contracts.ActionResult{OK: false, Message: err.Error()}, err
+	}
+	if err := lt.Act(ctx, identifier, func(el *rod.Element) error {
+		return lt.Hover(ctx, el)
+	}); err != nil {
+		return contracts.ActionResult{OK: false, Message: err.Error()}, nil
+	}
+	return contracts.ActionResult{OK: true, Message: "hovered"}, nil
+}

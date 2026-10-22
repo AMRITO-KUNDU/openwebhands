@@ -156,11 +156,10 @@ func (m *ZeroDOMMapper) liveSnapshot(ctx context.Context, lt *browser.CDPTab) li
 			}
 		}
 		for k, ni := range doc.Layout.NodeIndex {
-			if k >= len(doc.Layout.PaintOrders) {
-				continue
-			}
-			if id, ok := at(ni); ok {
-				ls.paint[id] = doc.Layout.PaintOrders[k]
+			if k < len(doc.Layout.PaintOrders) {
+				if id, ok := at(ni); ok {
+					ls.paint[id] = doc.Layout.PaintOrders[k]
+				}
 			}
 		}
 	}

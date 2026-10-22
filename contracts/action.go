@@ -11,6 +11,10 @@ type ActionDispatcher interface {
 	// target all need this: they react to a sequence of moves between a press and
 	// a release, and a click does nothing to them.
 	Drag(ctx context.Context, tab Tab, handle string, dx, dy float64) (ActionResult, error)
+	// Hover moves the pointer over an element without pressing. Menus, tooltips
+	// and navigation that only open on hover are unreachable by a click — the
+	// click either navigates away or does nothing at all.
+	Hover(ctx context.Context, tab Tab, handle string) (ActionResult, error)
 	Navigate(ctx context.Context, tab Tab, url string) (ActionResult, error)
 
 	// Form controls.

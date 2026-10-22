@@ -196,6 +196,20 @@ func (p *MCPProtocol) buildServer() *mcp.Server {
 	})
 
 	// browser_navigate
+	// browser_hover
+	s.AddTool(tool("browser_hover", "Move the pointer over an element without pressing. Use it for menus, tooltips and hover-only submenus — things that open on hover and that a click cannot reach. Prefer `target`; then call browser_look to see what appeared.", str("target", "The element's visible name, e.g. \"Products\""), str("handle", "Element handle from browser_look or browser_map")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		handle, err := p.elementFor(ctx, req)
+		if err != nil {
+			return nil, err
+		}
+		result, err := p.wsFor(ctx).Dispatcher().Hover(ctx, p.wsFor(ctx).Tab(), handle)
+		if err != nil {
+			return nil, err
+		}
+		p.publish("action.after", map[string]any{"action": "hover", "handle": handle, "ok": result.OK})
+		return textResult(resultText(result)), nil
+	})
+
 	// browser_drag
 	s.AddTool(tool("browser_drag", "Drag an element by a number of pixels — for sliders, drag handles, sortable rows and drag-and-drop targets. These ignore a click: they need a press, a move and a release. Prefer `target`. `dx` is pixels right (negative moves left), `dy` pixels down (negative moves up).", str("target", "The element's visible name, e.g. \"Volume\""), str("handle", "Element handle from browser_look or browser_map"), numReq("dx", "Pixels to move horizontally (negative moves left)"), numReq("dy", "Pixels to move vertically (negative moves up)")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		handle, err := p.elementFor(ctx, req)

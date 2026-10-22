@@ -1636,6 +1636,57 @@ func stripCover(occ string) string {
 	return occ
 }
 
+// Hover moves the pointer over an element without pressing, and leaves it there.
+// A menu, a tooltip, a hover-only submenu and a nav that expands on hover all
+// need this: a click on the trigger either navigates away or does nothing.
+//
+// The pointer arrives in two small moves rather than one jump, because many menus
+// open on a mouseover that a single teleport does not produce, and a short pause
+// is left after each so the page can react before the caller looks again.
+func (t *CDPTab) Hover(ctx context.Context, el *rod.Element) error {
+	if err := el.ScrollIntoView(); err != nil {
+		return err
+	}
+	res, err := el.Eval(`() => {
+		const r = this.getBoundingClientRect();
+		return (r.width && r.height) ? [r.left + r.width / 2, r.top + r.height / 2] : null;
+	}`)
+	if err != nil {
+		return err
+	}
+	if res == nil {
+		return fmt.Errorf("nothing to hover: the element has no box")
+	}
+	pt := res.Value.Arr()
+	if len(pt) < 2 {
+		return fmt.Errorf("nothing to hover: the element has no box")
+	}
+	x, y := pt[0].Num(), pt[1].Num()
+	page := el.Page()
+	move := func(px, py float64) error {
+		return proto.InputDispatchMouseEvent{Type: "mouseMoved", X: px, Y: py}.Call(page)
+	}
+	// A move onto the element, then a one-pixel nudge, which is what fires
+	// mouseenter/mouseover on menus that ignore a stationary pointer.
+	if err := move(x, y); err != nil {
+		return err
+	}
+	select {
+	case <-time.After(120 * time.Millisecond):
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	if err := move(x+1, y+1); err != nil {
+		return err
+	}
+	select {
+	case <-time.After(120 * time.Millisecond):
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	return nil
+}
+
 // Drag presses the pointer on an element and moves it by (dx, dy) before
 // releasing. Sliders, drag handles, sortable rows and drag-and-drop targets react
 // to a sequence of moves between a press and a release — a click is a press and a

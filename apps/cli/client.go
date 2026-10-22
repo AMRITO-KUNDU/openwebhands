@@ -189,6 +189,10 @@ func buildRequest(verb string, rest []string) socket.Request {
 		if len(pos) > 0 {
 			req.Args["url"] = pos[0]
 		}
+	case "hover", "click", "submit":
+		if len(pos) > 0 {
+			req.Args["ref"] = pos[0]
+		}
 	case "drag":
 		if len(pos) > 0 {
 			req.Args["ref"] = pos[0]
@@ -202,10 +206,6 @@ func buildRequest(verb string, rest []string) socket.Request {
 			if f, err := strconv.ParseFloat(pos[2], 64); err == nil {
 				req.Args["dy"] = f
 			}
-		}
-	case "click", "submit":
-		if len(pos) > 0 {
-			req.Args["ref"] = pos[0]
 		}
 	case "download":
 		if len(pos) > 0 {

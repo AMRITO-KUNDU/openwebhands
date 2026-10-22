@@ -329,6 +329,13 @@ func (p *Protocol) dispatch(ctx context.Context, req Request) Response {
 		}
 		res, err := p.wsFor(ctx).Dispatcher().Click(ctx, p.wsFor(ctx).Tab(), ref)
 		return p.action(res, err, "clicked")
+	case "hover":
+		ref, err := p.elementRef(ctx, req)
+		if err != nil {
+			return Response{Err: err.Error()}
+		}
+		res, err := p.wsFor(ctx).Dispatcher().Hover(ctx, p.wsFor(ctx).Tab(), ref)
+		return p.action(res, err, "hovered")
 	case "drag":
 		ref, err := p.elementRef(ctx, req)
 		if err != nil {
