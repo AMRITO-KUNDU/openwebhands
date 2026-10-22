@@ -8,6 +8,7 @@ require (
 )
 
 require (
+	github.com/cenkalti/backoff/v7 v7.0.1 // indirect
 	github.com/ysmood/fetchup v0.2.3 // indirect
 	github.com/ysmood/goob v0.4.0 // indirect
 	github.com/ysmood/got v0.40.0 // indirect
@@ -16,3 +17,5 @@ require (
 )
 
 replace openwebhands/contracts => ../../contracts
+
+replace golang.org/x/text => github.com/golang/text v0.19.0

@@ -13,6 +13,7 @@ package captcha
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -22,8 +23,13 @@ import (
 	"strings"
 	"time"
 
+	backoff "github.com/cenkalti/backoff/v7"
 	"openwebhands/contracts"
 )
+
+// errNotReady is the solver's "still working" answer. It means ask again, which
+// is what the backoff loop treats any plain error as.
+var errNotReady = errors.New("solver did not answer in time")
 
 // Solver implements contracts.Captcha against a 2Captcha-compatible endpoint.
 type Solver struct {
@@ -174,33 +180,37 @@ func (s *Solver) request(ctx context.Context, c challenge) (string, error) {
 
 	// Poll. A reCAPTCHA usually lands in 10-30 seconds; the bound keeps a hung
 	// solver from hanging the caller.
-	deadline := time.Now().Add(150 * time.Second)
-	for time.Now().Before(deadline) {
-		select {
-		case <-ctx.Done():
-			return "", ctx.Err()
-		case <-time.After(5 * time.Second):
-		}
+	var token string
+	op := func() (struct{}, error) {
 		q := url.Values{"key": {s.apiKey}, "action": {"get"}, "id": {sub.Request}, "json": {"1"}}
 		body, err := s.post(ctx, s.base+"/res.php", q)
 		if err != nil {
-			return "", err
+			return struct{}{}, err
 		}
 		var res struct {
 			Status  int    `json:"status"`
 			Request string `json:"request"`
 		}
 		if err := json.Unmarshal(body, &res); err != nil {
-			return "", fmt.Errorf("solver poll: %w", err)
+			return struct{}{}, fmt.Errorf("solver poll: %w", err)
 		}
 		if res.Status == 1 {
-			return res.Request, nil
+			token = res.Request
+			return struct{}{}, nil
 		}
 		if res.Request != "CAPCHA_NOT_READY" && res.Request != "CAPTCHA_NOT_READY" {
-			return "", fmt.Errorf("solver error: %s", res.Request)
+			// A real refusal: asking again will get the same answer.
+			return struct{}{}, backoff.Permanent(fmt.Errorf("solver error: %s", res.Request))
 		}
+		return struct{}{}, errNotReady
 	}
-	return "", fmt.Errorf("solver did not answer in time")
+	_, err = backoff.Retry(ctx, op,
+		backoff.WithBackOff(backoff.NewConstantBackOff(5*time.Second)),
+		backoff.WithMaxElapsedTime(150*time.Second))
+	if err != nil {
+		return "", err
+	}
+	return token, nil
 }
 
 func (s *Solver) post(ctx context.Context, endpoint string, form url.Values) ([]byte, error) {

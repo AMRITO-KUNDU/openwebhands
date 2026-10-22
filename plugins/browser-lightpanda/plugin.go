@@ -22,6 +22,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	backoff "github.com/cenkalti/backoff/v7"
 	"github.com/go-rod/rod"
 	"github.com/go-rod/rod/lib/launcher"
 	"github.com/go-rod/rod/lib/launcher/flags"
@@ -1129,26 +1130,26 @@ func (e *coveredError) Error() string {
 }
 
 func retry(ctx context.Context, attempts int, fn func() error) error {
-	var lastErr error
-	for i := 0; i < attempts; i++ {
-		if i > 0 {
-			select {
-			case <-time.After(time.Duration(150*i) * time.Millisecond):
-			case <-ctx.Done():
-				return ctx.Err()
-			}
+	op := func() (struct{}, error) {
+		err := fn()
+		var ce *coveredError
+		if errors.As(err, &ce) {
+			// Retrying cannot uncover it, so stop now rather than spend the budget.
+			return struct{}{}, backoff.Permanent(err)
 		}
-		if err := fn(); err != nil {
-			var ce *coveredError
-			if errors.As(err, &ce) {
-				return err // retrying cannot uncover it
-			}
-			lastErr = err
-			continue
-		}
+		return struct{}{}, err
+	}
+	b := backoff.NewExponentialBackOff()
+	b.InitialInterval = 150 * time.Millisecond
+	_, err := backoff.Retry(ctx, op, backoff.WithBackOff(b), backoff.WithMaxTries(uint(attempts)))
+	if err == nil {
 		return nil
 	}
-	return fmt.Errorf("after %d attempts: %w", attempts, lastErr)
+	var ce *coveredError
+	if errors.As(err, &ce) {
+		return err
+	}
+	return fmt.Errorf("after %d attempts: %w", attempts, err)
 }
 
 // ResolveElement turns a stored handle identifier into a rod element. Handles:

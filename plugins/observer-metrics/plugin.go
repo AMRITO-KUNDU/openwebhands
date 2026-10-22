@@ -1,17 +1,16 @@
-// Package metrics observes bus events and exposes them in Prometheus text
-// format over HTTP. It is deliberately dependency-free; swapping in the
-// OpenTelemetry SDK later means replacing this one plugin, not the core.
+// Package metrics observes bus events and exposes them as Prometheus metrics over
+// HTTP. The exposition is prometheus/client_golang's job — the text format, the
+// label escaping and the histograms — so this plugin only records and registers.
 package metrics
 
 import (
 	"context"
 	"fmt"
 	"net/http"
-	"sort"
-	"strings"
-	"sync"
 	"time"
 
+	"github.com/prometheus/client_golang/prometheus"
+	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"openwebhands/contracts"
 	"openwebhands/kernel"
 )
@@ -22,13 +21,12 @@ type Observer struct {
 	port    int
 	started time.Time
 	srv     *http.Server
+	reg     *prometheus.Registry
 
-	mu       sync.Mutex
-	counts   map[string]int64 // topic -> count
-	calls    map[string]int64 // "tool|status" -> count
-	durSum   map[string]float64
-	durCount map[string]int64
-	tokens   map[string]int64 // tool -> tokens
+	events     *prometheus.CounterVec
+	toolCalls  *prometheus.CounterVec
+	toolDur    *prometheus.HistogramVec
+	toolTokens *prometheus.CounterVec
 }
 
 // New creates a metrics observer that listens on the given port.
@@ -36,15 +34,40 @@ func New(port int) *Observer {
 	if port <= 0 {
 		port = 9090
 	}
-	return &Observer{
-		port:     port,
-		started:  time.Now(),
-		counts:   map[string]int64{},
-		calls:    map[string]int64{},
-		durSum:   map[string]float64{},
-		durCount: map[string]int64{},
-		tokens:   map[string]int64{},
-	}
+	o := &Observer{port: port, started: time.Now(), reg: prometheus.NewRegistry()}
+
+	o.events = prometheus.NewCounterVec(prometheus.CounterOpts{
+		Name: "openwebhands_events_total",
+		Help: "Bus events observed, by topic.",
+	}, []string{"topic"})
+
+	o.toolCalls = prometheus.NewCounterVec(prometheus.CounterOpts{
+		Name: "openwebhands_tool_calls_total",
+		Help: "MCP tool calls, by tool and status.",
+	}, []string{"tool", "status"})
+
+	o.toolDur = prometheus.NewHistogramVec(prometheus.HistogramOpts{
+		Name:    "openwebhands_tool_duration_seconds",
+		Help:    "Time spent in a tool call.",
+		Buckets: prometheus.DefBuckets,
+	}, []string{"tool"})
+
+	o.toolTokens = prometheus.NewCounterVec(prometheus.CounterOpts{
+		Name: "openwebhands_tool_tokens_total",
+		Help: "Approximate tokens returned, by tool.",
+	}, []string{"tool"})
+
+	o.reg.MustRegister(
+		o.events,
+		o.toolCalls,
+		o.toolDur,
+		o.toolTokens,
+		prometheus.NewGaugeFunc(prometheus.GaugeOpts{
+			Name: "openwebhands_uptime_seconds",
+			Help: "Process uptime.",
+		}, func() float64 { return time.Since(o.started).Seconds() }),
+	)
+	return o
 }
 
 func (o *Observer) Name() string { return "observer-metrics" }
@@ -75,7 +98,7 @@ func (o *Observer) Start(ctx context.Context) error {
 	}
 
 	mux := http.NewServeMux()
-	mux.HandleFunc("/metrics", o.handleMetrics)
+	mux.Handle("/metrics", promhttp.HandlerFor(o.reg, promhttp.HandlerOpts{}))
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprintln(w, "ok")
 	})
@@ -96,9 +119,7 @@ func (o *Observer) Stop(ctx context.Context) error {
 }
 
 func (o *Observer) inc(topic string) {
-	o.mu.Lock()
-	o.counts[topic]++
-	o.mu.Unlock()
+	o.events.WithLabelValues(topic).Inc()
 }
 
 // observeToolCall records latency, status and tokens for a single tool call.
@@ -111,69 +132,9 @@ func (o *Observer) observeToolCall(e contracts.Event) {
 	if status == "" {
 		status = "ok"
 	}
-	durMs := float64(toInt64(e.Payload["duration_ms"]))
-	toks := toInt64(e.Payload["tokens"])
-
-	o.mu.Lock()
-	o.calls[tool+"|"+status]++
-	o.durSum[tool] += durMs
-	o.durCount[tool]++
-	o.tokens[tool] += toks
-	o.mu.Unlock()
-}
-
-func (o *Observer) handleMetrics(w http.ResponseWriter, r *http.Request) {
-	o.mu.Lock()
-	defer o.mu.Unlock()
-
-	var sb strings.Builder
-
-	sb.WriteString("# HELP openwebhands_events_total Bus events observed, by topic.\n")
-	sb.WriteString("# TYPE openwebhands_events_total counter\n")
-	for _, k := range sortedKeys(o.counts) {
-		fmt.Fprintf(&sb, "openwebhands_events_total{topic=%q} %d\n", k, o.counts[k])
-	}
-
-	sb.WriteString("# HELP openwebhands_tool_calls_total MCP tool calls, by tool and status.\n")
-	sb.WriteString("# TYPE openwebhands_tool_calls_total counter\n")
-	for _, k := range sortedKeys(o.calls) {
-		parts := strings.SplitN(k, "|", 2)
-		fmt.Fprintf(&sb, "openwebhands_tool_calls_total{tool=%q,status=%q} %d\n", parts[0], parts[1], o.calls[k])
-	}
-
-	sb.WriteString("# HELP openwebhands_tool_duration_seconds_sum Total time spent in a tool.\n")
-	sb.WriteString("# TYPE openwebhands_tool_duration_seconds_sum counter\n")
-	for _, tool := range sortedKeys(o.durSum) {
-		fmt.Fprintf(&sb, "openwebhands_tool_duration_seconds_sum{tool=%q} %.3f\n", tool, o.durSum[tool]/1000.0)
-	}
-
-	sb.WriteString("# HELP openwebhands_tool_duration_seconds_count Number of timed tool calls.\n")
-	sb.WriteString("# TYPE openwebhands_tool_duration_seconds_count counter\n")
-	for _, tool := range sortedKeys(o.durCount) {
-		fmt.Fprintf(&sb, "openwebhands_tool_duration_seconds_count{tool=%q} %d\n", tool, o.durCount[tool])
-	}
-
-	sb.WriteString("# HELP openwebhands_tool_tokens_total Approximate tokens returned, by tool.\n")
-	sb.WriteString("# TYPE openwebhands_tool_tokens_total counter\n")
-	for _, tool := range sortedKeys(o.tokens) {
-		fmt.Fprintf(&sb, "openwebhands_tool_tokens_total{tool=%q} %d\n", tool, o.tokens[tool])
-	}
-
-	sb.WriteString("# HELP openwebhands_uptime_seconds Process uptime.\n")
-	sb.WriteString("# TYPE openwebhands_uptime_seconds gauge\n")
-	fmt.Fprintf(&sb, "openwebhands_uptime_seconds %.0f\n", time.Since(o.started).Seconds())
-
-	w.Header().Set("Content-Type", "text/plain; version=0.0.4")
-	fmt.Fprint(w, sb.String())
-}
-
-func sortedKeys[V any](m map[string]V) []string {
-	keys := make([]string, 0, len(m))
-	for k := range m {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	return keys
+	o.toolCalls.WithLabelValues(tool, status).Inc()
+	o.toolDur.WithLabelValues(tool).Observe(float64(toInt64(e.Payload["duration_ms"])) / 1000.0)
+	o.toolTokens.WithLabelValues(tool).Add(float64(toInt64(e.Payload["tokens"])))
 }
 
 func toInt64(v any) int64 {
