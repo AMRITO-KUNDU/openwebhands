@@ -196,6 +196,20 @@ func (p *MCPProtocol) buildServer() *mcp.Server {
 	})
 
 	// browser_navigate
+	// browser_drag
+	s.AddTool(tool("browser_drag", "Drag an element by a number of pixels — for sliders, drag handles, sortable rows and drag-and-drop targets. These ignore a click: they need a press, a move and a release. Prefer `target`. `dx` is pixels right (negative moves left), `dy` pixels down (negative moves up).", str("target", "The element's visible name, e.g. \"Volume\""), str("handle", "Element handle from browser_look or browser_map"), numReq("dx", "Pixels to move horizontally (negative moves left)"), numReq("dy", "Pixels to move vertically (negative moves up)")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		handle, err := p.elementFor(ctx, req)
+		if err != nil {
+			return nil, err
+		}
+		result, err := p.wsFor(ctx).Dispatcher().Drag(ctx, p.wsFor(ctx).Tab(), handle, argFloat(req, "dx"), argFloat(req, "dy"))
+		if err != nil {
+			return nil, err
+		}
+		p.publish("action.after", map[string]any{"action": "drag", "handle": handle, "ok": result.OK})
+		return textResult(resultText(result)), nil
+	})
+
 	s.AddTool(tool("browser_navigate", "Navigate to a URL. Returns the new page URL and title.", req("url", "URL to navigate to")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		url := argStr(req, "url")
 		if url == "" {

@@ -2,6 +2,7 @@ package click
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/go-rod/rod"
 	"openwebhands/contracts"
@@ -49,4 +50,26 @@ func (a *ClickAction) Click(ctx context.Context, tab contracts.Tab, handle strin
 		return contracts.ActionResult{OK: true, Message: "clicked — followed a new tab to " + url}, nil
 	}
 	return contracts.ActionResult{OK: true, Message: "clicked"}, nil
+}
+
+// Drag drags an element by (dx, dy) pixels — for a slider, a drag handle, a
+// sortable row or a drag-and-drop target.
+func (a *ClickAction) Drag(ctx context.Context, tab contracts.Tab, handle string, dx, dy float64) (contracts.ActionResult, error) {
+	lt, ok := tab.(*browser.CDPTab)
+	if !ok {
+		return contracts.ActionResult{OK: false, Message: "tab is not a CDPTab"}, nil
+	}
+	identifier, ok := a.HandleMap[handle]
+	if !ok {
+		return contracts.ActionResult{OK: false, Message: "handle not found"}, nil
+	}
+	if err := lt.Ensure(ctx); err != nil {
+		return contracts.ActionResult{OK: false, Message: err.Error()}, err
+	}
+	if err := lt.Act(ctx, identifier, func(el *rod.Element) error {
+		return lt.Drag(ctx, el, dx, dy)
+	}); err != nil {
+		return contracts.ActionResult{OK: false, Message: err.Error()}, nil
+	}
+	return contracts.ActionResult{OK: true, Message: fmt.Sprintf("dragged by %.0f,%.0f", dx, dy)}, nil
 }

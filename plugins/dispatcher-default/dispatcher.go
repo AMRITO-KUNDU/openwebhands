@@ -131,6 +131,15 @@ func (d *Dispatcher) Click(ctx context.Context, tab contracts.Tab, handle string
 	})
 }
 
+// Drag implements contracts.ActionDispatcher.Drag.
+func (d *Dispatcher) Drag(ctx context.Context, tab contracts.Tab, handle string, dx, dy float64) (contracts.ActionResult, error) {
+	return d.withHeal(ctx, tab, handle, func(h string) (contracts.ActionResult, error) {
+		return d.withDelta(ctx, tab, func() (contracts.ActionResult, error) {
+			return d.ClickAction.Drag(ctx, tab, h, dx, dy)
+		})
+	})
+}
+
 // Navigate implements contracts.ActionDispatcher.Navigate.
 func (d *Dispatcher) Navigate(ctx context.Context, tab contracts.Tab, url string) (contracts.ActionResult, error) {
 	return d.withDelta(ctx, tab, func() (contracts.ActionResult, error) {

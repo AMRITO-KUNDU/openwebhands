@@ -1636,6 +1636,63 @@ func stripCover(occ string) string {
 	return occ
 }
 
+// Drag presses the pointer on an element and moves it by (dx, dy) before
+// releasing. Sliders, drag handles, sortable rows and drag-and-drop targets react
+// to a sequence of moves between a press and a release — a click is a press and a
+// release at one point, which they ignore.
+//
+// The move is dispatched in steps with a short pause between them, because a page
+// watching for a drag reads the intermediate points: one jump from start to end
+// is often discarded as a stray move rather than accepted as a drag.
+func (t *CDPTab) Drag(ctx context.Context, el *rod.Element, dx, dy float64) error {
+	if err := el.ScrollIntoView(); err != nil {
+		return err
+	}
+	res, err := el.Eval(`() => {
+		const r = this.getBoundingClientRect();
+		return (r.width && r.height) ? [r.left + r.width / 2, r.top + r.height / 2] : null;
+	}`)
+	if err != nil {
+		return err
+	}
+	if res == nil {
+		return fmt.Errorf("nothing to drag: the element has no box")
+	}
+	pt := res.Value.Arr()
+	if len(pt) < 2 {
+		return fmt.Errorf("nothing to drag: the element has no box")
+	}
+	x0, y0 := pt[0].Num(), pt[1].Num()
+
+	page := el.Page()
+	send := func(kind proto.InputDispatchMouseEventType, x, y float64, buttons int) error {
+		b := buttons
+		return proto.InputDispatchMouseEvent{
+			Type: kind, X: x, Y: y,
+			Button: proto.InputMouseButtonLeft, Buttons: &b, ClickCount: 1,
+		}.Call(page)
+	}
+	if err := send("mouseMoved", x0, y0, 0); err != nil {
+		return err
+	}
+	if err := send("mousePressed", x0, y0, 1); err != nil {
+		return err
+	}
+	const steps = 14
+	for i := 1; i <= steps; i++ {
+		f := float64(i) / float64(steps)
+		if err := send("mouseMoved", x0+dx*f, y0+dy*f, 1); err != nil {
+			return err
+		}
+		select {
+		case <-time.After(16 * time.Millisecond):
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+	return send("mouseReleased", x0+dx, y0+dy, 0)
+}
+
 func (t *CDPTab) clickPoint(el *rod.Element) (kind string, x, y float64, occluder string, err error) {
 	res, err := el.Eval(`() => {
 		const r = this.getBoundingClientRect();

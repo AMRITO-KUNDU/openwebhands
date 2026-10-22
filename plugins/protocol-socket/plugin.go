@@ -329,6 +329,15 @@ func (p *Protocol) dispatch(ctx context.Context, req Request) Response {
 		}
 		res, err := p.wsFor(ctx).Dispatcher().Click(ctx, p.wsFor(ctx).Tab(), ref)
 		return p.action(res, err, "clicked")
+	case "drag":
+		ref, err := p.elementRef(ctx, req)
+		if err != nil {
+			return Response{Err: err.Error()}
+		}
+		dx, _ := req.Args["dx"].(float64)
+		dy, _ := req.Args["dy"].(float64)
+		res, err := p.wsFor(ctx).Dispatcher().Drag(ctx, p.wsFor(ctx).Tab(), ref, dx, dy)
+		return p.action(res, err, "dragged")
 	case "fill":
 		ref, err := p.elementRef(ctx, req)
 		if err != nil {

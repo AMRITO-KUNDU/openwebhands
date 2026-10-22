@@ -6,6 +6,11 @@ type ActionDispatcher interface {
 	// Navigation and the basic interactions.
 	Fill(ctx context.Context, tab Tab, handle string, value string) (ActionResult, error)
 	Click(ctx context.Context, tab Tab, handle string) (ActionResult, error)
+	// Drag presses on an element and moves the pointer by (dx, dy) before
+	// releasing. A slider, a drag handle, a sortable row and a drag-and-drop
+	// target all need this: they react to a sequence of moves between a press and
+	// a release, and a click does nothing to them.
+	Drag(ctx context.Context, tab Tab, handle string, dx, dy float64) (ActionResult, error)
 	Navigate(ctx context.Context, tab Tab, url string) (ActionResult, error)
 
 	// Form controls.

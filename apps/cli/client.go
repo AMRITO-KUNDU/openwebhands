@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"fmt"
 	"os"
+	"strconv"
 	"strings"
 
 	socket "openwebhands/plugins/protocol-socket"
@@ -15,6 +16,7 @@ import (
 var clientVerbs = map[string]bool{
 	"open": true, "navigate": true, "read": true, "snapshot": true, "map": true,
 	"elements": true, "click": true, "fill": true, "select": true, "check": true,
+	"drag":   true,
 	"upload": true, "submit": true, "wait": true, "back": true, "forward": true,
 	"reload": true, "url": true, "tabs": true, "session": true, "ping": true,
 	"eval": true, "extract": true, "assert": true, "totp": true,
@@ -186,6 +188,20 @@ func buildRequest(verb string, rest []string) socket.Request {
 	case "open", "navigate":
 		if len(pos) > 0 {
 			req.Args["url"] = pos[0]
+		}
+	case "drag":
+		if len(pos) > 0 {
+			req.Args["ref"] = pos[0]
+		}
+		if len(pos) > 1 {
+			if f, err := strconv.ParseFloat(pos[1], 64); err == nil {
+				req.Args["dx"] = f
+			}
+		}
+		if len(pos) > 2 {
+			if f, err := strconv.ParseFloat(pos[2], 64); err == nil {
+				req.Args["dy"] = f
+			}
 		}
 	case "click", "submit":
 		if len(pos) > 0 {
