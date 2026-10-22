@@ -52,10 +52,12 @@ a metrics endpoint.**
 - **Secrets.** The token and keys are read from the **environment**, never from a
   flag — flags leak through `ps`. Use a Kubernetes Secret or your platform's
   secret store. Nothing sensitive is baked into the image.
-- **The localhost guard.** mcp-go rejects requests whose `Host` header is not
-  local unless you set `OPENWEBHANDS_ALLOW_LOCALHOST=true`. Behind an ingress or
-  proxy that rewrites `Host`, you **must** set it, or every request answers 403.
-  This trips people up; it is the single most common deployment failure.
+- **Host header.** The official MCP SDK adds no `Host`-header guard of its own, so
+  behind an ingress that rewrites `Host` nothing is rejected — the previous
+  library's localhost guard is gone and `OPENWEBHANDS_ALLOW_LOCALHOST` now has no
+  effect on the MCP transport. The transport still requires a bearer token, so an
+  unauthenticated request never reaches the tool surface. If you want
+  DNS-rebinding protection, terminate at an ingress that sets `Host`.
 - **Prompt injection is the real risk.** The browser returns untrusted content —
   page text, console output, network bodies — into a model that can act. Anything
   the browser reads is untrusted input. Run untrusted browsing in a throwaway

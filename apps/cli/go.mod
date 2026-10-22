@@ -4,7 +4,7 @@ go 1.25.5
 
 require (
 	github.com/go-rod/rod v0.116.2
-	github.com/mark3labs/mcp-go v1.3.0
+	github.com/modelcontextprotocol/go-sdk v1.8.0
 	openwebhands/contracts v0.0.0
 	openwebhands/kernel v0.0.0
 	openwebhands/plugins/action-auth v0.0.0

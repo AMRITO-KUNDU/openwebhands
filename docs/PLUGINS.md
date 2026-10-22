@@ -713,27 +713,20 @@ type Plugin interface {
 
 ### Example: protocol-mcp
 
-The `protocol-mcp` plugin uses [mark3labs/mcp-go](https://github.com/mark3labs/mcp-go):
+The `protocol-mcp` plugin uses the [official MCP Go SDK](https://github.com/modelcontextprotocol/go-sdk):
 
 ```go
-package main
+package mcp
 
 import (
     "context"
-    "github.com/mark3labs/mcp-go/mcp"
-    "github.com/mark3labs/mcp-go/server"
+
+    mcp "github.com/modelcontextprotocol/go-sdk/mcp"
     "openwebhands/contracts"
     "openwebhands/kernel"
 )
 
 type MCPProtocol struct {
-    mapper     contracts.PageMapper
-    dispatcher contracts.ActionDispatcher
-    tab        contracts.Tab
-    handlers   *Handlers
-}
-
-type Handlers struct {
     mapper     contracts.PageMapper
     dispatcher contracts.ActionDispatcher
     tab        contracts.Tab
@@ -743,59 +736,42 @@ func (p *MCPProtocol) Init(ctx context.Context, deps kernel.Dependencies) error 
     p.mapper = deps.Mapper
     p.dispatcher = deps.Dispatcher
     p.tab = deps.Tab
-    
-    p.handlers = &Handlers{
-        Mapper:     deps.Mapper,
-        Dispatcher: deps.Dispatcher,
-        Tab:        deps.Tab,
-    }
-    
     return nil
 }
 
 func (p *MCPProtocol) Start(ctx context.Context) error {
-    // Create MCP server
-    s := server.NewMCPServer("openwebhands", "0.1.0",
-        server.WithToolCapabilities(true),
-    )
-    
-    // Register tools
-    mcp.AddTool(server, &mcp.Tool{
-        Name:        "browser_map",
-        Description: "Return the current page's interactive elements as a numbered list.",
-    }, p.handlers.BrowserMap)
-    
-    mcp.AddTool(server, &mcp.Tool{
-        Name:        "browser_fill",
-        Description: "Fill element [handle] with a value.",
-    }, p.handlers.BrowserFill)
-    
-    mcp.AddTool(server, &mcp.Tool{
-        Name:        "browser_click",
-        Description: "Click element [handle].",
-    }, p.handlers.BrowserClick)
-    
-    mcp.AddTool(server, &mcp.Tool{
-        Name:        "browser_navigate",
-        Description: "Navigate to a URL.",
-    }, p.handlers.BrowserNavigate)
-    
-    // Start server
-    return server.ServeStdio(s)
+    return p.buildServer().Run(ctx, &mcp.StdioTransport{})
 }
 
-func (h *Handlers) BrowserMap(ctx context.Context, req *mcp.CallToolRequest, input MapInput) (*mcp.CallToolResult, MapOutput, error) {
-    state, err := h.Mapper.Map(ctx, h.Tab)
-    if err != nil {
-        return nil, MapOutput{}, err
-    }
-    
-    var sb strings.Builder
-    for _, e := range state.Elements {
-        sb.WriteString(fmt.Sprintf("[%s] %s '%s'\n", e.Handle, e.Role, e.Name))
-    }
-    
-    return nil, MapOutput{Elements: sb.String()}, nil
+func (p *MCPProtocol) buildServer() *mcp.Server {
+    s := mcp.NewServer(&mcp.Implementation{Name: "openwebhands", Version: "0.1.0"}, nil)
+
+    // Each tool is a name, a description, its inputs and a body. `tool`,
+    // `str`/`req`/`boolArg`/`intArg` and `textResult` are local helpers (see
+    // plugins/protocol-mcp/tools.go) that keep a definition to one line each.
+    s.AddTool(tool("browser_map",
+        "Return the current page's interactive elements as a numbered list."),
+        func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+            state, err := p.mapper.Map(ctx, p.tab)
+            if err != nil {
+                return nil, err
+            }
+            return textResult(formatState(state)), nil
+        })
+
+    s.AddTool(tool("browser_fill",
+        "Type into a field.",
+        str("target", "The field's visible name"),
+        req("value", "Text to fill into the element")),
+        func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+            res, err := p.dispatcher.Fill(ctx, p.tab, argStr(req, "target"), argStr(req, "value"))
+            if err != nil {
+                return nil, err
+            }
+            return textResult(resultText(res)), nil
+        })
+
+    return s
 }
 ```
 
@@ -1391,7 +1367,7 @@ if err := plugin.Start(ctx); err != nil {
 - [Go Interfaces](https://go.dev/tour/methods/9)
 - [JSON-RPC 2.0](https://www.jsonrpc.org/specification)
 - [Model Context Protocol](https://modelcontextprotocol.io)
-- [mark3labs/mcp-go](https://github.com/mark3labs/mcp-go)
+- [modelcontextprotocol/go-sdk](https://github.com/modelcontextprotocol/go-sdk)
 - [go-rod](https://github.com/go-rod/rod)
 
 ---

@@ -6,7 +6,7 @@ require (
 	openwebhands/contracts v0.0.0
 	openwebhands/kernel v0.0.0
 	openwebhands/plugins/protocol-mcp v0.0.0
-	github.com/mark3labs/mcp-go v1.3.0
+	github.com/modelcontextprotocol/go-sdk v1.8.0
 )
 
 require (

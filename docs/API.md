@@ -1152,7 +1152,7 @@ openwebhands follows semantic versioning (SemVer 2.0.0):
 
 **Initial Release**
 
-- Added MCP protocol support (mark3labs/mcp-go)
+- Added MCP protocol support (mark3labs/mcp-go; later migrated to the official modelcontextprotocol/go-sdk)
 - Added browser automation (go-rod)
 - Added ZeroDOM mapper
 - Added action plugins (fill, click, navigate, wait)

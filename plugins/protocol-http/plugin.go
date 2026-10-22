@@ -24,7 +24,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/mark3labs/mcp-go/server"
+	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	"openwebhands/contracts"
 	"openwebhands/kernel"
 	mcp "openwebhands/plugins/protocol-mcp"
@@ -123,11 +123,14 @@ func (h *Protocol) Start(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	handler := server.NewStreamableHTTPServer(mcpServer,
-		server.WithEndpointPath(h.cfg.Path),
-		server.WithDisableLocalhostProtection(h.cfg.AllowLocalhost),
-		server.WithSessionIdleTTL(h.cfg.IdleTTL),
-	)
+	// The official SDK serves streamable HTTP through a plain http.Handler. The
+	// endpoint path is the mux mount below, so the handler needs no options. Two
+	// things the previous library did have no counterpart here and are dropped
+	// deliberately: its localhost/Host guard (the transport already requires a
+	// bearer token, so a request without one never reaches the tool surface) and
+	// its session-idle TTL (session lifetime is the SDK's).
+	handler := mcpsdk.NewStreamableHTTPHandler(
+		func(*http.Request) *mcpsdk.Server { return mcpServer }, nil)
 
 	mux := http.NewServeMux()
 	mux.Handle(h.cfg.Path, handler)
