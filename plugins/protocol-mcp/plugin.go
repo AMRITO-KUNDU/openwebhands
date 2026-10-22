@@ -157,15 +157,6 @@ func (p *MCPProtocol) buildServer() *mcp.Server {
 	s := mcp.NewServer(&mcp.Implementation{Name: contracts.ProductName, Version: "0.1.0"}, nil)
 	s.AddReceivingMiddleware(p.contextMiddleware, p.metricsMiddleware)
 
-	// browser_map
-	s.AddTool(tool("browser_map", "Return the current page's interactive elements as a numbered list. Call this first to see what you can interact with."), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-		state, err := p.wsFor(ctx).Mapper().Map(ctx, p.wsFor(ctx).Tab())
-		if err != nil {
-			return nil, err
-		}
-		return textResult(formatState(state)), nil
-	})
-
 	// browser_fill
 	s.AddTool(tool("browser_fill", "Type into a field. Prefer `target` — the field's visible name, e.g. \"Email\". The framework finds it, so there is no ref to remember. `handle` is the lower-level alternative.", str("target", "The field's visible name, e.g. \"Email\""), str("handle", "Element handle from browser_look or browser_map"), req("value", "Text to fill into the element")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		handle, err := p.elementFor(ctx, req)
@@ -352,14 +343,6 @@ func (p *MCPProtocol) buildServer() *mcp.Server {
 			return nil, err
 		}
 		return textResult(msg), nil
-	})
-
-	s.AddTool(tool("browser_snapshot", "Return the page's accessibility tree as compact text (roles + names). An engine-native, LLM-friendly view of a page for understanding it."), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-		txt, err := p.wsFor(ctx).Mapper().Snapshot(ctx, p.wsFor(ctx).Tab())
-		if err != nil {
-			return nil, err
-		}
-		return textResult(txt), nil
 	})
 
 	// browser_storage_save - persist cookies + localStorage

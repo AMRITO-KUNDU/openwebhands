@@ -49,7 +49,7 @@ Act on any of these by name — no ref needed:
   button "Sign in"
 ```
 
-That is the whole page. You do not need `snapshot`, `map` and `read` separately,
+That is the whole page. You do not need several commands,
 and you do not need to remember a number between commands.
 
 **2. Act by name.** Say what a person would say. The framework finds it:
@@ -101,7 +101,7 @@ delivered, not that it worked. Confirm the outcome:
 ```bash
 openwebhands assert "document.querySelector('#done') !== null"
 ```
-It prints `PASS` or `FAIL`. If it fails, look again (`snapshot` / `map`) — do not
+It prints `PASS` or `FAIL`. If it fails, look again — do not
 retry blindly.
 
 **8. Wait; never sleep.** When a page is slow, do not guess a delay:
@@ -130,8 +130,6 @@ Seeing the page
 ```bash
 openwebhands look                  # the page as a person would describe it — start here
 openwebhands look --mode compact   # only the things you can act on, cheapest — no structure
-openwebhands snapshot              # just the accessibility tree
-openwebhands map                   # just the interactive elements, with refs
 openwebhands read [--max-chars N] [--offset N] [--selector CSS]
 openwebhands find "<text>" [--by role|regex]
 ```
@@ -145,8 +143,6 @@ openwebhands tabs [list|open|switch|close] [id]
 
 Reading the page
 ```bash
-openwebhands snapshot [--max-chars N]
-openwebhands map
 openwebhands read [--max-chars N] [--offset N] [--selector CSS]
 openwebhands find "<text>" [--by role|regex]
 ```
@@ -224,6 +220,6 @@ re-render, but it cannot invent an element that no longer exists.
 
 ## The one rule
 
-If you are unsure what is on the page, **look** — `snapshot`, `map` or `find`.
+If you are unsure what is on the page, **look** or **find**.
 Guessing a selector, assuming a ref, or sleeping instead of waiting are the three
 mistakes this tool exists to remove.

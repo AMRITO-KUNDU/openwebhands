@@ -273,24 +273,6 @@ func (p *Protocol) dispatch(ctx context.Context, req Request) Response {
 		}
 		return Response{OK: true, Text: text}
 
-	case "snapshot":
-		txt, err := p.wsFor(ctx).Mapper().Snapshot(ctx, p.wsFor(ctx).Tab())
-		if err != nil {
-			return Response{Err: err.Error()}
-		}
-		return Response{OK: true, Text: txt}
-
-	case "map", "elements":
-		st, err := p.wsFor(ctx).Mapper().Map(ctx, p.wsFor(ctx).Tab())
-		if err != nil {
-			return Response{Err: err.Error()}
-		}
-		var sb strings.Builder
-		for _, e := range st.Elements {
-			fmt.Fprintf(&sb, "[%s] %s '%s'\n", e.Handle, e.Role, e.Name)
-		}
-		return Response{OK: true, Text: strings.TrimRight(sb.String(), "\n")}
-
 	case "download":
 		ref, err := p.elementRef(ctx, req)
 		if err != nil {

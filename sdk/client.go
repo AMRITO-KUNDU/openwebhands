@@ -117,11 +117,6 @@ func (c *Client) Map(ctx context.Context) (contracts.PageState, error) {
 	return c.mapper.Map(ctx, c.tab)
 }
 
-// Snapshot returns the accessibility tree as compact text.
-func (c *Client) Snapshot(ctx context.Context) (string, error) {
-	return c.mapper.Snapshot(ctx, c.tab)
-}
-
 // Read returns the page's readable text, capped by opts.
 func (c *Client) Read(ctx context.Context, opts contracts.ReadOptions) (contracts.PageContent, error) {
 	return c.mapper.Read(ctx, c.tab, opts)

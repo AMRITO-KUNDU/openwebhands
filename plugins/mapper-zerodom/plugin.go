@@ -623,53 +623,6 @@ func (m *ZeroDOMMapper) Read(ctx context.Context, tab contracts.Tab, opts contra
 	}, nil
 }
 
-// Snapshot returns the page's accessibility tree as compact text. Interactive
-// elements get a numbered handle that browser_click/browser_fill can use (they
-// resolve by role + accessible name); other named nodes are listed for context.
-func (m *ZeroDOMMapper) Snapshot(ctx context.Context, tab contracts.Tab) (string, error) {
-	lt, ok := tab.(*browser.CDPTab)
-	if !ok {
-		return "", fmt.Errorf("tab is not a CDPTab")
-	}
-	if err := lt.Ensure(ctx); err != nil {
-		return "", err
-	}
-	if u, err := lt.URL(ctx); err == nil {
-		m.syncPage(u)
-	}
-	raw, err := lt.Call(ctx, "Accessibility.getFullAXTree", map[string]any{})
-	if err != nil {
-		return "", fmt.Errorf("accessibility tree: %w", err)
-	}
-	var resp axResponse
-	if err := json.Unmarshal(raw, &resp); err != nil {
-		return "", fmt.Errorf("parsing accessibility tree: %w", err)
-	}
-
-	m.reset()
-	var sb strings.Builder
-	for _, n := range resp.Nodes {
-		if n.Ignored {
-			continue
-		}
-		role := asString(n.Role.Value)
-		name := asString(n.Name.Value)
-		if name == "" || role == "" || role == "generic" || role == "none" || role == "InlineTextBox" {
-			continue
-		}
-		if interactiveRoles[role] {
-			ident := m.axIdent(role, name)
-			h := m.refFor(ident)
-			m.HandleMap[h] = ident
-			m.PinchtabRefs[h] = true
-			fmt.Fprintf(&sb, "[%s] %s '%s'\n", h, role, name)
-		} else {
-			fmt.Fprintf(&sb, "  %s '%s'\n", role, name)
-		}
-	}
-	return sb.String(), nil
-}
-
 // nativeMarkdown asks the browser engine for Markdown directly (CDP).
 func nativeMarkdown(ctx context.Context, tab *browser.CDPTab) (string, bool) {
 	raw, err := tab.Page.Call(ctx, string(tab.Page.SessionID), "LP.getMarkdown", map[string]any{})

@@ -14,8 +14,7 @@ import (
 // clientVerbs are the commands a coding agent runs. Each one is a thin client of
 // the daemon, which owns the browser session and does the hard part.
 var clientVerbs = map[string]bool{
-	"open": true, "navigate": true, "read": true, "snapshot": true, "map": true,
-	"elements": true, "click": true, "fill": true, "select": true, "check": true,
+	"open": true, "navigate": true, "read": true, "click": true, "fill": true, "select": true, "check": true,
 	"drag":   true,
 	"upload": true, "submit": true, "wait": true, "back": true, "forward": true,
 	"reload": true, "url": true, "tabs": true, "session": true, "ping": true,

@@ -15,10 +15,6 @@ type PageMapper interface {
 	// Map returns the page's interactive elements as a compact, indexed list.
 	Map(ctx context.Context, tab Tab) (PageState, error)
 
-	// Snapshot returns the page's accessibility tree as compact text (roles and
-	// names) — the engine-native, LLM-friendly view of a page.
-	Snapshot(ctx context.Context, tab Tab) (string, error)
-
 	// Diff computes the difference between two page states, so an agent can be
 	// told only what changed rather than re-reading the whole page.
 	Diff(before, after PageState) PageDelta

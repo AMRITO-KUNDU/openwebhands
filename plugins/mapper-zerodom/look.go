@@ -62,6 +62,9 @@ type domSnapshot struct {
 			InputValue    rareString `json:"inputValue"`
 			InputChecked  rareFlags  `json:"inputChecked"`
 			IsClickable   rareFlags  `json:"isClickable"`
+			// Flat [name, value, name, value, ...] as string indices, one list per
+			// node. Read only to recognise a field whose value must not be kept.
+			Attributes [][]int `json:"attributes"`
 		} `json:"nodes"`
 		Layout struct {
 			NodeIndex   []int `json:"nodeIndex"`
@@ -94,15 +97,21 @@ type liveState struct {
 	value     map[int]string
 	checked   map[int]bool
 	clickable map[int]bool
-	paint     map[int]int
+	// secretValues holds the exact strings a sensitive field contained. They are
+	// matched by value rather than by node id on purpose: the accessibility tree
+	// and the snapshot do not always agree on a node's id, so an id-keyed check
+	// silently misses — and a check that silently misses is not a check.
+	secretValues map[string]bool
+	paint        map[int]int
 }
 
 func newLiveState() liveState {
 	return liveState{
-		value:     map[int]string{},
-		checked:   map[int]bool{},
-		clickable: map[int]bool{},
-		paint:     map[int]int{},
+		value:        map[int]string{},
+		checked:      map[int]bool{},
+		clickable:    map[int]bool{},
+		secretValues: map[string]bool{},
+		paint:        map[int]int{},
 	}
 }
 
@@ -140,7 +149,24 @@ func (m *ZeroDOMMapper) liveSnapshot(ctx context.Context, lt *browser.CDPTab) li
 			if si < 0 || si >= len(snap.Strings) {
 				continue
 			}
-			if id, ok := at(idx); ok && snap.Strings[si] != "" {
+			id, ok := at(idx)
+			if !ok {
+				continue
+			}
+			// A secret is never carried, whatever else the page shows. A password,
+			// a card number and a one-time code are the three things a model must
+			// not be able to read out of a page it was pointed at, because page
+			// content is untrusted input and the value is right there in it.
+			// idx, not j: these rare arrays are sparse, so j counts entries
+			// while idx is the node's position — and attributes are indexed by
+			// position. Using j here read a different node's attributes.
+			if idx >= 0 && idx < len(doc.Nodes.Attributes) && sensitiveAttrs(doc.Nodes.Attributes[idx], snap.Strings) {
+				if snap.Strings[si] != "" {
+					ls.secretValues[snap.Strings[si]] = true
+				}
+				continue
+			}
+			if snap.Strings[si] != "" {
 				ls.value[id] = snap.Strings[si]
 			}
 		}
@@ -164,6 +190,39 @@ func (m *ZeroDOMMapper) liveSnapshot(ctx context.Context, lt *browser.CDPTab) li
 		}
 	}
 	return ls
+}
+
+// sensitiveAttrs reports whether a node's attributes mark it as a field whose
+// value must not be recorded. The names are the ones that actually carry
+// secrets: a password box, a file picker, a hidden field (which is where
+// tokens and ids live), a payment-card number, and a one-time code.
+//
+// The check is deliberately on the attribute, not on the value: a value-based
+// test would only catch a secret after it had already been read.
+func sensitiveAttrs(attrs []int, table []string) bool {
+	const (
+		attrType         = "type"
+		attrAutocomplete = "autocomplete"
+	)
+	for i := 0; i+1 < len(attrs); i += 2 {
+		name, val := attrs[i], attrs[i+1]
+		if name < 0 || name >= len(table) || val < 0 || val >= len(table) {
+			continue
+		}
+		switch table[name] {
+		case attrType:
+			switch table[val] {
+			case "password", "file", "hidden":
+				return true
+			}
+		case attrAutocomplete:
+			v := table[val]
+			if strings.HasPrefix(v, "cc-") || v == "one-time-code" {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // Look returns the page the way a person would describe it: the structure in
@@ -277,6 +336,18 @@ func (m *ZeroDOMMapper) Look(ctx context.Context, tab contracts.Tab) (contracts.
 		// as empty is not a cosmetic error — it makes a form look untouched.
 		if live, ok := ls.value[n.BackendDOMNodeId]; ok {
 			value = live
+		}
+		// A secret is blanked here as well as at capture, because the value can
+		// also arrive on the accessibility node. One path covered is not covered.
+		if ls.secretValues[value] {
+			value = ""
+		}
+		// A field's value is also carried by the text node inside it, which is a
+		// separate node with its own name. Blanking only the field leaves the
+		// secret sitting in the text child — which is where a card number was
+		// still being read from after the field itself had been cleared.
+		if name != "" && ls.secretValues[name] {
+			name = ""
 		}
 
 		// Skip what a person does not perceive: ignored nodes, layout boxes,
