@@ -47,6 +47,7 @@ type Protocol struct {
 	dispatcher contracts.ActionDispatcher
 	session    contracts.SessionStore
 	observer   contracts.Observer
+	captcha    contracts.Captcha
 	tab        contracts.Tab
 	listener   net.Listener
 
@@ -115,6 +116,7 @@ func (p *Protocol) Init(ctx context.Context, deps kernel.Dependencies) error {
 	p.session = deps.Session
 	p.tab = deps.Tab
 	p.observer = deps.Observer
+	p.captcha = deps.Captcha
 	if p.observer == nil {
 		if obs, ok := deps.Tab.(contracts.Observer); ok {
 			p.observer = obs
@@ -311,6 +313,15 @@ func (p *Protocol) dispatch(ctx context.Context, req Request) Response {
 			return Response{OK: true, Text: view.Compact()}
 		}
 		return Response{OK: true, Text: view.Outline}
+	case "captcha":
+		if p.captcha == nil {
+			return Response{OK: true, Text: "no captcha solver is configured"}
+		}
+		msg, err := p.captcha.Solve(ctx, p.wsFor(ctx).Tab())
+		if err != nil {
+			return Response{Err: err.Error()}
+		}
+		return Response{OK: true, Text: msg}
 	case "click":
 		ref, err := p.elementRef(ctx, req)
 		if err != nil {

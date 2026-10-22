@@ -150,6 +150,11 @@ type LaunchConfig struct {
 	// works in both attach and launch mode.
 	UserAgent string
 
+	// Stealth removes the tells that mark a browser as automated, so a site that
+	// gates on them lets the session through. It is not a guarantee against a
+	// determined detector — it is the same head start a person's browser has.
+	Stealth bool
+
 	// ExtraArgs are extra browser flags such as "no-sandbox". Launch mode only.
 	ExtraArgs []string
 }

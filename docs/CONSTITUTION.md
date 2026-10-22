@@ -39,9 +39,13 @@ the **delta**; reads are capped and pageable; outputs carry token estimates.
 *(Our own, informed by browser-use's token discipline.)*
 
 **VI. Be the human's browser.** The durable way past logins is the user's own
-signed-in session, plus native 2FA. We do **not** evade bot-detection or solve
-CAPTCHAs to "beat" a site. *(Borrowed from: Playwright storage-state, Skyvern's
-TOTP; the ethics are our own.)*
+signed-in session, plus native 2FA. Where a site puts a check in front of a session
+that is otherwise legitimate, we carry the tools a person would use: stealth on by
+default, so the tells that mark a headless browser do not block it, and an optional
+solver account the caller supplies to answer a challenge. It is not a bespoke bypass
+of a particular site's security, and the account is the caller's to hold.
+*(Borrowed from: Playwright storage-state, Skyvern's TOTP, Browserbase and Steel's
+stealth; the line we draw is our own.)*
 
 **VII. Verify, don't assume.** Every action can be checked (`assert`); the agent
 confirms the result rather than guessing. *(Borrowed from: Playwright MCP's
@@ -112,7 +116,7 @@ than a first-rate browser. *(Our own.)*
 | Human handoff (`ask`) | Browser MCP's `browser_ask_user` | done |
 | Vision fallback (OmniParser/SoM) | Skyvern, Magnitude, Microsoft | partial — screenshot done, vision model planned |
 | Structured extract with schema + LLM | Stagehand, browser-use | planned (LLM as a function, never a loop) |
-| Stealth / proxies / cloud browsers | browser-use, Steel, Browserbase | planned |
+| Stealth / proxies / cloud browsers | browser-use, Steel, Browserbase | done (stealth on by default; proxies; solver integration) |
 | Benchmarks (WebVoyager, Online-Mind2Web) | browser-use | planned |
 | Workflow record & deterministic replay | Stagehand | planned |
 

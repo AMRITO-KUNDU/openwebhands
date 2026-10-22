@@ -20,6 +20,7 @@ import (
 	"openwebhands/contracts"
 	"openwebhands/kernel"
 	browser "openwebhands/plugins/browser-lightpanda"
+	captcha "openwebhands/plugins/captcha-solver"
 	dispatcher "openwebhands/plugins/dispatcher-default"
 	extract "openwebhands/plugins/extract-trafilatura"
 	limitsPkg "openwebhands/plugins/limits-default"
@@ -50,6 +51,8 @@ type Config struct {
 	// Proxy and UserAgent are optional; Proxy needs launch mode.
 	Proxy     string
 	UserAgent string
+	// Stealth hides the automated-browser tells. On by default.
+	Stealth bool
 
 	// Deployment limits.
 	// MaxWorkspaces caps concurrent clients (0 = unlimited).
@@ -85,6 +88,7 @@ func defaults() Config {
 		Headless:    true,
 		MetricsPort: 9090,
 		Mode:        "launch",
+		Stealth:     true,
 
 		MaxWorkspaces:        0,
 		WorkspaceIdleMinutes: 30,
@@ -152,6 +156,8 @@ func (c *Config) applyFile(path string) {
 			c.Proxy = val
 		case "user_agent":
 			c.UserAgent = val
+		case "stealth":
+			c.Stealth = val == "true"
 		case "max_workspaces":
 			if n, err := strconv.Atoi(val); err == nil {
 				c.MaxWorkspaces = n
@@ -228,6 +234,9 @@ func (c *Config) applyEnv() {
 	}
 	if v := os.Getenv("USER_AGENT"); v != "" {
 		c.UserAgent = v
+	}
+	if v := os.Getenv("STEALTH"); v != "" {
+		c.Stealth = v == "true" || v == "1"
 	}
 	if v := contracts.Env("MAX_WORKSPACES"); v != "" {
 		if n, err := strconv.Atoi(v); err == nil {
@@ -573,6 +582,7 @@ func bootstrap(ctx context.Context, cfg Config) (kernel.Dependencies, *kernel.Re
 		Mode:        cfg.Mode,
 		Proxy:       cfg.Proxy,
 		UserAgent:   cfg.UserAgent,
+		Stealth:     cfg.Stealth,
 	}); err != nil {
 		log.Fatalf("failed to configure browser: %v", err)
 	}
@@ -612,6 +622,7 @@ func bootstrap(ctx context.Context, cfg Config) (kernel.Dependencies, *kernel.Re
 	// Publish the capabilities other plugins consume before anything starts.
 	deps.Session = sess
 	deps.Observer = eventsObs
+	deps.Captcha = captcha.New()
 
 	// Every capability starts through one path, in order, and stops in reverse.
 	reg := kernel.NewRegistry(sess, eventsObs, obs, met, &audit.Audit{})

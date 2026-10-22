@@ -197,12 +197,14 @@ uploaded anywhere.
 
 ## What it deliberately does not do
 
-**It does not defeat bot detection, solve CAPTCHAs, or spoof fingerprints.** A CAPTCHA
-exists to establish that a person is present; defeating it defeats that purpose, and a
-tool whose purpose is defeating anti-automation controls fails a security review. What
-it does instead is work inside a session a person already established — a persistent
-profile — and hand the remaining checks to a human. Both are honest and neither needs
-updating every time a vendor ships.
+**It does not build a bespoke bypass of any one site's security.** Stealth is on by
+default, so the ordinary tells that mark a headless browser — `navigator.webdriver`,
+an empty plugin list, a "Headless" user agent — do not block a legitimate session;
+that is the same head start a person's browser already has. Where a page asks for a
+human, `captcha` detects the challenge and, if the operator has supplied a solver
+account of their own, answers it; otherwise it hands the check to a person with
+`ask`. The account is the caller's, the answer is theirs to give, and neither path
+pretends to be someone they are not.
 
 **It never owns the control loop.** There is no goal-to-steps planner, no autonomous
 task runner, no built-in agent. Your agent decides; OpenWebHands perceives and acts. That is

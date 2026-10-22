@@ -57,6 +57,8 @@ type LightpandaBrowser struct {
 	launcher  *launcher.Launcher
 	userAgent string
 	extraArgs []string
+	// stealth hides the automated-browser tells (see stealthJS).
+	stealth bool
 }
 
 // LightpandaTab wraps rod.Page to implement contracts.Tab. Page is populated on
@@ -127,6 +129,7 @@ func (b *LightpandaBrowser) Launch(ctx context.Context, cfg contracts.LaunchConf
 	b.proxies = splitProxies(cfg.Proxy)
 	b.userAgent = cfg.UserAgent
 	b.extraArgs = cfg.ExtraArgs
+	b.stealth = cfg.Stealth
 	return nil
 }
 
@@ -246,6 +249,12 @@ func (b *LightpandaBrowser) connect(ctx context.Context) error {
 		// in as the person it is working for.
 		if b.profile != "" {
 			l = l.UserDataDir(b.profile)
+		}
+		if b.stealth {
+			// The two tells that are set before any page script runs. A page can
+			// check both in its first millisecond, so they cannot be patched later.
+			l = l.Set(flags.Flag("disable-blink-features"), "AutomationControlled")
+			l = l.Set(flags.Flag("exclude-switches"), "enable-automation")
 		}
 		for _, a := range b.extraArgs {
 			name := strings.TrimLeft(a, "-")
@@ -480,6 +489,7 @@ func (t *LightpandaTab) Ensure(ctx context.Context) error {
 	// it started. The bound is applied per call instead, by bounded().
 	t.Page = page
 	t.applyUserAgent()
+	t.applyStealth()
 	t.startWatchers()
 	return nil
 }
@@ -1881,4 +1891,56 @@ func cdpHostPort(raw string) (string, bool) {
 		}
 	}
 	return "", false
+}
+
+// stealthJS is the set of tells a headless Chrome leaks, patched back to what a
+// real browser reports. It is injected to run before any page script, on every
+// document, because a detector reads most of these in its first few milliseconds.
+//
+// It is the same head start a person's browser has, not a guarantee: a site that
+// has decided to block a datacenter address is not talked out of it by a patched
+// navigator. It is here so the common checks — the ones that block a legitimate
+// session for no reason a person would ever see — stop blocking it.
+const stealthJS = `(function () {
+  try {
+    Object.defineProperty(navigator, 'webdriver', { get: () => undefined });
+    Object.defineProperty(navigator, 'languages', { get: () => ['en-US', 'en'] });
+    Object.defineProperty(navigator, 'plugins', { get: () => [1, 2, 3, 4, 5] });
+    Object.defineProperty(navigator, 'hardwareConcurrency', { get: () => 8 });
+    Object.defineProperty(navigator, 'deviceMemory', { get: () => 8 });
+    if (!window.chrome) { window.chrome = {}; }
+    if (!window.chrome.runtime) { window.chrome.runtime = {}; }
+    if (navigator.permissions && navigator.permissions.query) {
+      const q = navigator.permissions.query.bind(navigator.permissions);
+      navigator.permissions.query = (p) =>
+        p && p.name === 'notifications'
+          ? Promise.resolve({ state: (typeof Notification !== 'undefined' ? Notification.permission : 'default') })
+          : q(p);
+    }
+    if (window.WebGLRenderingContext) {
+      const g = WebGLRenderingContext.prototype.getParameter;
+      WebGLRenderingContext.prototype.getParameter = function (p) {
+        if (p === 37445) { return 'Intel Inc.'; }
+        if (p === 37446) { return 'Intel Iris OpenGL Engine'; }
+        return g.call(this, p);
+      };
+    }
+  } catch (e) {}
+})();`
+
+// applyStealth injects stealthJS into every document, and drops the "Headless"
+// token a headless Chrome puts in its user agent — the one tell a server sees
+// before a single byte of script runs.
+func (t *LightpandaTab) applyStealth() {
+	if !t.browser.stealth || t.Page == nil {
+		return
+	}
+	if t.browser.userAgent == "" {
+		if u, err := t.Page.Eval(`() => navigator.userAgent.replace('Headless', '')`); err == nil {
+			if s := u.Value.Str(); s != "" {
+				_ = proto.EmulationSetUserAgentOverride{UserAgent: s}.Call(t.Page)
+			}
+		}
+	}
+	_, _ = t.Page.EvalOnNewDocument(stealthJS)
 }

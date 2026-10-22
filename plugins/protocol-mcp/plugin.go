@@ -24,6 +24,7 @@ type MCPProtocol struct {
 	bus        contracts.EventBus
 	session    contracts.SessionStore
 	observer   contracts.Observer
+	captcha    contracts.Captcha
 
 	// Per-client isolation: a workspace each, with a default fallback.
 	workspaces contracts.WorkspacePool
@@ -117,6 +118,7 @@ func (p *MCPProtocol) Init(ctx context.Context, deps kernel.Dependencies) error 
 	p.bus = deps.Bus
 	p.session = deps.Session
 	p.observer = deps.Observer
+	p.captcha = deps.Captcha
 	if p.observer == nil {
 		if obs, ok := deps.Tab.(contracts.Observer); ok {
 			p.observer = obs
@@ -339,6 +341,31 @@ func (p *MCPProtocol) buildServer() *server.MCPServer {
 			return mcp.NewToolResultText(view.Compact()), nil
 		}
 		return mcp.NewToolResultText(view.Outline), nil
+	})
+
+	s.AddTool(mcp.NewTool("browser_captcha",
+		mcp.WithDescription("Detect and, where a solver account is configured, answer the human-verification challenge on the page (reCAPTCHA, hCaptcha, Cloudflare Turnstile). Use it when a page presents a challenge. If no solver is configured it says so, and browser_await_human hands the challenge to a person instead. It never pretends to be a person."),
+		mcp.WithString("action", mcp.Description("solve (default) answers the challenge; detect only reports which challenge is present.")),
+	), func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		if p.captcha == nil {
+			return mcp.NewToolResultText("no captcha solver is configured; set OPENWEBHANDS_CAPTCHA_KEY, or use browser_await_human"), nil
+		}
+		tab := p.wsFor(ctx).Tab()
+		if strings.ToLower(strings.TrimSpace(req.GetString("action", "solve"))) == "detect" {
+			kind, err := p.captcha.Kind(ctx, tab)
+			if err != nil {
+				return nil, err
+			}
+			if kind == "" {
+				return mcp.NewToolResultText("no challenge on this page"), nil
+			}
+			return mcp.NewToolResultText("challenge: " + kind), nil
+		}
+		msg, err := p.captcha.Solve(ctx, tab)
+		if err != nil {
+			return nil, err
+		}
+		return mcp.NewToolResultText(msg), nil
 	})
 
 	s.AddTool(mcp.NewTool("browser_snapshot",

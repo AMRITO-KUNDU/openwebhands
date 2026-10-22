@@ -29,6 +29,15 @@ max_concurrent: 20
 # the list; it is not a rotation service for slipping past a block.
 proxy_url: ""
 
+# Stealth hides the automated-browser tells so the ordinary bot checks do not block
+# a legitimate session. On by default; set stealth: false to disable.
+stealth: true
+
+# A solver account (2Captcha-compatible) for pages that present a human challenge.
+# Prefer the environment — OPENWEBHANDS_CAPTCHA_KEY — so the key does not sit in a
+# file. Empty means a challenge is detected and handed to a person with `ask`.
+# captcha_key: ""
+
 # A persistent browser profile directory. This is how an agent works inside a
 # session a person already established: cookies, storage and logins are already
 # there, so sign-in walls mostly never appear. Empty means a fresh profile each

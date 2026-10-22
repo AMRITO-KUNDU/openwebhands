@@ -20,7 +20,7 @@ var clientVerbs = map[string]bool{
 	"eval": true, "extract": true, "assert": true, "totp": true,
 	"screenshot": true, "console": true, "network": true, "dialogs": true,
 	"find": true, "emulate": true, "pdf": true, "block": true,
-	"look": true, "download": true,
+	"look": true, "download": true, "captcha": true,
 }
 
 func dialDaemon() (*socket.Client, error) {

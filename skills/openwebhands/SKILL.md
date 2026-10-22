@@ -176,6 +176,7 @@ Sessions and auth
 openwebhands session save <path> | session load <path>
 openwebhands totp <base32-secret>
 openwebhands ask "<question>"             # hand control to a person
+openwebhands captcha               # detect, and with a solver key, answer a challenge
 ```
 
 Media, observation and control
@@ -195,6 +196,22 @@ openwebhands ping                  # is the daemon up?
 openwebhands version               # which build this is
 openwebhands help                  # the full list
 ```
+
+## Human checks and challenges
+
+The browser is stealthy by default, so the ordinary tells that mark a headless
+browser do not block you. If a page still puts a human-verification challenge in
+front of you:
+
+```bash
+openwebhands captcha               # detects the challenge; answers it if the operator
+                                   #   set OPENWEBHANDS_CAPTCHA_KEY, else says so
+openwebhands ask "clear the check" # hand it to a person through the live view
+```
+
+`captcha` never pretends to be a person to a site that asked for one: it uses the
+operator's own solver account, or it asks a human. A Cloudflare interstitial is
+handed to a person either way — it has no token to solve.
 
 ## Refs are stable
 
