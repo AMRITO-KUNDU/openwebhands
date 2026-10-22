@@ -32,14 +32,14 @@ import (
 
 var tabCounter int64
 
-// LightpandaBrowser implements contracts.Browser using go-rod over CDP. The
+// CDPBrowser implements contracts.Browser using go-rod over CDP. The
 // connection is established lazily on first use, so the process starts (and
 // serves tools/list) even before a browser is reachable.
-type LightpandaBrowser struct {
+type CDPBrowser struct {
 	mu        sync.Mutex
 	client    *rod.Browser
-	tabs      []*LightpandaTab
-	current   *LightpandaTab
+	tabs      []*CDPTab
+	current   *CDPTab
 	cdpURL    string
 	headless  bool
 	mode      string
@@ -62,12 +62,12 @@ type LightpandaBrowser struct {
 	stealth bool
 }
 
-// LightpandaTab wraps rod.Page to implement contracts.Tab. Page is populated on
+// CDPTab wraps rod.Page to implement contracts.Tab. Page is populated on
 // first use (see Ensure).
-type LightpandaTab struct {
+type CDPTab struct {
 	Page    *rod.Page // Exported for action plugins to access
 	id      string
-	browser *LightpandaBrowser
+	browser *CDPBrowser
 
 	// navURL is where this tab was last told to go. It is needed because some
 	// documents do not become the page: Chrome renders a PDF out-of-band, leaving
@@ -83,7 +83,7 @@ type LightpandaTab struct {
 	maxEvents int
 }
 
-// NewLightpandaBrowser creates a new LightpandaBrowser instance.
+// NewCDPBrowser creates a new CDPBrowser instance.
 // splitProxies reads a comma-separated list, so PROXY_URL can name a pool.
 func splitProxies(raw string) []string {
 	var out []string
@@ -102,7 +102,7 @@ func splitProxies(raw string) []string {
 // it does not rotate to slip past a block, and there is no attempt here to look
 // like a residential address or to beat a check. Credentials belong in the URL
 // (http://user:pass@host:port) and are the proxy's own.
-func (b *LightpandaBrowser) nextProxy() string {
+func (b *CDPBrowser) nextProxy() string {
 	switch len(b.proxies) {
 	case 0:
 		return ""
@@ -113,16 +113,16 @@ func (b *LightpandaBrowser) nextProxy() string {
 	return b.proxies[n%uint64(len(b.proxies))]
 }
 
-func NewLightpandaBrowser(cdpURL string) *LightpandaBrowser {
+func NewCDPBrowser(cdpURL string) *CDPBrowser {
 	if cdpURL == "" {
 		cdpURL = "ws://127.0.0.1:9222"
 	}
-	return &LightpandaBrowser{cdpURL: cdpURL}
+	return &CDPBrowser{cdpURL: cdpURL}
 }
 
 // Launch records configuration. The connection is deferred, so startup never
 // depends on a browser being up.
-func (b *LightpandaBrowser) Launch(ctx context.Context, cfg contracts.LaunchConfig) error {
+func (b *CDPBrowser) Launch(ctx context.Context, cfg contracts.LaunchConfig) error {
 	b.headless = cfg.Headless
 	b.profile = strings.TrimSpace(cfg.UserDataDir)
 	b.execPath = strings.TrimSpace(cfg.ExecPath)
@@ -221,7 +221,7 @@ func resolveControlURL(raw string) string {
 	return v.WebSocketDebuggerURL
 }
 
-func (b *LightpandaBrowser) connect(ctx context.Context) error {
+func (b *CDPBrowser) connect(ctx context.Context) error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if b.client != nil {
@@ -305,9 +305,9 @@ func (b *LightpandaBrowser) connect(ctx context.Context) error {
 }
 
 // NewTab creates a lazily-initialised tab and makes it current.
-func (b *LightpandaBrowser) NewTab(ctx context.Context) (contracts.Tab, error) {
+func (b *CDPBrowser) NewTab(ctx context.Context) (contracts.Tab, error) {
 	id := atomic.AddInt64(&tabCounter, 1)
-	t := &LightpandaTab{id: fmt.Sprintf("tab-%d", id), browser: b, maxEvents: 500}
+	t := &CDPTab{id: fmt.Sprintf("tab-%d", id), browser: b, maxEvents: 500}
 	b.mu.Lock()
 	b.tabs = append(b.tabs, t)
 	b.current = t
@@ -316,12 +316,12 @@ func (b *LightpandaBrowser) NewTab(ctx context.Context) (contracts.Tab, error) {
 }
 
 // OpenTab is an alias for NewTab.
-func (b *LightpandaBrowser) OpenTab(ctx context.Context) (contracts.Tab, error) {
+func (b *CDPBrowser) OpenTab(ctx context.Context) (contracts.Tab, error) {
 	return b.NewTab(ctx)
 }
 
 // Tabs returns all open tabs.
-func (b *LightpandaBrowser) Tabs(ctx context.Context) ([]contracts.Tab, error) {
+func (b *CDPBrowser) Tabs(ctx context.Context) ([]contracts.Tab, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	out := make([]contracts.Tab, 0, len(b.tabs))
@@ -332,7 +332,7 @@ func (b *LightpandaBrowser) Tabs(ctx context.Context) ([]contracts.Tab, error) {
 }
 
 // CurrentTab returns the active tab.
-func (b *LightpandaBrowser) CurrentTab(ctx context.Context) (contracts.Tab, error) {
+func (b *CDPBrowser) CurrentTab(ctx context.Context) (contracts.Tab, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if b.current == nil {
@@ -342,7 +342,7 @@ func (b *LightpandaBrowser) CurrentTab(ctx context.Context) (contracts.Tab, erro
 }
 
 // SwitchTab makes the tab with the given id current.
-func (b *LightpandaBrowser) SwitchTab(ctx context.Context, id string) error {
+func (b *CDPBrowser) SwitchTab(ctx context.Context, id string) error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	for _, t := range b.tabs {
@@ -355,7 +355,7 @@ func (b *LightpandaBrowser) SwitchTab(ctx context.Context, id string) error {
 }
 
 // CloseTab closes the tab with the given id.
-func (b *LightpandaBrowser) CloseTab(ctx context.Context, id string) error {
+func (b *CDPBrowser) CloseTab(ctx context.Context, id string) error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	for i, t := range b.tabs {
@@ -377,12 +377,12 @@ func (b *LightpandaBrowser) CloseTab(ctx context.Context, id string) error {
 
 // SendCDP is intentionally not implemented at this layer; use the high-level
 // Browser/Tab API or go-rod directly.
-func (b *LightpandaBrowser) SendCDP(ctx context.Context, tab contracts.Tab, method string, params any) (any, error) {
+func (b *CDPBrowser) SendCDP(ctx context.Context, tab contracts.Tab, method string, params any) (any, error) {
 	return nil, fmt.Errorf("SendCDP is not implemented; use the high-level Browser/Tab API")
 }
 
 // GetCookies returns all cookies visible to the browser.
-func (b *LightpandaBrowser) GetCookies(ctx context.Context) ([]contracts.Cookie, error) {
+func (b *CDPBrowser) GetCookies(ctx context.Context) ([]contracts.Cookie, error) {
 	if err := b.connect(ctx); err != nil {
 		return nil, err
 	}
@@ -406,7 +406,7 @@ func (b *LightpandaBrowser) GetCookies(ctx context.Context) ([]contracts.Cookie,
 }
 
 // SetCookies applies cookies to the browser.
-func (b *LightpandaBrowser) SetCookies(ctx context.Context, cookies []contracts.Cookie) error {
+func (b *CDPBrowser) SetCookies(ctx context.Context, cookies []contracts.Cookie) error {
 	if err := b.connect(ctx); err != nil {
 		return err
 	}
@@ -438,7 +438,7 @@ func (b *LightpandaBrowser) SetCookies(ctx context.Context, cookies []contracts.
 //
 // Only a browser this process started is ours to stop. Closing one we merely
 // attached to would kill a browser somebody else is using.
-func (b *LightpandaBrowser) Close(ctx context.Context) error {
+func (b *CDPBrowser) Close(ctx context.Context) error {
 	b.mu.Lock()
 	client := b.client
 	launched := b.mode == "launch"
@@ -467,7 +467,7 @@ func (b *LightpandaBrowser) Close(ctx context.Context) error {
 // ---- Tab ----
 
 // Ensure connects (if needed) and opens the page on first use.
-func (t *LightpandaTab) Ensure(ctx context.Context) error {
+func (t *CDPTab) Ensure(ctx context.Context) error {
 	if t.Page != nil {
 		return nil
 	}
@@ -495,10 +495,10 @@ func (t *LightpandaTab) Ensure(ctx context.Context) error {
 	return nil
 }
 
-func (t *LightpandaTab) ID() string { return t.id }
+func (t *CDPTab) ID() string { return t.id }
 
 // Navigate navigates to the given URL.
-func (t *LightpandaTab) Navigate(ctx context.Context, url string) error {
+func (t *CDPTab) Navigate(ctx context.Context, url string) error {
 	t.navURL = url
 	if err := t.Ensure(ctx); err != nil {
 		return err
@@ -528,7 +528,7 @@ func (t *LightpandaTab) Navigate(ctx context.Context, url string) error {
 }
 
 // URL returns the current page URL.
-func (t *LightpandaTab) URL(ctx context.Context) (string, error) {
+func (t *CDPTab) URL(ctx context.Context) (string, error) {
 	if err := t.Ensure(ctx); err != nil {
 		return "", err
 	}
@@ -543,7 +543,7 @@ func (t *LightpandaTab) URL(ctx context.Context) (string, error) {
 // EvalAsync runs JavaScript that returns a promise and waits for it. It exists for
 // the things that must happen *in the page*: an in-page request carries the
 // session's cookies and origin, which a request made from here would not.
-func (t *LightpandaTab) EvalAsync(ctx context.Context, js string) (string, error) {
+func (t *CDPTab) EvalAsync(ctx context.Context, js string) (string, error) {
 	if err := t.Ensure(ctx); err != nil {
 		return "", err
 	}
@@ -563,7 +563,7 @@ func (t *LightpandaTab) EvalAsync(ctx context.Context, js string) (string, error
 	return res.Value.Str(), nil
 }
 
-func (t *LightpandaTab) Eval(ctx context.Context, js string) (string, error) {
+func (t *CDPTab) Eval(ctx context.Context, js string) (string, error) {
 	if err := t.Ensure(ctx); err != nil {
 		return "", err
 	}
@@ -578,7 +578,7 @@ func (t *LightpandaTab) Eval(ctx context.Context, js string) (string, error) {
 }
 
 // Close closes the tab.
-func (t *LightpandaTab) Close(ctx context.Context) error {
+func (t *CDPTab) Close(ctx context.Context) error {
 	if t.Page == nil {
 		return nil
 	}
@@ -586,7 +586,7 @@ func (t *LightpandaTab) Close(ctx context.Context) error {
 }
 
 // Back navigates to the previous page in history.
-func (t *LightpandaTab) Back(ctx context.Context) error {
+func (t *CDPTab) Back(ctx context.Context) error {
 	if err := t.Ensure(ctx); err != nil {
 		return err
 	}
@@ -594,7 +594,7 @@ func (t *LightpandaTab) Back(ctx context.Context) error {
 }
 
 // Forward navigates to the next page in history.
-func (t *LightpandaTab) Forward(ctx context.Context) error {
+func (t *CDPTab) Forward(ctx context.Context) error {
 	if err := t.Ensure(ctx); err != nil {
 		return err
 	}
@@ -602,7 +602,7 @@ func (t *LightpandaTab) Forward(ctx context.Context) error {
 }
 
 // Reload reloads the current page.
-func (t *LightpandaTab) Reload(ctx context.Context) error {
+func (t *CDPTab) Reload(ctx context.Context) error {
 	if err := t.Ensure(ctx); err != nil {
 		return err
 	}
@@ -611,7 +611,7 @@ func (t *LightpandaTab) Reload(ctx context.Context) error {
 
 // WaitFor blocks until `condition` (a JS expression) is truthy or the timeout
 // elapses.
-func (t *LightpandaTab) WaitFor(ctx context.Context, condition string, timeout time.Duration) error {
+func (t *CDPTab) WaitFor(ctx context.Context, condition string, timeout time.Duration) error {
 	if err := t.Ensure(ctx); err != nil {
 		return err
 	}
@@ -703,7 +703,7 @@ func strokeRect(dst *image.RGBA, x, y, w, h, t int, c color.RGBA) {
 }
 
 // See captures the page with each named element outlined and labelled.
-func (t *LightpandaTab) See(ctx context.Context, marks []contracts.Grounding, fullPage bool) ([]byte, error) {
+func (t *CDPTab) See(ctx context.Context, marks []contracts.Grounding, fullPage bool) ([]byte, error) {
 	type placed struct {
 		x, y, w, h int
 		label      string
@@ -829,7 +829,7 @@ func (t *LightpandaTab) See(ctx context.Context, marks []contracts.Grounding, fu
 	return buf.Bytes(), nil
 }
 
-func (t *LightpandaTab) Screenshot(ctx context.Context, fullPage bool) ([]byte, error) {
+func (t *CDPTab) Screenshot(ctx context.Context, fullPage bool) ([]byte, error) {
 	if err := t.Ensure(ctx); err != nil {
 		return nil, err
 	}
@@ -837,7 +837,7 @@ func (t *LightpandaTab) Screenshot(ctx context.Context, fullPage bool) ([]byte, 
 }
 
 // PDF renders the page to PDF bytes.
-func (t *LightpandaTab) PDF(ctx context.Context, opts contracts.PDFOptions) ([]byte, error) {
+func (t *CDPTab) PDF(ctx context.Context, opts contracts.PDFOptions) ([]byte, error) {
 	if err := t.Ensure(ctx); err != nil {
 		return nil, err
 	}
@@ -854,7 +854,7 @@ func (t *LightpandaTab) PDF(ctx context.Context, opts contracts.PDFOptions) ([]b
 
 // Emulate overrides device metrics, locale, geolocation, colour scheme and
 // network state over CDP. Zero values leave that override untouched.
-func (t *LightpandaTab) Emulate(ctx context.Context, e contracts.Emulation) error {
+func (t *CDPTab) Emulate(ctx context.Context, e contracts.Emulation) error {
 	if err := t.Ensure(ctx); err != nil {
 		return err
 	}
@@ -907,7 +907,7 @@ func (t *LightpandaTab) Emulate(ctx context.Context, e contracts.Emulation) erro
 }
 
 // BlockURLs blocks requests whose URL matches any of the given patterns.
-func (t *LightpandaTab) BlockURLs(ctx context.Context, patterns []string) error {
+func (t *CDPTab) BlockURLs(ctx context.Context, patterns []string) error {
 	if err := t.Ensure(ctx); err != nil {
 		return err
 	}
@@ -915,7 +915,7 @@ func (t *LightpandaTab) BlockURLs(ctx context.Context, patterns []string) error 
 }
 
 // Console returns the console messages captured so far.
-func (t *LightpandaTab) Console() []contracts.ConsoleMessage {
+func (t *CDPTab) Console() []contracts.ConsoleMessage {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	out := make([]contracts.ConsoleMessage, len(t.console))
@@ -924,7 +924,7 @@ func (t *LightpandaTab) Console() []contracts.ConsoleMessage {
 }
 
 // Network returns the network requests observed so far.
-func (t *LightpandaTab) Network() []contracts.NetworkEvent {
+func (t *CDPTab) Network() []contracts.NetworkEvent {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	out := make([]contracts.NetworkEvent, len(t.network))
@@ -933,7 +933,7 @@ func (t *LightpandaTab) Network() []contracts.NetworkEvent {
 }
 
 // Dialogs returns the JavaScript dialogs seen so far.
-func (t *LightpandaTab) Dialogs() []contracts.Dialog {
+func (t *CDPTab) Dialogs() []contracts.Dialog {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	out := make([]contracts.Dialog, len(t.dialogs))
@@ -942,7 +942,7 @@ func (t *LightpandaTab) Dialogs() []contracts.Dialog {
 }
 
 // ClearEvents empties the console, network and dialog buffers.
-func (t *LightpandaTab) ClearEvents() {
+func (t *CDPTab) ClearEvents() {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.console = nil
@@ -952,7 +952,7 @@ func (t *LightpandaTab) ClearEvents() {
 
 // applyUserAgent overrides the user agent over CDP, which works in attach mode
 // too (a launch flag would not).
-func (t *LightpandaTab) applyUserAgent() {
+func (t *CDPTab) applyUserAgent() {
 	if t.browser.userAgent == "" {
 		return
 	}
@@ -962,7 +962,7 @@ func (t *LightpandaTab) applyUserAgent() {
 // startWatchers subscribes to console, network and dialog events, so the
 // framework records what the page does — and so a blocking dialog is
 // auto-dismissed rather than hanging the run.
-func (t *LightpandaTab) startWatchers() {
+func (t *CDPTab) startWatchers() {
 	page := t.Page
 	_ = proto.RuntimeEnable{}.Call(page)
 	_ = proto.NetworkEnable{}.Call(page)
@@ -993,19 +993,19 @@ func (t *LightpandaTab) startWatchers() {
 	)()
 }
 
-func (t *LightpandaTab) recordConsole(level, text string) {
+func (t *CDPTab) recordConsole(level, text string) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.console = appendCappedConsole(t.console, contracts.ConsoleMessage{Level: level, Text: text, Time: time.Now()}, t.maxEvents)
 }
 
-func (t *LightpandaTab) recordNetwork(method, url string) {
+func (t *CDPTab) recordNetwork(method, url string) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.network = appendCappedNetwork(t.network, contracts.NetworkEvent{Method: method, URL: url, Time: time.Now()}, t.maxEvents)
 }
 
-func (t *LightpandaTab) recordDialog(typ, msg string) {
+func (t *CDPTab) recordDialog(typ, msg string) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.dialogs = append(t.dialogs, contracts.Dialog{Type: typ, Message: msg, Handled: true, Time: time.Now()})
@@ -1053,7 +1053,7 @@ const (
 // runs fn. On failure it re-resolves and retries: a page that re-renders between
 // Map and Click is the common failure, and re-resolution is the fix. Carrying
 // this is the framework's job, not the caller's (Articles VII and XIII).
-func (t *LightpandaTab) Act(ctx context.Context, identifier string, fn func(*rod.Element) error) error {
+func (t *CDPTab) Act(ctx context.Context, identifier string, fn func(*rod.Element) error) error {
 	return retry(ctx, actionAttempts, func() error {
 		// Bound each attempt hard, at the one place every action passes through.
 		// An element resolved through the deep path comes from a context-bound
@@ -1087,7 +1087,7 @@ func (t *LightpandaTab) Act(ctx context.Context, identifier string, fn func(*rod
 // A transient overlay (a toast, a spinner) gets a few seconds to clear, because
 // waiting is what makes a click land on a slow page. A permanent one is reported
 // at once, with the reason, rather than retried.
-func (t *LightpandaTab) waitActionable(el *rod.Element) error {
+func (t *CDPTab) waitActionable(el *rod.Element) error {
 	if err := el.WaitVisible(); err != nil {
 		return err
 	}
@@ -1159,7 +1159,7 @@ func retry(ctx context.Context, attempts int, fn func() error) error {
 //	                  a re-render, so it survives DOM churn)
 //	"deep:[...]"   → walk into iframes / shadow roots to the element
 //	otherwise      → PinchTab ref (data-pinchtab-ref attribute)
-func (t *LightpandaTab) ResolveElement(ctx context.Context, identifier string) (*rod.Element, error) {
+func (t *CDPTab) ResolveElement(ctx context.Context, identifier string) (*rod.Element, error) {
 	switch {
 	case strings.HasPrefix(identifier, "/"):
 		return t.Page.ElementX(identifier)
@@ -1269,7 +1269,7 @@ const scanFrameJS = `() => {
 // DeepScan returns every interactive element in the page - top document, open
 // shadow roots, and iframes including cross-origin ones - each with a path that
 // can be re-resolved.
-func (t *LightpandaTab) DeepScan(ctx context.Context) ([]contracts.DeepElement, error) {
+func (t *CDPTab) DeepScan(ctx context.Context) ([]contracts.DeepElement, error) {
 	if err := t.Ensure(ctx); err != nil {
 		return nil, err
 	}
@@ -1283,7 +1283,7 @@ func (t *LightpandaTab) DeepScan(ctx context.Context) ([]contracts.DeepElement, 
 	return out, nil
 }
 
-func (t *LightpandaTab) scanFrame(ctx context.Context, page *rod.Page, frameSels []string, depth int, out *[]contracts.DeepElement) error {
+func (t *CDPTab) scanFrame(ctx context.Context, page *rod.Page, frameSels []string, depth int, out *[]contracts.DeepElement) error {
 	if depth > 4 || len(*out) >= 80 {
 		return nil
 	}
@@ -1338,7 +1338,7 @@ func (t *LightpandaTab) scanFrame(ctx context.Context, page *rod.Page, frameSels
 // object id. Frames are descended at the CDP level (so cross-origin works),
 // then shadow roots are walked by script within the final frame. Because the
 // result is a real element, ordinary mouse and keyboard actions work on it.
-func (t *LightpandaTab) resolveDeep(ctx context.Context, identifier string) (*rod.Element, error) {
+func (t *CDPTab) resolveDeep(ctx context.Context, identifier string) (*rod.Element, error) {
 	path, ok := contracts.DecodeDeep(identifier)
 	if !ok {
 		return nil, fmt.Errorf("bad deep locator")
@@ -1438,19 +1438,19 @@ func isFunctionScript(c string) bool {
 // bounded returns the page bound to a fresh context carrying the action timeout,
 // so one slow call cannot run forever without expiring the page for every call
 // that follows it.
-func (t *LightpandaTab) Bounded(ctx context.Context) (*rod.Page, context.CancelFunc) {
+func (t *CDPTab) Bounded(ctx context.Context) (*rod.Page, context.CancelFunc) {
 	bctx, cancel := context.WithTimeout(ctx, defaultActionTimeout)
 	return t.Page.Context(bctx), cancel
 }
 
 // BoundedFor is Bounded with an explicit timeout.
-func (t *LightpandaTab) BoundedFor(ctx context.Context, d time.Duration) (*rod.Page, context.CancelFunc) {
+func (t *CDPTab) BoundedFor(ctx context.Context, d time.Duration) (*rod.Page, context.CancelFunc) {
 	bctx, cancel := context.WithTimeout(ctx, d)
 	return t.Page.Context(bctx), cancel
 }
 
 // Call runs one CDP method on the page, bounded by the action timeout.
-func (t *LightpandaTab) Call(ctx context.Context, method string, params any) (json.RawMessage, error) {
+func (t *CDPTab) Call(ctx context.Context, method string, params any) (json.RawMessage, error) {
 	bctx, cancel := context.WithTimeout(ctx, defaultActionTimeout)
 	defer cancel()
 	return t.Page.Context(bctx).Call(bctx, string(t.Page.SessionID), method, params)
@@ -1459,14 +1459,14 @@ func (t *LightpandaTab) Call(ctx context.Context, method string, params any) (js
 // NoteNavigation records where this tab was told to go. The navigate action drives
 // rod directly, so it has to tell the tab — and the tab needs to know, because a
 // PDF never becomes the page and leaves no other trace that we asked for one.
-func (t *LightpandaTab) NoteNavigation(url string) { t.navURL = url }
+func (t *CDPTab) NoteNavigation(url string) { t.navURL = url }
 
 // LastURL is where this tab was last told to navigate.
-func (t *LightpandaTab) LastURL() string { return t.navURL }
+func (t *CDPTab) LastURL() string { return t.navURL }
 
 // CookieHeader returns a Cookie header value for a URL, taken from the browser's
 // own cookie store, so a request made outside the page still carries the session.
-func (t *LightpandaTab) CookieHeader(ctx context.Context, url string) string {
+func (t *CDPTab) CookieHeader(ctx context.Context, url string) string {
 	if err := t.Ensure(ctx); err != nil {
 		return ""
 	}
@@ -1483,7 +1483,7 @@ func (t *LightpandaTab) CookieHeader(ctx context.Context, url string) string {
 
 // PageIDs returns the CDP target id of every open page, so a caller can notice a
 // page that appeared while an action ran.
-func (t *LightpandaTab) PageIDs(ctx context.Context) []string {
+func (t *CDPTab) PageIDs(ctx context.Context) []string {
 	if t.browser == nil || t.browser.client == nil {
 		return nil
 	}
@@ -1503,7 +1503,7 @@ func (t *LightpandaTab) PageIDs(ctx context.Context) []string {
 // A click that opens a new window otherwise strands the caller: the page exists,
 // but nothing points at it, so the next command acts on the old one and the flow
 // looks broken. Following it is what a person does.
-func (t *LightpandaTab) FollowNewPage(ctx context.Context, before []string) (string, bool) {
+func (t *CDPTab) FollowNewPage(ctx context.Context, before []string) (string, bool) {
 	if t.browser == nil || t.browser.client == nil {
 		return "", false
 	}
@@ -1543,7 +1543,7 @@ func (t *LightpandaTab) FollowNewPage(ctx context.Context, before []string) (str
 // A page that answers with a file instead of a page is otherwise a dead end: the
 // click appears to do nothing, because what it produced never became a page. This
 // is the shape of a receipt, a statement or an export — the shopping case.
-func (b *LightpandaBrowser) WaitDownload(ctx context.Context, dir string, trigger func() error) (contracts.Download, error) {
+func (b *CDPBrowser) WaitDownload(ctx context.Context, dir string, trigger func() error) (contracts.Download, error) {
 	if err := b.connect(ctx); err != nil {
 		return contracts.Download{}, err
 	}
@@ -1636,7 +1636,7 @@ func stripCover(occ string) string {
 	return occ
 }
 
-func (t *LightpandaTab) clickPoint(el *rod.Element) (kind string, x, y float64, occluder string, err error) {
+func (t *CDPTab) clickPoint(el *rod.Element) (kind string, x, y float64, occluder string, err error) {
 	res, err := el.Eval(`() => {
 		const r = this.getBoundingClientRect();
 		if (!r.width || !r.height) return 'o:';
@@ -1748,7 +1748,7 @@ func (t *LightpandaTab) clickPoint(el *rod.Element) (kind string, x, y float64, 
 // ClickAt clicks the element at a point a click would actually land on. It
 // prefers the centre and falls back to an interior point, so a link whose centre
 // happens to sit under a sibling image still works.
-func (t *LightpandaTab) ClickAt(ctx context.Context, el *rod.Element) error {
+func (t *CDPTab) ClickAt(ctx context.Context, el *rod.Element) error {
 	kind, x, y, occ, err := t.clickPoint(el)
 	if err != nil {
 		return err
@@ -1838,7 +1838,7 @@ func splitAX(id string) (role, name string, nth int) {
 // attribute, because a CSS selector cannot reach into a shadow root either. The
 // first half of that mistake found nothing; the second half would have found the
 // wrong thing.
-func (t *LightpandaTab) findByRoleName(role, name string, nth int) (*rod.Element, error) {
+func (t *CDPTab) findByRoleName(role, name string, nth int) (*rod.Element, error) {
 	js := fmt.Sprintf(`() => {
 		const wantRole = %q, wantName = %q, wantNth = %d;
 		const norm = s => (s || '').trim().replace(/\s+/g, ' ');
@@ -1932,7 +1932,7 @@ const stealthJS = `(function () {
 // applyStealth injects stealthJS into every document, and drops the "Headless"
 // token a headless Chrome puts in its user agent — the one tell a server sees
 // before a single byte of script runs.
-func (t *LightpandaTab) applyStealth() {
+func (t *CDPTab) applyStealth() {
 	if !t.browser.stealth || t.Page == nil {
 		return
 	}

@@ -13,7 +13,7 @@ use (
 	./plugins/dispatcher-default
 	./plugins/extract-trafilatura
 	./plugins/action-wait
-	./plugins/browser-lightpanda
+	./plugins/browser-cdp
 	./plugins/captcha-solver
 	./plugins/mapper-zerodom
 	./plugins/observer-network

@@ -13,7 +13,7 @@ import (
 
 	"github.com/go-rod/rod"
 	"openwebhands/contracts"
-	browser "openwebhands/plugins/browser-lightpanda"
+	browser "openwebhands/plugins/browser-cdp"
 )
 
 // interactiveRoles defines which element roles/tags are considered interactive.
@@ -223,7 +223,7 @@ func (m *ZeroDOMMapper) SetPDFReader(r contracts.PDFReader) { m.pdfReader = r }
 // page: Chrome hands it to a viewer, leaving the tab on about:blank, where a fetch
 // would be cross-origin and would fail for a reason that has nothing to do with
 // the file.
-func (m *ZeroDOMMapper) fetchURL(ctx context.Context, tab *browser.LightpandaTab, url string) ([]byte, bool) {
+func (m *ZeroDOMMapper) fetchURL(ctx context.Context, tab *browser.CDPTab, url string) ([]byte, bool) {
 	if m.httpClient == nil || url == "" {
 		return nil, false
 	}
@@ -358,14 +358,14 @@ func (m *ZeroDOMMapper) callPinchTab(ctx context.Context, filter string, format 
 
 // Map gets interactive elements, preferring PinchTab and falling back to go-rod.
 func (m *ZeroDOMMapper) Map(ctx context.Context, tab contracts.Tab) (contracts.PageState, error) {
-	lightpandaTab, ok := tab.(*browser.LightpandaTab)
+	cdpTab, ok := tab.(*browser.CDPTab)
 	if !ok {
-		return contracts.PageState{}, fmt.Errorf("tab is not a LightpandaTab")
+		return contracts.PageState{}, fmt.Errorf("tab is not a CDPTab")
 	}
-	if err := lightpandaTab.Ensure(ctx); err != nil {
+	if err := cdpTab.Ensure(ctx); err != nil {
 		return contracts.PageState{}, err
 	}
-	if u, err := lightpandaTab.URL(ctx); err == nil {
+	if u, err := cdpTab.URL(ctx); err == nil {
 		m.syncPage(u)
 	}
 
@@ -405,24 +405,24 @@ func (m *ZeroDOMMapper) Map(ctx context.Context, tab contracts.Tab) (contracts.P
 		}, nil
 	}
 
-	return m.mapWithRod(ctx, lightpandaTab)
+	return m.mapWithRod(ctx, cdpTab)
 }
 
 // mapWithRod uses rod to extract elements as a fallback.
-func (m *ZeroDOMMapper) mapWithRod(ctx context.Context, lightpandaTab *browser.LightpandaTab) (contracts.PageState, error) {
+func (m *ZeroDOMMapper) mapWithRod(ctx context.Context, cdpTab *browser.CDPTab) (contracts.PageState, error) {
 	m.reset()
 
-	url, err := lightpandaTab.URL(ctx)
+	url, err := cdpTab.URL(ctx)
 	if err != nil {
 		return contracts.PageState{}, err
 	}
-	info, err := lightpandaTab.Page.Info()
+	info, err := cdpTab.Page.Info()
 	if err != nil {
 		return contracts.PageState{}, err
 	}
 	title := info.Title
 
-	elements, err := lightpandaTab.Page.Elements("*")
+	elements, err := cdpTab.Page.Elements("*")
 	if err != nil {
 		return contracts.PageState{}, err
 	}
@@ -465,7 +465,7 @@ func (m *ZeroDOMMapper) mapWithRod(ctx context.Context, lightpandaTab *browser.L
 	for _, e := range contractElements {
 		seen[e.Name] = true
 	}
-	if deep, derr := lightpandaTab.DeepScan(ctx); derr == nil {
+	if deep, derr := cdpTab.DeepScan(ctx); derr == nil {
 		for _, d := range deep {
 			// Skip only what the primary pass already listed. Do NOT skip
 			// top-level elements: the primary pass is PinchTab, which is
@@ -527,23 +527,23 @@ func getElementName(el *rod.Element) string {
 // lets an agent understand a page well enough to decide where to go next —
 // navigation, not just scraping.
 func (m *ZeroDOMMapper) Read(ctx context.Context, tab contracts.Tab, opts contracts.ReadOptions) (contracts.PageContent, error) {
-	lightpandaTab, ok := tab.(*browser.LightpandaTab)
+	cdpTab, ok := tab.(*browser.CDPTab)
 	if !ok {
-		return contracts.PageContent{}, fmt.Errorf("tab is not a LightpandaTab")
+		return contracts.PageContent{}, fmt.Errorf("tab is not a CDPTab")
 	}
-	if err := lightpandaTab.Ensure(ctx); err != nil {
+	if err := cdpTab.Ensure(ctx); err != nil {
 		return contracts.PageContent{}, err
 	}
 
-	url, _ := lightpandaTab.URL(ctx)
+	url, _ := cdpTab.URL(ctx)
 	title := ""
-	if info, err := lightpandaTab.Page.Info(); err == nil && info != nil {
+	if info, err := cdpTab.Page.Info(); err == nil && info != nil {
 		title = info.Title
 	}
 
-	// Prefer the engine's native Markdown (Lightpanda's LP domain) when present —
+	// Prefer the engine's native Markdown (CDP's LP domain) when present —
 	// no external HTML-to-Markdown step, and it reflects post-JS state.
-	if md, ok := nativeMarkdown(ctx, lightpandaTab); ok && strings.TrimSpace(md) != "" {
+	if md, ok := nativeMarkdown(ctx, cdpTab); ok && strings.TrimSpace(md) != "" {
 		return fitContent(url, title, md, opts), nil
 	}
 
@@ -554,11 +554,11 @@ func (m *ZeroDOMMapper) Read(ctx context.Context, tab contracts.Tab, opts contra
 	// The tab's own URL is not enough: Chrome renders a PDF out-of-band and leaves
 	// the tab on about:blank, so the request we made is the only record of it.
 	docURL := url
-	if !isPDFURL(docURL) && isPDFURL(lightpandaTab.LastURL()) {
-		docURL = lightpandaTab.LastURL()
+	if !isPDFURL(docURL) && isPDFURL(cdpTab.LastURL()) {
+		docURL = cdpTab.LastURL()
 	}
 	if m.pdfReader != nil && isPDFURL(docURL) {
-		if data, ok := m.fetchURL(ctx, lightpandaTab, docURL); ok {
+		if data, ok := m.fetchURL(ctx, cdpTab, docURL); ok {
 			if text, ok := m.pdfReader.Text(ctx, data); ok {
 				return fitContent(url, title, text, opts), nil
 			}
@@ -571,7 +571,7 @@ func (m *ZeroDOMMapper) Read(ctx context.Context, tab contracts.Tab, opts contra
 	// finds nothing (a listing, a search page, an application screen) this falls
 	// through to the raw text, which is always a truthful answer.
 	if m.extractor != nil && opts.Selector == "" {
-		if html, herr := lightpandaTab.Eval(ctx, "() => document.documentElement.outerHTML"); herr == nil && strings.TrimSpace(html) != "" {
+		if html, herr := cdpTab.Eval(ctx, "() => document.documentElement.outerHTML"); herr == nil && strings.TrimSpace(html) != "" {
 			if content, ok := m.extractor.Extract(ctx, html, url); ok {
 				return fitContent(url, title, content, opts), nil
 			}
@@ -587,7 +587,7 @@ func (m *ZeroDOMMapper) Read(ctx context.Context, tab contracts.Tab, opts contra
 	// fails to satisfy — read then timed out on pages whose text was plainly
 	// there. A direct query does not wait and cannot fail that way.
 	js := fmt.Sprintf(`() => { const e = document.querySelector(%s); return e ? (e.innerText || e.textContent || '') : ''; }`, jsString(selector))
-	text, err := lightpandaTab.Eval(ctx, js)
+	text, err := cdpTab.Eval(ctx, js)
 	if err != nil {
 		return contracts.PageContent{}, fmt.Errorf("reading %q: %w", selector, err)
 	}
@@ -627,9 +627,9 @@ func (m *ZeroDOMMapper) Read(ctx context.Context, tab contracts.Tab, opts contra
 // elements get a numbered handle that browser_click/browser_fill can use (they
 // resolve by role + accessible name); other named nodes are listed for context.
 func (m *ZeroDOMMapper) Snapshot(ctx context.Context, tab contracts.Tab) (string, error) {
-	lt, ok := tab.(*browser.LightpandaTab)
+	lt, ok := tab.(*browser.CDPTab)
 	if !ok {
-		return "", fmt.Errorf("tab is not a LightpandaTab")
+		return "", fmt.Errorf("tab is not a CDPTab")
 	}
 	if err := lt.Ensure(ctx); err != nil {
 		return "", err
@@ -670,8 +670,8 @@ func (m *ZeroDOMMapper) Snapshot(ctx context.Context, tab contracts.Tab) (string
 	return sb.String(), nil
 }
 
-// nativeMarkdown asks the browser engine for Markdown directly (Lightpanda).
-func nativeMarkdown(ctx context.Context, tab *browser.LightpandaTab) (string, bool) {
+// nativeMarkdown asks the browser engine for Markdown directly (CDP).
+func nativeMarkdown(ctx context.Context, tab *browser.CDPTab) (string, bool) {
 	raw, err := tab.Page.Call(ctx, string(tab.Page.SessionID), "LP.getMarkdown", map[string]any{})
 	if err != nil {
 		return "", false

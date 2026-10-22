@@ -35,7 +35,7 @@ openwebhands uses a **plugin-based architecture** where each component is a sepa
 
 | Plugin Type | Purpose | Interface | Example |
 |-------------|---------|-----------|---------|
-| Browser | Browser automation | `contracts.Browser` | `browser-lightpanda` |
+| Browser | Browser automation | `contracts.Browser` | `browser-cdp` |
 | Mapper | DOM/page mapping | `contracts.PageMapper` | `mapper-zerodom` |
 | Action | Page actions (fill, click, navigate) | `contracts.ActionDispatcher` | `action-fill`, `action-click` |
 | Protocol | Communication protocols | `kernel.Plugin` | `protocol-mcp`, `protocol-stdio` |
@@ -57,7 +57,7 @@ openwebhands uses a **plugin-based architecture** where each component is a sepa
 - Send Chrome DevTools Protocol commands
 - Handle browser configuration
 
-**Example**: `plugins/browser-lightpanda/`
+**Example**: `plugins/browser-cdp/`
 
 ### 2. Mapper Plugins
 
@@ -338,9 +338,9 @@ type LaunchConfig struct {
 }
 ```
 
-### Example: browser-lightpanda
+### Example: browser-cdp
 
-The `browser-lightpanda` plugin uses [go-rod](https://github.com/go-rod/rod) for browser automation:
+The `browser-cdp` plugin uses [go-rod](https://github.com/go-rod/rod) for browser automation:
 
 ```go
 package main
@@ -351,17 +351,17 @@ import (
     "openwebhands/contracts"
 )
 
-type LightpandaBrowser struct {
+type CDPBrowser struct {
     browser *rod.Browser
-    pages   map[string]*LightpandaTab
+    pages   map[string]*CDPTab
 }
 
-type LightpandaTab struct {
+type CDPTab struct {
     page *rod.Page
     id   string
 }
 
-func (b *LightpandaBrowser) Launch(ctx context.Context, cfg contracts.LaunchConfig) error {
+func (b *CDPBrowser) Launch(ctx context.Context, cfg contracts.LaunchConfig) error {
     // Configure browser
     opts := []rod.BrowserOption{
         rod.BrowserTimeout(time.Minute),
@@ -378,16 +378,16 @@ func (b *LightpandaBrowser) Launch(ctx context.Context, cfg contracts.LaunchConf
     // Launch browser
     browser := rod.New().MustConnect()
     b.browser = browser
-    b.pages = make(map[string]*LightpandaTab)
+    b.pages = make(map[string]*CDPTab)
     
     return nil
 }
 
-func (b *LightpandaBrowser) NewTab(ctx context.Context) (contracts.Tab, error) {
+func (b *CDPBrowser) NewTab(ctx context.Context) (contracts.Tab, error) {
     page := b.browser.MustPage("about:blank")
     id := fmt.Sprintf("tab-%d", len(b.pages)+1)
     
-    tab := &LightpandaTab{
+    tab := &CDPTab{
         page: page,
         id:   id,
     }
@@ -396,11 +396,11 @@ func (b *LightpandaBrowser) NewTab(ctx context.Context) (contracts.Tab, error) {
     return tab, nil
 }
 
-func (t *LightpandaTab) Navigate(ctx context.Context, url string) error {
+func (t *CDPTab) Navigate(ctx context.Context, url string) error {
     return t.page.MustNavigate(url).MustWaitStable()
 }
 
-func (t *LightpandaTab) URL(ctx context.Context) (string, error) {
+func (t *CDPTab) URL(ctx context.Context) (string, error) {
     return t.page.MustInfo().URL, nil
 }
 
@@ -479,7 +479,7 @@ var interactiveRoles = map[string]bool{
 
 func (m *ZeroDOMMapper) Map(ctx context.Context, tab contracts.Tab) (contracts.PageState, error) {
     // Get the actual tab
-    rodTab := tab.(*LightpandaTab)
+    rodTab := tab.(*CDPTab)
     
     // Get accessibility tree
     nodes, err := rodTab.page.GetAXTree()
@@ -635,7 +635,7 @@ type FillAction struct {
 
 func (a *FillAction) Fill(ctx context.Context, tab contracts.Tab, handle string, value string) (contracts.ActionResult, error) {
     // Get the actual tab
-    rodTab := tab.(*LightpandaTab)
+    rodTab := tab.(*CDPTab)
     
     // Find element by handle
     // In production, this would use the handle map from the mapper
@@ -666,7 +666,7 @@ import (
 type ClickAction struct{}
 
 func (a *ClickAction) Click(ctx context.Context, tab contracts.Tab, handle string) (contracts.ActionResult, error) {
-    rodTab := tab.(*LightpandaTab)
+    rodTab := tab.(*CDPTab)
     
     // Find and click element
     element := rodTab.page.MustElementByXPath(fmt.Sprintf("//*[@data-handle='%s']", handle))

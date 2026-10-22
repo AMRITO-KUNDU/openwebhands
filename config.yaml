@@ -2,12 +2,10 @@
 # Values are read as flat keys; environment variables override this file.
 # See README.md for the full list of environment variables.
 
-browser_mode: chrome              # chrome | lightpanda
-# Chrome is the default on purpose. Lightpanda is faster and lighter, but it is
-# AGPL-3.0: serving it over a network triggers the source-release obligation,
-# which is incompatible with this project's Apache-2.0 licence. It also has no
-# rendering pipeline, so it can never take a screenshot. Use it only where that
-# licence is acceptable to you, and set browser_mode: lightpanda explicitly.
+browser_mode: chrome              # the engine: Chrome/Chromium, driven over CDP
+# Chrome is the only engine. A lighter, no-rendering engine was tried and
+# removed: it could not take a real screenshot and could not click, because
+# hit-testing needs a layout engine.
 cdp_url: ws://127.0.0.1:9222      # Chrome DevTools Protocol endpoint
 pinchtab_url: http://127.0.0.1:8080
 headless: true

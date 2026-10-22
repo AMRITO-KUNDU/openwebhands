@@ -4,11 +4,11 @@ import (
 	"testing"
 	"time"
 
-	browser "openwebhands/plugins/browser-lightpanda"
+	browser "openwebhands/plugins/browser-cdp"
 )
 
 func newTestPool(max int) *workspacePool {
-	return newWorkspacePool(browser.NewLightpandaBrowser("ws://127.0.0.1:9222"), "http://127.0.0.1:8080", max, nil, nil)
+	return newWorkspacePool(browser.NewCDPBrowser("ws://127.0.0.1:9222"), "http://127.0.0.1:8080", max, nil, nil)
 }
 
 // TestWorkspacePoolIsolatesClients covers per-client isolation: the same client

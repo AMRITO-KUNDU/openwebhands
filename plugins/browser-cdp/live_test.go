@@ -69,7 +69,7 @@ func TestLiveAttachNewTab(t *testing.T) {
 	cdp := liveCDP(t)
 	ctx := context.Background()
 
-	b := NewLightpandaBrowser(cdp)
+	b := NewCDPBrowser(cdp)
 	if err := b.Launch(ctx, contracts.LaunchConfig{Mode: "attach"}); err != nil {
 		t.Fatalf("Launch: %v", err)
 	}

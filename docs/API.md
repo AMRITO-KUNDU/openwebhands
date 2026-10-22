@@ -939,7 +939,7 @@ mapper:
   token_budget: 500
 
 plugins:
-  browser: browser-lightpanda
+  browser: browser-cdp
   mapper: mapper-zerodom
   protocol: protocol-mcp
   actions:
@@ -1018,7 +1018,7 @@ import (
     "fmt"
     "openwebhands/contracts"
     "openwebhands/kernel"
-    "openwebhands/plugins/browser-lightpanda"
+    "openwebhands/plugins/browser-cdp"
     "openwebhands/plugins/mapper-zerodom"
     "openwebhands/plugins/action-fill"
     "openwebhands/plugins/action-click"
@@ -1030,7 +1030,7 @@ func main() {
     bus := kernel.NewBus()
 
     // Initialize browser
-    browser := &rod.LightpandaBrowser{}
+    browser := &rod.CDPBrowser{}
     if err := browser.Launch(ctx, contracts.LaunchConfig{Headless: true}); err != nil {
         panic(err)
     }

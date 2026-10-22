@@ -21,7 +21,7 @@ import (
 
 	"openwebhands/contracts"
 	"openwebhands/kernel"
-	browser "openwebhands/plugins/browser-lightpanda"
+	browser "openwebhands/plugins/browser-cdp"
 	captcha "openwebhands/plugins/captcha-solver"
 	dispatcher "openwebhands/plugins/dispatcher-default"
 	extract "openwebhands/plugins/extract-trafilatura"
@@ -466,7 +466,7 @@ func (w *workspace) Dispatcher() contracts.ActionDispatcher { return w.dispatche
 // workspacePool builds one workspace per client id, so clients sharing a daemon
 // keep their own page and their own refs.
 type workspacePool struct {
-	browser     *browser.LightpandaBrowser
+	browser     *browser.CDPBrowser
 	pinchTabURL string
 	max         int
 	// extractor and pdfReader are shared by every workspace's mapper: both are
@@ -477,7 +477,7 @@ type workspacePool struct {
 	byClient  map[string]*workspace
 }
 
-func newWorkspacePool(b *browser.LightpandaBrowser, pinchTabURL string, max int, ext contracts.Extractor, pdf contracts.PDFReader) *workspacePool {
+func newWorkspacePool(b *browser.CDPBrowser, pinchTabURL string, max int, ext contracts.Extractor, pdf contracts.PDFReader) *workspacePool {
 	return &workspacePool{browser: b, pinchTabURL: pinchTabURL, max: max, extractor: ext, pdfReader: pdf, byClient: map[string]*workspace{}}
 }
 
@@ -562,7 +562,7 @@ func (p *workspacePool) closeWorkspace(w *workspace) {
 func bootstrap(ctx context.Context, cfg Config) (kernel.Dependencies, *kernel.Registry, func()) {
 	bus := kernel.NewBus()
 
-	browserInst := browser.NewLightpandaBrowser(cfg.CDPURL)
+	browserInst := browser.NewCDPBrowser(cfg.CDPURL)
 	if err := browserInst.Launch(ctx, contracts.LaunchConfig{
 		Headless:    cfg.Headless,
 		UserDataDir: cfg.Profile,

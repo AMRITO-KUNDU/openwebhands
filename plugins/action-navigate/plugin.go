@@ -7,7 +7,7 @@ import (
 
 	"github.com/go-rod/rod"
 	"openwebhands/contracts"
-	browser "openwebhands/plugins/browser-lightpanda"
+	browser "openwebhands/plugins/browser-cdp"
 )
 
 // NavigateAction implements contracts.ActionDispatcher.Navigate using go-rod.
@@ -32,9 +32,9 @@ func arrived(page *rod.Page, want string) bool {
 
 // Navigate navigates to the given URL.
 func (a *NavigateAction) Navigate(ctx context.Context, tab contracts.Tab, url string) (contracts.ActionResult, error) {
-	lt, ok := tab.(*browser.LightpandaTab)
+	lt, ok := tab.(*browser.CDPTab)
 	if !ok {
-		return contracts.ActionResult{OK: false, Message: "tab is not a LightpandaTab"}, nil
+		return contracts.ActionResult{OK: false, Message: "tab is not a CDPTab"}, nil
 	}
 	if err := lt.Ensure(ctx); err != nil {
 		return contracts.ActionResult{OK: false, Message: err.Error()}, err

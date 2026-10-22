@@ -18,7 +18,7 @@ import (
 	"time"
 
 	"openwebhands/contracts"
-	browser "openwebhands/plugins/browser-lightpanda"
+	browser "openwebhands/plugins/browser-cdp"
 	dispatcher "openwebhands/plugins/dispatcher-default"
 	mapper "openwebhands/plugins/mapper-zerodom"
 )
@@ -46,7 +46,7 @@ type Config struct {
 // Client is an embedded browser session. It is not safe for concurrent use —
 // give each goroutine its own Client, or serialise calls.
 type Client struct {
-	browser  *browser.LightpandaBrowser
+	browser  *browser.CDPBrowser
 	mapper   *mapper.ZeroDOMMapper
 	actions  *dispatcher.Dispatcher
 	tab      contracts.Tab
@@ -62,7 +62,7 @@ func New(ctx context.Context, cfg Config) (*Client, error) {
 	if cfg.Mode == "" {
 		cfg.Mode = "attach"
 	}
-	b := browser.NewLightpandaBrowser(cfg.CDPURL)
+	b := browser.NewCDPBrowser(cfg.CDPURL)
 	if err := b.Launch(ctx, contracts.LaunchConfig{
 		Headless:  cfg.Headless,
 		Mode:      cfg.Mode,

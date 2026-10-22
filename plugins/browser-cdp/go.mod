@@ -1,4 +1,4 @@
-module openwebhands/plugins/browser-lightpanda
+module openwebhands/plugins/browser-cdp
 
 go 1.25.5
 

@@ -36,7 +36,7 @@ with BrowserClient("./openwebhands") as client:
 ## Notes
 
 - Build the binary first: `go build -o openwebhands ./apps/cli`.
-- The binary needs a running CDP endpoint (see `scripts/setup-lightpanda.sh`).
+- The binary needs a running CDP endpoint (launch Chrome with `--remote-debugging-port`).
 
 ## Any tool
 

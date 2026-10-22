@@ -285,7 +285,7 @@ passes 17/17 checks. It found three bugs, all fixed below.
 ### Added
 - `scripts/live-test.py` — the automated live test: real Chrome, the daemon, the
   recipe and 17 checks, no network needed.
-- `plugins/browser-lightpanda/live_test.go` — a Go live test that runs when
+- `plugins/browser-cdp/live_test.go` — a Go live test that runs when
   `OPENWEBHANDS_LIVE_CDP` points at a browser. It isolates rod from our own
   plumbing, which is how the deadlock was found.
 

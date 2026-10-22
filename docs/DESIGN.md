@@ -47,10 +47,10 @@ MCP client / CLI / HTTP
         └── observer        plugins/observer-network bus subscriber
         │
         ▼
-  browser backend       plugins/browser-lightpanda  go-rod over CDP
+  browser backend       plugins/browser-cdp  go-rod over CDP
         │
         ▼
-  Chrome / Chromium / Lightpanda  (local or remote, over CDP)
+  Chrome / Chromium  (local or remote, over CDP)
 ```
 
 `contracts/` holds the interfaces; `kernel/` the plugin lifecycle and event bus;

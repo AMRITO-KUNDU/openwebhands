@@ -9,7 +9,7 @@ import (
 	"github.com/go-rod/rod"
 	"github.com/go-rod/rod/lib/proto"
 	"openwebhands/contracts"
-	browser "openwebhands/plugins/browser-lightpanda"
+	browser "openwebhands/plugins/browser-cdp"
 )
 
 // FormAction implements the form-control actions using go-rod.
@@ -18,9 +18,9 @@ type FormAction struct {
 }
 
 func (a *FormAction) resolve(ctx context.Context, tab contracts.Tab, handle string) (*rod.Element, error) {
-	lt, ok := tab.(*browser.LightpandaTab)
+	lt, ok := tab.(*browser.CDPTab)
 	if !ok {
-		return nil, fmt.Errorf("tab is not a LightpandaTab")
+		return nil, fmt.Errorf("tab is not a CDPTab")
 	}
 	identifier, ok := a.HandleMap[handle]
 	if !ok {

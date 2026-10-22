@@ -5,7 +5,7 @@ import (
 
 	"github.com/go-rod/rod"
 	"openwebhands/contracts"
-	browser "openwebhands/plugins/browser-lightpanda"
+	browser "openwebhands/plugins/browser-cdp"
 )
 
 // ClickAction implements contracts.ActionDispatcher.Click using go-rod.
@@ -15,9 +15,9 @@ type ClickAction struct {
 
 // Click clicks an element identified by handle.
 func (a *ClickAction) Click(ctx context.Context, tab contracts.Tab, handle string) (contracts.ActionResult, error) {
-	lt, ok := tab.(*browser.LightpandaTab)
+	lt, ok := tab.(*browser.CDPTab)
 	if !ok {
-		return contracts.ActionResult{OK: false, Message: "tab is not a LightpandaTab"}, nil
+		return contracts.ActionResult{OK: false, Message: "tab is not a CDPTab"}, nil
 	}
 	identifier, ok := a.HandleMap[handle]
 	if !ok {

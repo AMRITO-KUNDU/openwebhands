@@ -5,7 +5,7 @@ import (
 	"fmt"
 
 	"openwebhands/contracts"
-	browser "openwebhands/plugins/browser-lightpanda"
+	browser "openwebhands/plugins/browser-cdp"
 )
 
 // WaitAction implements wait helpers using go-rod.
@@ -14,11 +14,11 @@ type WaitAction struct{}
 // WaitNetworkIdle waits for the network to become idle. go-rod's MustWaitIdle
 // already handles this.
 func (a *WaitAction) WaitNetworkIdle(ctx context.Context, tab contracts.Tab) error {
-	lightpandaTab, ok := tab.(*browser.LightpandaTab)
+	cdpTab, ok := tab.(*browser.CDPTab)
 	if !ok {
-		return fmt.Errorf("tab is not a LightpandaTab")
+		return fmt.Errorf("tab is not a CDPTab")
 	}
-	lightpandaTab.Page.MustWaitIdle()
+	cdpTab.Page.MustWaitIdle()
 	return nil
 }
 

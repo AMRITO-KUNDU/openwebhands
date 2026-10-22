@@ -4,7 +4,7 @@ go 1.25.5
 
 require (
 	openwebhands/contracts v0.0.0
-	openwebhands/plugins/browser-lightpanda v0.0.0
+	openwebhands/plugins/browser-cdp v0.0.0
 )
 
 require (
@@ -18,4 +18,4 @@ require (
 
 replace openwebhands/contracts => ../../contracts
 
-replace openwebhands/plugins/browser-lightpanda => ../browser-lightpanda
+replace openwebhands/plugins/browser-cdp => ../browser-cdp

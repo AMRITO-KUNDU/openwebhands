@@ -11,7 +11,7 @@ import (
 	"unicode"
 
 	"openwebhands/contracts"
-	browser "openwebhands/plugins/browser-lightpanda"
+	browser "openwebhands/plugins/browser-cdp"
 )
 
 // The accessibility tree, with the structure a person perceives: what is inside
@@ -109,7 +109,7 @@ func newLiveState() liveState {
 // liveSnapshot reads the DOM snapshot, and degrades to nothing if it fails: a
 // page described from the accessibility tree alone is still a page described,
 // and perception must not fail because a second opinion was unavailable.
-func (m *ZeroDOMMapper) liveSnapshot(ctx context.Context, lt *browser.LightpandaTab) liveState {
+func (m *ZeroDOMMapper) liveSnapshot(ctx context.Context, lt *browser.CDPTab) liveState {
 	ls := newLiveState()
 
 	raw, err := lt.Call(ctx, "DOMSnapshot.captureSnapshot", map[string]any{
@@ -175,9 +175,9 @@ func (m *ZeroDOMMapper) liveSnapshot(ctx context.Context, lt *browser.Lightpanda
 // have to hold a ref in its head between them. Refs are still emitted, because a
 // caller may want them, but nothing here requires one.
 func (m *ZeroDOMMapper) Look(ctx context.Context, tab contracts.Tab) (contracts.PageView, error) {
-	lt, ok := tab.(*browser.LightpandaTab)
+	lt, ok := tab.(*browser.CDPTab)
 	if !ok {
-		return contracts.PageView{}, fmt.Errorf("tab is not a LightpandaTab")
+		return contracts.PageView{}, fmt.Errorf("tab is not a CDPTab")
 	}
 	if err := lt.Ensure(ctx); err != nil {
 		return contracts.PageView{}, err

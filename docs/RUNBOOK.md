@@ -45,7 +45,7 @@ go build -o openwebhands ./apps/cli
 
 ### 3. Start a browser with CDP
 
-Use whichever Chrome you found (or `scripts/setup-lightpanda.sh` for Lightpanda):
+Use whichever Chrome you found:
 
 ```bash
 google-chrome --headless=new --remote-debugging-port=9222 \

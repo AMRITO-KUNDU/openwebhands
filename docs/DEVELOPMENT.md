@@ -72,7 +72,7 @@ openwebhands/
 │   └── bus.go               # Event bus implementation
 │
 ├── plugins/                  # Plugin implementations
-│   ├── browser-lightpanda/          # Browser plugin (go-rod)
+│   ├── browser-cdp/          # Browser plugin (go-rod)
 │   │   ├── plugin.go        # Plugin implementation
 │   │   └── go.mod           # Go module file
 │   │
@@ -519,14 +519,14 @@ import (
     "context"
     "testing"
     "openwebhands/contracts"
-    "openwebhands/plugins/browser-lightpanda"
+    "openwebhands/plugins/browser-cdp"
 )
 
 func TestBrowserIntegration(t *testing.T) {
     ctx := context.Background()
     
     // Setup browser
-    browser := &rod.LightpandaBrowser{}
+    browser := &rod.CDPBrowser{}
     if err := browser.Launch(ctx, contracts.LaunchConfig{Headless: true}); err != nil {
         t.Fatalf("Failed to launch browser: %v", err)
     }
@@ -656,7 +656,7 @@ go test ./...
 go test -cover ./...
 
 # Run specific test
-go test -run TestBrowserIntegration ./plugins/browser-lightpanda
+go test -run TestBrowserIntegration ./plugins/browser-cdp
 
 # Run Python tests
 cd tests
@@ -803,7 +803,7 @@ footer
 
 **Example:**
 ```
-feat(browser-lightpanda): add support for Chrome flags
+feat(browser-cdp): add support for Chrome flags
 
 This commit adds support for configuring Chrome with custom flags
 through the LaunchConfig struct.

@@ -79,7 +79,7 @@ contracts/     interfaces only — Browser, Tab, PageMapper, ActionDispatcher,
 kernel/        the plugin interface, the dependency set, the event bus, the
                registry that runs every plugin's lifecycle.
 plugins/       one directory per capability:
-  browser-lightpanda/   the rod/CDP browser, events, frames, emulation
+  browser-cdp/   the rod/CDP browser, events, frames, emulation
   mapper-zerodom/       page → elements with stable refs; snapshot, read, find
   action-*/             click, fill, form, navigate, wait, auth
   dispatcher-default/   binds actions to a mapper; adds the delta
