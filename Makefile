@@ -16,7 +16,7 @@ DOCKER_TAGS := $(VERSION) latest
 # Platforms for cross-compilation
 PLATFORMS := linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64
 
-.PHONY: help check build build-all build-linux build-mac build-windows clean test test-all lint fmt tidy vet release docker push install uninstall
+.PHONY: help check build build-all build-linux build-mac build-windows clean test test-all task-success lint fmt tidy vet release docker push install uninstall
 
 # Default target
 help:
@@ -107,6 +107,10 @@ check: build-all vet test
 test-coverage:
 	go test -coverprofile=coverage.out ./...
 	go tool cover -html=coverage.out -o coverage.html
+
+# The authored task-success suite (needs a browser and a built binary)
+task-success:
+	python3 scripts/task-success.py
 
 # Run Python tests (skipped if no Python SDK is present)
 test-python:

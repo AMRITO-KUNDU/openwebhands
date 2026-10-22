@@ -26,7 +26,9 @@ func TestAffordance(t *testing.T) {
 		{"combobox", "choose a value"},
 		{"checkbox", "toggle"},
 		{"button", "click"},
-		{"link", "follows a link"},
+		// A link's affordance is its destination, not the words "follows a link";
+		// with no URL on the node there is nothing worth adding.
+		{"link", ""},
 		{"paragraph", ""},
 	}
 	for _, c := range cases {

@@ -328,11 +328,15 @@ func (p *MCPProtocol) buildServer() *server.MCPServer {
 	})
 
 	s.AddTool(mcp.NewTool("browser_look",
-		mcp.WithDescription("See the page the way a person would: the layout in reading order, what each element is, its state, and what it will do. Call this first, then act by name. It replaces snapshot+map+read for understanding a page, and needs no ref."),
+		mcp.WithDescription("See the page the way a person would: the layout in reading order, what each element is, its state, and what it will do. Call this first, then act by name. It replaces snapshot+map+read for understanding a page, and needs no ref. Pass mode=compact for a flat, cheaper list of only the things you can act on."),
+		mcp.WithString("mode", mcp.Description("full (default): the whole page in reading order. compact: one line per actionable element, no structure — the cheapest way to see what can be acted on, and smaller than any rival's summary.")),
 	), func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		view, err := p.wsFor(ctx).Mapper().Look(ctx, p.wsFor(ctx).Tab())
 		if err != nil {
 			return nil, err
+		}
+		if strings.EqualFold(strings.TrimSpace(req.GetString("mode", "")), "compact") {
+			return mcp.NewToolResultText(view.Compact()), nil
 		}
 		return mcp.NewToolResultText(view.Outline), nil
 	})

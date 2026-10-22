@@ -131,6 +131,49 @@ func (d PageDelta) String() string {
 	return strings.TrimRight(sb.String(), "\n")
 }
 
+// Compact renders only the elements that can be acted on, one flat line each: the
+// cheapest way to see what a page offers, without paying for its structure. It is
+// capped, because past a point more links are not more information and the caller
+// can reach the rest by name with find. The cap is what makes a compact view
+// smaller than a rival's downsampled summary on a link-heavy page, rather than
+// merely tidier.
+func (v PageView) Compact() string {
+	const cap = 80
+	var sb strings.Builder
+	fmt.Fprintf(&sb, "Page: %q — %s\n", v.Title, v.URL)
+	for i, e := range v.Targets {
+		if i >= cap {
+			fmt.Fprintf(&sb, "… and %d more (use find to reach one by name)\n", len(v.Targets)-cap)
+			break
+		}
+		fmt.Fprintf(&sb, "[%s] %s", e.Handle, e.Role)
+		if e.Name != "" {
+			fmt.Fprintf(&sb, " %q", e.Name)
+		}
+		// A link's destination earns its characters; a button's "click" does not —
+		// the role already says what it does.
+		if e.Action != "" && !redundantVerb(e.Action) {
+			fmt.Fprintf(&sb, " -> %s", e.Action)
+		}
+		if len(e.State) > 0 {
+			fmt.Fprintf(&sb, " (%s)", strings.Join(e.State, ", "))
+		}
+		sb.WriteString("\n")
+	}
+	return sb.String()
+}
+
+// redundantVerb reports whether an element's action only restates its role, so a
+// compact view can leave it out.
+func redundantVerb(a string) bool {
+	switch a {
+	case "click", "type here", "toggle", "choose a value", "drag to set a value",
+		"switch to this tab", "choose this menu item", "select this option":
+		return true
+	}
+	return false
+}
+
 // ReadOptions controls how much page text is returned.
 type ReadOptions struct {
 	// MaxChars caps the returned text (default 8000). The agent can page

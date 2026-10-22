@@ -307,6 +307,9 @@ func (p *Protocol) dispatch(ctx context.Context, req Request) Response {
 		if err != nil {
 			return Response{Err: err.Error()}
 		}
+		if m, _ := req.Args["mode"].(string); strings.EqualFold(strings.TrimSpace(m), "compact") {
+			return Response{OK: true, Text: view.Compact()}
+		}
 		return Response{OK: true, Text: view.Outline}
 	case "click":
 		ref, err := p.elementRef(ctx, req)

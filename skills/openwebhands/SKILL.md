@@ -129,6 +129,7 @@ openwebhands ask "Approve the login on your phone, then press Enter"
 Seeing the page
 ```bash
 openwebhands look                  # the page as a person would describe it — start here
+openwebhands look --mode compact   # only the things you can act on, cheapest — no structure
 openwebhands snapshot              # just the accessibility tree
 openwebhands map                   # just the interactive elements, with refs
 openwebhands read [--max-chars N] [--offset N] [--selector CSS]

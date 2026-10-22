@@ -114,6 +114,7 @@ on.**
 | | |
 |---|---|
 | **Describes a page** | Structure in reading order, what each element is, its state, and what it will do — in words, not syntax |
+| **Describes it compactly** | `look --mode compact` returns only what can be acted on, one line each — the cheapest way to see what you can do, and smaller than any rival's downsampled summary |
 | **Describes it again cheaply** | Only what changed since the last look |
 | **Acts by name** | `click "Sign in"` — no ref to carry between calls, and an ambiguous name is refused rather than guessed |
 | **Batches actions** | A whole sequence in one call, stopping at the first failure and naming the step |
@@ -266,6 +267,7 @@ design. OpenWebHands runs inside your building, on your network, with no account
 
 ```bash
 python3 scripts/live-test.py      # 39 checks against a real browser and real pages
+python3 scripts/task-success.py   # 9 authored multi-step tasks, pass/fail, against fixtures
 python3 scripts/corpus-test.py    # a corpus of real sites
 go test ./contracts/...           # including a guard against contract fields nothing reads
 ```
@@ -288,6 +290,9 @@ versions until 1.0. What is solid and what is not, stated plainly:
   engine, the MCP surface and the HTTP transport are compile-checked and unit-tested.
   `scripts/live-test.py` drives a real Chrome end to end (39 checks): attach, navigate,
   look/map, find, read, eval, screenshot, console capture, tabs and assert.
+  `scripts/task-success.py` runs nine authored multi-step tasks (login, a three-step
+  checkout, choose-and-submit, refuse an ambiguous click, act through inert paint,
+  refuse a real cover, survive a re-render, open a new tab, extract) and passes 9/9.
 - **Compile-verified, not yet run live.** Deep locators into shadow DOM and
   cross-origin iframes, device emulation, request blocking, PDF export,
   select/check/upload/submit, network capture, session save/load and TOTP. Treat

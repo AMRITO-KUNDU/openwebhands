@@ -284,8 +284,15 @@ func (m *ZeroDOMMapper) Look(ctx context.Context, tab contracts.Tab) (contracts.
 		// and the raw text runs inside a named element.
 		clickable := ls.clickable[n.BackendDOMNodeId]
 
+		// The page title lives on the root, and the header line already prints it,
+		// so the root is not repeated as a line of its own.
+		if role == "RootWebArea" || role == "WebArea" {
+			title = name
+		}
+
 		skip := n.Ignored || role == "" || role == "generic" || role == "none" ||
-			role == "InlineTextBox" || role == "LineBreak" || role == "StaticText" && name == ""
+			role == "RootWebArea" || role == "WebArea" || role == "InlineTextBox" ||
+			role == "LineBreak" || role == "ListMarker" || role == "StaticText" && name == ""
 
 		// The browser says this responds to a click. That outranks a role we do
 		// not model — an unlabelled <div onclick> is invisible to role-based
@@ -335,10 +342,7 @@ func (m *ZeroDOMMapper) Look(ctx context.Context, tab contracts.Tab) (contracts.
 		printed := false
 		if !skip {
 			printed = true
-			if role == "RootWebArea" || role == "WebArea" {
-				title = name
-			}
-			indent := strings.Repeat("  ", depth)
+			indent := strings.Repeat(" ", depth)
 			interactive := interactiveRoles[role] || clickable
 
 			// Build the object first, then print it. The two must not drift: a
@@ -425,7 +429,7 @@ func (m *ZeroDOMMapper) Look(ctx context.Context, tab contracts.Tab) (contracts.
 			}
 		}
 		if hidden > 0 {
-			fmt.Fprintf(&sb, "%s… %d more here (use `find` to locate one)\n", strings.Repeat("  ", nextDepth), hidden)
+			fmt.Fprintf(&sb, "%s… %d more here (use `find` to locate one)\n", strings.Repeat(" ", nextDepth), hidden)
 		}
 		return printed
 	}
@@ -538,7 +542,7 @@ var spineRoles = map[string]bool{
 // in full. Around 10k tokens: large enough that almost every page is sent whole,
 // small enough that a page with thousands of rows does not arrive as thousands of
 // rows.
-const outlineBudget = 40000
+const outlineBudget = 12000
 
 // consoleErrors renders recent console errors as one line, or "" when there are
 // none. Only errors: a page that throws is the one an agent needs to know about,
@@ -694,6 +698,9 @@ func botWall(title, body string) string {
 
 // describe renders one element the way a person would say it.
 func describe(role, name, value string) string {
+	if role == "StaticText" {
+		role = "text"
+	}
 	switch {
 	case name != "" && value != "" && value != name:
 		return fmt.Sprintf("%s %q = %q", role, name, value)
@@ -800,9 +807,9 @@ func affordance(role string, n axFullNode) string {
 		// it. The URL is already in the accessibility node, so this costs no round
 		// trip; it costs characters, which is why it is trimmed.
 		if u := propValue(n, "url"); u != "" {
-			return "follows a link to " + shortURL(u)
+			return shortURL(u)
 		}
-		return "follows a link"
+		return ""
 	case "slider":
 		return "drag to set a value"
 	case "tab":
