@@ -169,7 +169,13 @@ func (v PageView) CompactMatching(query string) string {
 // The lean view trims what it shows without hiding what exists: an element keeps
 // its handle, and `find` still reaches it by name.
 const (
-	compactNameChars   = 60
+	// 40, not 60. Measured against browser-use on github.com: the longest lines
+	// were marketing links whose accessible name is a heading and its subtitle run
+	// together — "Secret protectionStop leaks before they start" is 50 characters
+	// where 25 carry the meaning, and that page cost us 60 characters an element
+	// against their 44. Clipping at 40 cuts the run-together tail without losing
+	// what the element is.
+	compactNameChars   = 40
 	compactActionChars = 48
 )
 

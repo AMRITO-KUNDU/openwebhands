@@ -115,6 +115,9 @@ type liveState struct {
 	// bounds is each node's box, so the mapper can tell what is on top of what
 	// rather than only what is painted in what order.
 	bounds map[int][4]float64
+	// propagating marks the controls a person aims at, whose own box is the
+	// target — the label or icon inside a button is not a second thing to click.
+	propagating map[int]bool
 	// opaque marks the nodes that actually hide what is behind them: a background
 	// with real alpha and an opacity that has not been turned down.
 	opaque map[int]bool
@@ -129,6 +132,7 @@ func newLiveState() liveState {
 		paint:        map[int]int{},
 		bounds:       map[int][4]float64{},
 		opaque:       map[int]bool{},
+		propagating:  map[int]bool{},
 	}
 }
 
@@ -343,6 +347,51 @@ func isOpaque(background, opacity string) bool {
 	return true
 }
 
+// formRoles are the roles that stay a target in their own right even when they
+// sit inside a control — a text box inside a form, a checkbox inside a row. They
+// are things a person types in or toggles, not decoration on a button.
+var formRoles = map[string]bool{
+	"textbox": true, "searchbox": true, "spinbutton": true, "slider": true,
+	"combobox": true, "listbox": true, "option": true, "checkbox": true,
+	"radio": true, "switch": true, "menuitemcheckbox": true, "menuitemradio": true,
+	"textfield": true, "file": true,
+}
+
+// contained reports whether an element sits almost entirely inside a control.
+//
+// A button's own box is what a person aims at; the label or icon inside it is the
+// same target, not a second one. browser-use drops a descendant at least 99%
+// inside a propagating ancestor, keeping form elements, named controls and
+// anything with its own handler (serializer.py:772-923). The caller decides what
+// counts as a control and marks it; this only does the geometry.
+func (ls liveState) contained(id int) bool {
+	b, ok := ls.bounds[id]
+	if !ok || b[2] < 8 || b[3] < 8 {
+		return false
+	}
+	area := b[2] * b[3]
+	for other := range ls.propagating {
+		if other == id {
+			continue
+		}
+		ob, ok := ls.bounds[other]
+		if !ok || ob[2] < 8 || ob[3] < 8 {
+			continue
+		}
+		x1 := math.Max(b[0], ob[0])
+		y1 := math.Max(b[1], ob[1])
+		x2 := math.Min(b[0]+b[2], ob[0]+ob[2])
+		y2 := math.Min(b[1]+b[3], ob[1]+ob[3])
+		if x2 <= x1 || y2 <= y1 {
+			continue
+		}
+		if (x2-x1)*(y2-y1) >= area*0.99 {
+			return true
+		}
+	}
+	return false
+}
+
 // occluded reports whether something painted on top of an element covers it.
 //
 // A person cannot click what is behind a modal, and neither can we — so offering
@@ -492,6 +541,15 @@ func (m *ZeroDOMMapper) Look(ctx context.Context, tab contracts.Tab) (contracts.
 
 	// The tree says what the page declares; the snapshot says what is true now.
 	ls := m.liveSnapshot(ctx, lt)
+
+	// The controls a person aims at. Marked before the walk so the geometry test
+	// can ask whether a node is inside one of them.
+	for _, n := range resp.Nodes {
+		switch asString(n.Role.Value) {
+		case "button", "link", "menuitem", "tab", "combobox", "checkbox", "radio", "switch":
+			ls.propagating[n.BackendDOMNodeId] = true
+		}
+	}
 
 	m.reset()
 	var sb strings.Builder
