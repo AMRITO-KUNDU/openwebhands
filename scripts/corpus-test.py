@@ -12,7 +12,7 @@ spec, and a page that fails becomes a regression test.
 Each page is asked to do the ordinary things: go there, describe it, read it, and
 locate something specific. A page passes only if every step works.
 """
-import json, os, tempfile, subprocess, sys, time, urllib.request
+import json, os, shutil, tempfile, subprocess, sys, time, urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BIN = os.environ.get("OPENWEBHANDS_BIN", os.path.join(ROOT, "openwebhands"))
@@ -105,9 +105,14 @@ def main():
         srv = subprocess.Popen([sys.executable, "-m", "http.server", str(PORT),
                                 "--directory", os.path.join(ROOT, "fixtures")],
                                stdout=DEVNULL, stderr=DEVNULL)
+        # A fresh profile per run, deliberately. A reused one serves the fixtures
+        # from cache, so a run after the first tests yesterday's HTML — which
+        # showed up as a title assertion failing against a file that had already
+        # been fixed on disk.
+        profile = tempfile.mkdtemp(prefix="openwebhands-corpus-")
         chrome = subprocess.Popen([CHROME, "--headless=new", "--no-sandbox", "--disable-gpu",
                                    "--disable-dev-shm-usage", "--remote-debugging-port=9222",
-                                   "--user-data-dir=/tmp/openwebhands-corpus", "about:blank"],
+                                   "--user-data-dir=" + profile, "about:blank"],
                                   stdout=DEVNULL, stderr=DEVNULL)
         ver = wait_http("http://127.0.0.1:9222/json/version")
         if not ver:
@@ -183,6 +188,8 @@ def main():
                     p.wait(timeout=5)
                 except subprocess.TimeoutExpired:
                     p.kill()
+        if "profile" in dir():
+            shutil.rmtree(profile, ignore_errors=True)
 
     print()
     passed = sum(1 for _, ok, _, _, _ in rows if ok)
@@ -191,8 +198,12 @@ def main():
     print(f"score: {passed}/{total} pages ({pct:.0f}%)", flush=True)
     for name, ok, steps, took, note in rows:
         if not ok:
-            which = ["open", "look", "read", "find"]
-            bad = [which[i] for i, s in enumerate(steps) if not s]
+            # Enough names for every step, including the per-page extras. With
+            # only four, a failing extra step raised IndexError and the run died
+            # before it could say WHY anything failed — the one thing a failing
+            # test must not do.
+            which = ["open", "look", "read", "find"] + [f"step{i}" for i in range(1, len(steps))]
+            bad = [which[i] if i < len(which) else f"step{i}" for i, s in enumerate(steps) if not s]
             print(f"  FAILED {name}: {', '.join(bad)}  {note}", flush=True)
     return 0 if passed == total else 1
 
