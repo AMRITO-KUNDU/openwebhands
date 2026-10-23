@@ -95,3 +95,18 @@ func (a *ClickAction) Hover(ctx context.Context, tab contracts.Tab, handle strin
 	}
 	return contracts.ActionResult{OK: true, Message: "hovered"}, nil
 }
+
+// Keys presses a key or a chord on the page.
+func (a *ClickAction) Keys(ctx context.Context, tab contracts.Tab, spec string) (contracts.ActionResult, error) {
+	lt, ok := tab.(*browser.CDPTab)
+	if !ok {
+		return contracts.ActionResult{OK: false, Message: "tab is not a CDPTab"}, nil
+	}
+	if err := lt.Ensure(ctx); err != nil {
+		return contracts.ActionResult{OK: false, Message: err.Error()}, err
+	}
+	if err := lt.Keys(ctx, spec); err != nil {
+		return contracts.ActionResult{OK: false, Message: err.Error()}, nil
+	}
+	return contracts.ActionResult{OK: true, Message: "pressed " + spec}, nil
+}

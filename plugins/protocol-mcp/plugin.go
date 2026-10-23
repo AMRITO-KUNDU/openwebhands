@@ -187,6 +187,16 @@ func (p *MCPProtocol) buildServer() *mcp.Server {
 	})
 
 	// browser_navigate
+	// browser_keys
+	s.AddTool(tool("browser_keys", "Press a key or a chord — Enter to submit, Escape to dismiss a dialog, Tab to move on, Control+A to select all. Use it whenever a control only responds to the keyboard.", req("keys", "Key or chord, e.g. \"Enter\", \"Escape\", \"Tab\", \"Control+A\"")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		result, err := p.wsFor(ctx).Dispatcher().Keys(ctx, p.wsFor(ctx).Tab(), argStr(req, "keys"))
+		if err != nil {
+			return nil, err
+		}
+		p.publish("action.after", map[string]any{"action": "keys", "keys": argStr(req, "keys"), "ok": result.OK})
+		return textResult(resultText(result)), nil
+	})
+
 	// browser_hover
 	s.AddTool(tool("browser_hover", "Move the pointer over an element without pressing.", str("target", "The element's visible name, e.g. \"Products\""), str("handle", "Element handle from browser_look or browser_map")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		handle, err := p.elementFor(ctx, req)
@@ -312,7 +322,7 @@ func (p *MCPProtocol) buildServer() *mcp.Server {
 		return textResult(fmt.Sprintf("downloaded %s (%d bytes) to %s", dl.Name, dl.Bytes, dl.Path)), nil
 	})
 
-	s.AddTool(tool("browser_look", "See what is on the page and act by name — no ref needed.", str("mode", "compact (default): one line per actionable element. full: the whole page in reading order.")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	s.AddTool(tool("browser_look", "See what is on the page and act by name — no ref needed.", str("mode", "compact (default): one line per actionable element. full: the whole page in reading order."), str("query", "Only elements whose role, name or destination match these words")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		view, err := p.wsFor(ctx).Mapper().Look(ctx, p.wsFor(ctx).Tab())
 		if err != nil {
 			return nil, err
@@ -321,6 +331,12 @@ func (p *MCPProtocol) buildServer() *mcp.Server {
 		// reading order asks for it; the common case is "what can I act on", and
 		// paying for the full outline every step is the wrong default.
 		if !strings.EqualFold(strings.TrimSpace(argStr(req, "mode")), "full") {
+			// A query is how a caller asks a smaller question. Grounding is where
+			// agents lose accuracy, and a list of the twelve elements that could
+			// matter beats four hundred the model has to search.
+			if q := argStr(req, "query"); q != "" {
+				return textResult(view.CompactMatching(q)), nil
+			}
 			return textResult(view.Compact()), nil
 		}
 		return textResult(view.Outline), nil

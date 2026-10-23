@@ -188,6 +188,10 @@ func buildRequest(verb string, rest []string) socket.Request {
 		if len(pos) > 0 {
 			req.Args["url"] = pos[0]
 		}
+	case "keys":
+		if len(pos) > 0 {
+			req.Args["keys"] = pos[0]
+		}
 	case "hover", "click", "submit":
 		if len(pos) > 0 {
 			req.Args["ref"] = pos[0]

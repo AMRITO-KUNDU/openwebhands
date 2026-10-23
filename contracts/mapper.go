@@ -127,6 +127,69 @@ func (d PageDelta) String() string {
 	return strings.TrimRight(sb.String(), "\n")
 }
 
+// CompactMatching renders only the actionable elements whose role, name or
+// destination matches every term in the query, case-insensitively.
+//
+// This exists because the biggest measured accuracy win in the agent literature
+// is not a better model but a smaller question. A study that had the model
+// select candidate elements before acting raised grounding accuracy from 46.8%
+// to 88.28% — and aggressive observation pruning separately cut prompt-injection
+// success from over 80% to under 1%, because a page cannot inject an instruction
+// through content the model never sees. Asking for the twelve elements that could
+// submit a payment beats being handed four hundred and told to find them.
+func (v PageView) CompactMatching(query string) string {
+	terms := strings.Fields(strings.ToLower(strings.TrimSpace(query)))
+	if len(terms) == 0 {
+		return v.Compact()
+	}
+	var sb strings.Builder
+	fmt.Fprintf(&sb, "Page: %q — %s\n", v.Title, v.URL)
+	n := 0
+	for _, e := range v.Targets {
+		hay := strings.ToLower(e.Role + " " + e.Name + " " + e.Action)
+		hit := true
+		for _, t := range terms {
+			if !strings.Contains(hay, t) {
+				hit = false
+				break
+			}
+		}
+		if !hit {
+			continue
+		}
+		sb.WriteString(targetLine(e))
+		n++
+	}
+	if n == 0 {
+		fmt.Fprintf(&sb, "nothing matches %q among the %d actionable elements\n", query, len(v.Targets))
+	}
+	return sb.String()
+}
+
+// The lean view trims what it shows without hiding what exists: an element keeps
+// its handle, and `find` still reaches it by name.
+const (
+	compactNameChars   = 60
+	compactActionChars = 48
+)
+
+// targetLine renders one actionable element as a single line.
+func targetLine(e Element) string {
+	var sb strings.Builder
+	fmt.Fprintf(&sb, "[%s] %s", e.Handle, e.Role)
+	if e.Name != "" {
+		fmt.Fprintf(&sb, " %q", clip(e.Name, compactNameChars))
+	}
+	if e.Action != "" && !redundantVerb(e.Action) {
+		fmt.Fprintf(&sb, " -> %s", clip(e.Action, compactActionChars))
+	}
+	if len(e.State) > 0 {
+		fmt.Fprintf(&sb, " (%s)", strings.Join(e.State, ", "))
+	}
+	sb.WriteString("\n")
+	return sb.String()
+}
+
 // Compact renders only the elements that can be acted on, one flat line each: the
 // cheapest way to see what a page offers, without paying for its structure. It is
 // capped, because past a point more links are not more information and the caller
@@ -135,8 +198,6 @@ func (d PageDelta) String() string {
 // merely tidier.
 func (v PageView) Compact() string {
 	const cap = 80
-	const compactNameChars = 60
-	const compactActionChars = 48
 	var sb strings.Builder
 	fmt.Fprintf(&sb, "Page: %q — %s\n", v.Title, v.URL)
 	// A run of the same role is one thing repeated. Forty navigation links are not
@@ -167,27 +228,7 @@ func (v PageView) Compact() string {
 		} else {
 			runRole, runLen = e.Role, 1
 		}
-		fmt.Fprintf(&sb, "[%s] %s", e.Handle, e.Role)
-		if e.Name != "" {
-			// A long name is mostly its tail. Cutting at a word boundary keeps the
-			// line readable and the payload honest: the element is still listed and
-			// still reachable by handle, so nothing is hidden — only the part of a
-			// name that a caller cannot use anyway is left out.
-			fmt.Fprintf(&sb, " %q", clip(e.Name, compactNameChars))
-		}
-		// A link's destination earns its characters; a button's "click" does not —
-		// the role already says what it does.
-		if e.Action != "" && !redundantVerb(e.Action) {
-			// The destination earns its characters, but not all of them: a link
-			// with a 120-character tracking URL is one link, and the tail of that
-			// URL is not information. The full value is still reachable — this
-			// trims what is shown, it does not hide what exists.
-			fmt.Fprintf(&sb, " -> %s", clip(e.Action, compactActionChars))
-		}
-		if len(e.State) > 0 {
-			fmt.Fprintf(&sb, " (%s)", strings.Join(e.State, ", "))
-		}
-		sb.WriteString("\n")
+		sb.WriteString(targetLine(e))
 	}
 	return sb.String()
 }

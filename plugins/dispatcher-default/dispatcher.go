@@ -140,6 +140,13 @@ func (d *Dispatcher) Hover(ctx context.Context, tab contracts.Tab, handle string
 	})
 }
 
+// Keys implements contracts.ActionDispatcher.Keys.
+func (d *Dispatcher) Keys(ctx context.Context, tab contracts.Tab, spec string) (contracts.ActionResult, error) {
+	return d.withDelta(ctx, tab, func() (contracts.ActionResult, error) {
+		return d.ClickAction.Keys(ctx, tab, spec)
+	})
+}
+
 // Drag implements contracts.ActionDispatcher.Drag.
 func (d *Dispatcher) Drag(ctx context.Context, tab contracts.Tab, handle string, dx, dy float64) (contracts.ActionResult, error) {
 	return d.withHeal(ctx, tab, handle, func(h string) (contracts.ActionResult, error) {

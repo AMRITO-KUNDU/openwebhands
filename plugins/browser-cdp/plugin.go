@@ -1720,6 +1720,147 @@ func (t *CDPTab) Hover(ctx context.Context, el *rod.Element) error {
 	return nil
 }
 
+// keyAliases maps the names a caller is likely to write to what a key event
+// needs. Only the keys that change what a page does are listed; anything else is
+// a printable character and is handled by resolveKey.
+var keyAliases = map[string]struct {
+	code string
+	vk   int
+	text string
+}{
+	"enter": {"Enter", 13, "\r"}, "return": {"Enter", 13, "\r"},
+	"escape": {"Escape", 27, ""}, "esc": {"Escape", 27, ""},
+	"tab": {"Tab", 9, ""}, "space": {"Space", 32, " "},
+	"backspace": {"Backspace", 8, ""}, "delete": {"Delete", 46, ""},
+	"arrowup": {"ArrowUp", 38, ""}, "up": {"ArrowUp", 38, ""},
+	"arrowdown": {"ArrowDown", 40, ""}, "down": {"ArrowDown", 40, ""},
+	"arrowleft": {"ArrowLeft", 37, ""}, "left": {"ArrowLeft", 37, ""},
+	"arrowright": {"ArrowRight", 39, ""}, "right": {"ArrowRight", 39, ""},
+	"home": {"Home", 36, ""}, "end": {"End", 35, ""},
+	"pageup": {"PageUp", 33, ""}, "pagedown": {"PageDown", 34, ""},
+}
+
+// Modifier bits, as CDP defines them.
+const (
+	modAlt   = 1
+	modCtrl  = 2
+	modMeta  = 4
+	modShift = 8
+)
+
+func modifierKey(m int) string {
+	switch m {
+	case modAlt:
+		return "Alt"
+	case modCtrl:
+		return "Control"
+	case modMeta:
+		return "Meta"
+	case modShift:
+		return "Shift"
+	}
+	return ""
+}
+
+func modifierVK(m int) int {
+	switch m {
+	case modAlt:
+		return 18
+	case modCtrl:
+		return 17
+	case modMeta:
+		return 91
+	case modShift:
+		return 16
+	}
+	return 0
+}
+
+// resolveKey turns a key name into the four fields a CDP key event needs.
+func resolveKey(name string) (key, code string, vk int, text string, ok bool) {
+	if a, found := keyAliases[strings.ToLower(name)]; found {
+		return a.code, a.code, a.vk, a.text, true
+	}
+	if len(name) == 1 {
+		c := name[0]
+		switch {
+		case c >= 'a' && c <= 'z':
+			up := strings.ToUpper(name)
+			return name, "Key" + up, int(up[0]), name, true
+		case c >= 'A' && c <= 'Z':
+			return name, "Key" + name, int(c), name, true
+		case c >= '0' && c <= '9':
+			return name, "Digit" + name, int(c), name, true
+		}
+	}
+	return "", "", 0, "", false
+}
+
+// Keys presses a key or a chord: "Enter", "Escape", "Tab", "Control+A".
+//
+// A keyboard is not an optional nicety. A form that submits on Enter, a modal
+// dismissed with Escape, a list moved through with the arrow keys and a field
+// selected with Control+A are all unreachable without one, and no amount of
+// clicking substitutes for them.
+func (t *CDPTab) Keys(ctx context.Context, spec string) error {
+	if err := t.Ensure(ctx); err != nil {
+		return err
+	}
+	mods, main := 0, ""
+	for _, part := range strings.Split(spec, "+") {
+		switch strings.ToLower(strings.TrimSpace(part)) {
+		case "ctrl", "control":
+			mods |= modCtrl
+		case "alt", "option":
+			mods |= modAlt
+		case "meta", "cmd", "command", "super":
+			mods |= modMeta
+		case "shift":
+			mods |= modShift
+		default:
+			main = strings.TrimSpace(part)
+		}
+	}
+	if main == "" {
+		return fmt.Errorf("no key in %q", spec)
+	}
+	key, code, vk, text, ok := resolveKey(main)
+	if !ok {
+		return fmt.Errorf("unknown key %q", main)
+	}
+	page := t.Page
+	send := func(kind proto.InputDispatchKeyEventType, k, c string, v int, txt string, m int) error {
+		return proto.InputDispatchKeyEvent{
+			Type: kind, Key: k, Code: c, WindowsVirtualKeyCode: v, Text: txt, Modifiers: m,
+		}.Call(page)
+	}
+	// Modifiers go down before the key and up after it, in reverse order — the
+	// order a person produces, and the order a page listening for chords expects.
+	for _, m := range []int{modAlt, modCtrl, modMeta, modShift} {
+		if mods&m != 0 {
+			n := modifierKey(m)
+			if err := send(proto.InputDispatchKeyEventTypeKeyDown, n, n, modifierVK(m), "", mods); err != nil {
+				return err
+			}
+		}
+	}
+	if err := send(proto.InputDispatchKeyEventTypeKeyDown, key, code, vk, text, mods); err != nil {
+		return err
+	}
+	if err := send(proto.InputDispatchKeyEventTypeKeyUp, key, code, vk, "", mods); err != nil {
+		return err
+	}
+	for _, m := range []int{modShift, modMeta, modCtrl, modAlt} {
+		if mods&m != 0 {
+			n := modifierKey(m)
+			if err := send(proto.InputDispatchKeyEventTypeKeyUp, n, n, modifierVK(m), "", 0); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
 // Drag presses the pointer on an element and moves it by (dx, dy) before
 // releasing. Sliders, drag handles, sortable rows and drag-and-drop targets react
 // to a sequence of moves between a press and a release — a click is a press and a

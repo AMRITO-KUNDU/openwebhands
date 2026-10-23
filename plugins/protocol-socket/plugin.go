@@ -293,6 +293,9 @@ func (p *Protocol) dispatch(ctx context.Context, req Request) Response {
 		}
 		// The lean list is the default here too, so the CLI, the socket and MCP
 		// all answer the same question the same way.
+		if q, _ := req.Args["query"].(string); strings.TrimSpace(q) != "" {
+			return Response{OK: true, Text: view.CompactMatching(q)}
+		}
 		if m, _ := req.Args["mode"].(string); strings.EqualFold(strings.TrimSpace(m), "full") {
 			return Response{OK: true, Text: view.Outline}
 		}
@@ -313,6 +316,10 @@ func (p *Protocol) dispatch(ctx context.Context, req Request) Response {
 		}
 		res, err := p.wsFor(ctx).Dispatcher().Click(ctx, p.wsFor(ctx).Tab(), ref)
 		return p.action(res, err, "clicked")
+	case "keys":
+		k, _ := req.Args["keys"].(string)
+		res, err := p.wsFor(ctx).Dispatcher().Keys(ctx, p.wsFor(ctx).Tab(), k)
+		return p.action(res, err, "pressed")
 	case "hover":
 		ref, err := p.elementRef(ctx, req)
 		if err != nil {

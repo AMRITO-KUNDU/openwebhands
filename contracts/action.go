@@ -15,6 +15,10 @@ type ActionDispatcher interface {
 	// and navigation that only open on hover are unreachable by a click — the
 	// click either navigates away or does nothing at all.
 	Hover(ctx context.Context, tab Tab, handle string) (ActionResult, error)
+	// Keys presses a key or a chord — "Enter", "Escape", "Tab", "Control+A".
+	// A form that submits on Enter, a modal dismissed with Escape and a list
+	// moved through with the arrow keys are all unreachable without one.
+	Keys(ctx context.Context, tab Tab, spec string) (ActionResult, error)
 	Navigate(ctx context.Context, tab Tab, url string) (ActionResult, error)
 
 	// Form controls.
