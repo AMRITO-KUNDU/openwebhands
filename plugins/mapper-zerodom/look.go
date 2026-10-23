@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math"
 	"sort"
 	"strconv"
 	"strings"
@@ -69,6 +70,14 @@ type domSnapshot struct {
 		Layout struct {
 			NodeIndex   []int `json:"nodeIndex"`
 			PaintOrders []int `json:"paintOrders"`
+			// Bounds is [x, y, width, height] per node, parallel to NodeIndex.
+			Bounds [][]float64 `json:"bounds"`
+			// ComputedStyles is {name, value} objects per node — not indices into
+			// the string table, which is how the other rare data is carried.
+			ComputedStyles [][]struct {
+				Name  string `json:"name"`
+				Value string `json:"value"`
+			} `json:"computedStyles"`
 		} `json:"layout"`
 	} `json:"documents"`
 }
@@ -103,6 +112,12 @@ type liveState struct {
 	// silently misses — and a check that silently misses is not a check.
 	secretValues map[string]bool
 	paint        map[int]int
+	// bounds is each node's box, so the mapper can tell what is on top of what
+	// rather than only what is painted in what order.
+	bounds map[int][4]float64
+	// opaque marks the nodes that actually hide what is behind them: a background
+	// with real alpha and an opacity that has not been turned down.
+	opaque map[int]bool
 }
 
 func newLiveState() liveState {
@@ -112,6 +127,8 @@ func newLiveState() liveState {
 		clickable:    map[int]bool{},
 		secretValues: map[string]bool{},
 		paint:        map[int]int{},
+		bounds:       map[int][4]float64{},
+		opaque:       map[int]bool{},
 	}
 }
 
@@ -168,7 +185,11 @@ func (m *ZeroDOMMapper) liveSnapshot(ctx context.Context, lt *browser.CDPTab) li
 	defer func() { _, _ = lt.PageChanged(ctx) }()
 
 	raw, err := lt.Call(ctx, "DOMSnapshot.captureSnapshot", map[string]any{
-		"computedStyles":    []string{},
+		// Asked for so an obstruction can be told from decoration. Paint over a
+		// button is not always a cover: an inert translucent sheet means nothing
+		// and the button under it is still what a caller meant. Without these two
+		// the mapper reads rgba(0,0,0,0.02) as a wall.
+		"computedStyles":    []string{"background-color", "opacity"},
 		"includePaintOrder": true,
 	})
 	if err != nil {
@@ -240,10 +261,28 @@ func (m *ZeroDOMMapper) liveSnapshot(ctx context.Context, lt *browser.CDPTab) li
 			}
 		}
 		for k, ni := range doc.Layout.NodeIndex {
+			id, ok := at(ni)
+			if !ok {
+				continue
+			}
 			if k < len(doc.Layout.PaintOrders) {
-				if id, ok := at(ni); ok {
-					ls.paint[id] = doc.Layout.PaintOrders[k]
+				ls.paint[id] = doc.Layout.PaintOrders[k]
+			}
+			if k < len(doc.Layout.Bounds) && len(doc.Layout.Bounds[k]) >= 4 {
+				b := doc.Layout.Bounds[k]
+				ls.bounds[id] = [4]float64{b[0], b[1], b[2], b[3]}
+			}
+			if k < len(doc.Layout.ComputedStyles) {
+				bg, op := "", ""
+				for _, st := range doc.Layout.ComputedStyles[k] {
+					switch st.Name {
+					case "background-color":
+						bg = st.Value
+					case "opacity":
+						op = st.Value
+					}
 				}
+				ls.opaque[id] = isOpaque(bg, op)
 			}
 		}
 	}
@@ -258,6 +297,92 @@ func attrEquals(attrs []int, table []string, name, value string) bool {
 			continue
 		}
 		if table[n] == name && table[v] == value {
+			return true
+		}
+	}
+	return false
+}
+
+// isOpaque reports whether a background and opacity actually hide what is behind.
+//
+// A background with no alpha, or an alpha near zero, is paint that means nothing;
+// an opacity below 0.8 lets what is under it show through. browser-use draws the
+// same line (paint_order.py:208-217).
+func isOpaque(background, opacity string) bool {
+	if opacity != "" {
+		if v, err := strconv.ParseFloat(strings.TrimSuffix(strings.TrimSpace(opacity), "%"), 64); err == nil {
+			if strings.HasSuffix(strings.TrimSpace(opacity), "%") {
+				v /= 100
+			}
+			if v < 0.8 {
+				return false
+			}
+		}
+	}
+	b := strings.TrimSpace(background)
+	if b == "" || b == "transparent" {
+		return false
+	}
+	// rgb(...) is fully opaque; rgba(...) carries the alpha as its fourth value.
+	if strings.HasPrefix(b, "rgba(") {
+		inner := strings.TrimSuffix(strings.TrimPrefix(b, "rgba("), ")")
+		parts := strings.Split(inner, ",")
+		if len(parts) < 4 {
+			return false
+		}
+		a, err := strconv.ParseFloat(strings.TrimSpace(parts[3]), 64)
+		if err != nil || a <= 0.5 {
+			return false
+		}
+		return true
+	}
+	if strings.HasPrefix(b, "rgb(") {
+		return true
+	}
+	// A colour keyword or a hex value is opaque unless it is "transparent".
+	return true
+}
+
+// occluded reports whether something painted on top of an element covers it.
+//
+// A person cannot click what is behind a modal, and neither can we — so offering
+// it is offering a thing that will fail. The test is one coverer, not a union of
+// several: summing overlaps double-counts and would drop elements only partly
+// behind things, and hiding something a person CAN reach is a worse error than
+// listing something they cannot.
+//
+// What this cannot see is a transparent coverer — a decorative layer would read
+// as an obstruction. That needs the computed background and opacity, which the
+// snapshot is not asked for yet.
+func (ls liveState) occluded(id int) bool {
+	b, ok := ls.bounds[id]
+	if !ok || b[2] < 8 || b[3] < 8 {
+		return false
+	}
+	pi, ok := ls.paint[id]
+	if !ok {
+		return false
+	}
+	area := b[2] * b[3]
+	for other, ob := range ls.bounds {
+		if other == id || ob[2] < 8 || ob[3] < 8 {
+			continue
+		}
+		po, ok := ls.paint[other]
+		if !ok || po <= pi {
+			continue // painted before it: underneath
+		}
+		if !ls.opaque[other] {
+			continue // paint that hides nothing is not a cover
+		}
+		x1 := math.Max(b[0], ob[0])
+		y1 := math.Max(b[1], ob[1])
+		x2 := math.Min(b[0]+b[2], ob[0]+ob[2])
+		y2 := math.Min(b[1]+b[3], ob[1]+ob[3])
+		if x2 <= x1 || y2 <= y1 {
+			continue
+		}
+		if (x2-x1)*(y2-y1) >= area*0.99 {
 			return true
 		}
 	}
@@ -486,6 +611,12 @@ func (m *ZeroDOMMapper) Look(ctx context.Context, tab contracts.Tab) (contracts.
 			printed = true
 			indent := strings.Repeat(" ", depth)
 			interactive := interactiveRoles[role] || clickable
+			// Something is painted on top of it: a person cannot reach it, so it is
+			// not offered. This is the modal case — the page beneath a dialog is
+			// still in the tree and still looks actionable.
+			if interactive && ls.occluded(n.BackendDOMNodeId) {
+				return true
+			}
 
 			// Build the object first, then print it. The two must not drift: a
 			// caller reading fields and a caller reading text are looking at the
