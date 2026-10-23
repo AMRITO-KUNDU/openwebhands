@@ -165,6 +165,7 @@ var coreTools = map[string]bool{
 	"browser_fill":       true,
 	"browser_keys":       true,
 	"browser_navigate":   true,
+	"browser_scroll":     true,
 	"browser_back":       true,
 	"browser_wait":       true,
 	"browser_act":        true,
@@ -233,6 +234,16 @@ func (p *MCPProtocol) buildServer() *mcp.Server {
 	})
 
 	// browser_navigate
+	// browser_scroll
+	addTool(tool("browser_scroll", "Move the page by a number of pixels. A look only describes what is on screen, so use this to reach anything below the fold. `dy` is pixels down (negative scrolls up), `dx` is pixels right.", num("dy", "Pixels down (negative scrolls up). A screenful is about 800."), num("dx", "Pixels right (default 0)")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		ws := p.wsFor(ctx)
+		result, err := ws.Dispatcher().Scroll(ctx, ws.Tab(), argFloat(req, "dx"), argFloat(req, "dy"))
+		if err != nil {
+			return nil, err
+		}
+		return textResult(resultText(result)), nil
+	})
+
 	// browser_keys
 	addTool(tool("browser_keys", "Press a key or a chord — Enter to submit, Escape to dismiss a dialog, Tab to move on, Control+A to select all. Use it whenever a control only responds to the keyboard.", req("keys", "Key or chord, e.g. \"Enter\", \"Escape\", \"Tab\", \"Control+A\"")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		result, err := p.wsFor(ctx).Dispatcher().Keys(ctx, p.wsFor(ctx).Tab(), argStr(req, "keys"))

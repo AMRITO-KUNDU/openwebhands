@@ -1804,6 +1804,42 @@ func resolveKey(name string) (key, code string, vk int, text string, ok bool) {
 	return "", "", 0, "", false
 }
 
+// Scroll moves the page by (dx, dy) pixels.
+//
+// Three ways to do it, tried in order, because "scroll" is not one thing. A
+// wheel event at a point is what a real scroll is, and it is the only one that
+// scrolls the container under the cursor rather than the document — so a page
+// with its own scroll pane behaves. A synthesised gesture covers an engine that
+// does not implement the wheel. The document's own scrollBy is the last resort:
+// it misses a nested container, but it is better than failing.
+func (t *CDPTab) Scroll(ctx context.Context, dx, dy float64) error {
+	if err := t.Ensure(ctx); err != nil {
+		return err
+	}
+	// Scroll at the viewport centre, so whatever is under it scrolls.
+	cx, cy := 400.0, 300.0
+	if v, err := t.Eval(ctx, "JSON.stringify([Math.round(innerWidth/2), Math.round(innerHeight/2)])"); err == nil {
+		var pt []float64
+		if json.Unmarshal([]byte(v), &pt) == nil && len(pt) == 2 {
+			cx, cy = pt[0], pt[1]
+		}
+	}
+	if err := (proto.InputDispatchMouseEvent{
+		Type: proto.InputDispatchMouseEventTypeMouseWheel,
+		X:    cx, Y: cy, DeltaX: dx, DeltaY: dy,
+	}).Call(t.Page); err == nil {
+		return nil
+	}
+	xd, yd := -dx, -dy
+	if err := (proto.InputSynthesizeScrollGesture{
+		X: cx, Y: cy, XDistance: &xd, YDistance: &yd,
+	}).Call(t.Page); err == nil {
+		return nil
+	}
+	_, err := t.Eval(ctx, fmt.Sprintf("window.scrollBy(%g, %g); 'ok'", dx, dy))
+	return err
+}
+
 // Keys presses a key or a chord: "Enter", "Escape", "Tab", "Control+A".
 //
 // A keyboard is not an optional nicety. A form that submits on Enter, a modal

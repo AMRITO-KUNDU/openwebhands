@@ -2,6 +2,7 @@ package navigate
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"time"
 
@@ -68,4 +69,17 @@ func (a *NavigateAction) Navigate(ctx context.Context, tab contracts.Tab, url st
 		lcancel()
 	}
 	return contracts.ActionResult{OK: true, Message: url}, nil
+
+}
+
+// Scroll moves the page by (dx, dy) pixels.
+func (a *NavigateAction) Scroll(ctx context.Context, tab contracts.Tab, dx, dy float64) (contracts.ActionResult, error) {
+	lt, ok := tab.(*browser.CDPTab)
+	if !ok {
+		return contracts.ActionResult{OK: false, Message: "tab is not a CDPTab"}, nil
+	}
+	if err := lt.Scroll(ctx, dx, dy); err != nil {
+		return contracts.ActionResult{OK: false, Message: err.Error()}, nil
+	}
+	return contracts.ActionResult{OK: true, Message: fmt.Sprintf("scrolled by %.0f,%.0f", dx, dy)}, nil
 }

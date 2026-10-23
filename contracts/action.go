@@ -19,6 +19,9 @@ type ActionDispatcher interface {
 	// A form that submits on Enter, a modal dismissed with Escape and a list
 	// moved through with the arrow keys are all unreachable without one.
 	Keys(ctx context.Context, tab Tab, spec string) (ActionResult, error)
+	// Scroll moves the page by (dx, dy) pixels. A look only describes what is on
+	// screen, so without this anything below the fold is unreachable.
+	Scroll(ctx context.Context, tab Tab, dx, dy float64) (ActionResult, error)
 	Navigate(ctx context.Context, tab Tab, url string) (ActionResult, error)
 
 	// Form controls.

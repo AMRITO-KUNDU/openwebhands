@@ -340,6 +340,11 @@ func (p *Protocol) dispatch(ctx context.Context, req Request) Response {
 			return Response{OK: true, Text: "nothing on this page needs a person"}
 		}
 		return Response{OK: true, Text: fmt.Sprintf("waiting on %s: %s (field %q)", a.Kind, a.Detail, a.Field)}
+	case "scroll":
+		dy, _ := req.Args["dy"].(float64)
+		dx, _ := req.Args["dx"].(float64)
+		res, err := p.wsFor(ctx).Dispatcher().Scroll(ctx, p.wsFor(ctx).Tab(), dx, dy)
+		return p.action(res, err, "scrolled")
 	case "keys":
 		k, _ := req.Args["keys"].(string)
 		res, err := p.wsFor(ctx).Dispatcher().Keys(ctx, p.wsFor(ctx).Tab(), k)

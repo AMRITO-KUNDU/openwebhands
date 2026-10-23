@@ -128,7 +128,6 @@ openwebhands/
 │   ├── API.md               # API reference
 │   ├── DEVELOPMENT.md       # This file
 │   ├── PLUGINS.md           # Plugin development guide
-│   ├── DEPLOYMENT.md        # Deployment guide
 │   ├── RESILIENCE.md        # What makes it work on real pages
 │   └── RUNBOOK.md           # Operational runbook
 │
@@ -149,7 +148,6 @@ openwebhands/
 ├── Makefile                 # Makefile for common tasks
 ├── README.md                # Main README
 ├── LICENSE                  # License file
-├── install.sh               # One-click installer (Linux/macOS)
 └── install.ps1              # One-click installer (Windows)
 ```
 

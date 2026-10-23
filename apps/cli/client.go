@@ -188,6 +188,12 @@ func buildRequest(verb string, rest []string) socket.Request {
 		if len(pos) > 0 {
 			req.Args["url"] = pos[0]
 		}
+	case "scroll":
+		if len(pos) > 0 {
+			if f, err := strconv.ParseFloat(pos[0], 64); err == nil {
+				req.Args["dy"] = f
+			}
+		}
 	case "ask":
 		if len(pos) > 0 {
 			req.Args["answer"] = pos[0]

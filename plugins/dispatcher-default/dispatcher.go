@@ -164,6 +164,15 @@ func (d *Dispatcher) Keys(ctx context.Context, tab contracts.Tab, spec string) (
 	})
 }
 
+// Scroll implements contracts.ActionDispatcher.Scroll. It is not wrapped in a
+// delta: scrolling does not change the page, only what part of it is on screen.
+func (d *Dispatcher) Scroll(ctx context.Context, tab contracts.Tab, dx, dy float64) (contracts.ActionResult, error) {
+	if d.NavigateAction == nil {
+		return contracts.ActionResult{OK: false, Message: "no navigate action"}, nil
+	}
+	return d.NavigateAction.Scroll(ctx, tab, dx, dy)
+}
+
 // Drag implements contracts.ActionDispatcher.Drag.
 func (d *Dispatcher) Drag(ctx context.Context, tab contracts.Tab, handle string, dx, dy float64) (contracts.ActionResult, error) {
 	return d.withHeal(ctx, tab, handle, func(h string) (contracts.ActionResult, error) {
