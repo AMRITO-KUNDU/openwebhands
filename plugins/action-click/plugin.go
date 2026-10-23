@@ -88,7 +88,7 @@ func (a *ClickAction) Hover(ctx context.Context, tab contracts.Tab, handle strin
 	if err := lt.Ensure(ctx); err != nil {
 		return contracts.ActionResult{OK: false, Message: err.Error()}, err
 	}
-	if err := lt.Act(ctx, identifier, func(el *rod.Element) error {
+	if err := lt.ActLight(ctx, identifier, func(el *rod.Element) error {
 		return lt.Hover(ctx, el)
 	}); err != nil {
 		return contracts.ActionResult{OK: false, Message: err.Error()}, nil

@@ -1078,6 +1078,26 @@ func (t *CDPTab) Act(ctx context.Context, identifier string, fn func(*rod.Elemen
 	})
 }
 
+// ActLight runs fn against an element without the actionability ladder. Hovering
+// and dragging need the element to exist and to be reachable; they do not need
+// it to be enabled, settled and uncovered the way a click does. Waiting for all
+// of that before moving a pointer is latency bought with nothing — and hover was
+// paying it on every call.
+func (t *CDPTab) ActLight(ctx context.Context, identifier string, fn func(*rod.Element) error) error {
+	return retry(ctx, actionAttempts, func() error {
+		actx, cancel := context.WithTimeout(ctx, defaultActionTimeout)
+		defer cancel()
+		if err := t.Ensure(actx); err != nil {
+			return err
+		}
+		el, err := t.ResolveElement(actx, identifier)
+		if err != nil {
+			return err
+		}
+		return fn(el.Timeout(defaultActionTimeout))
+	})
+}
+
 // waitActionable applies the ladder Playwright made standard, and which rod
 // already implements: the element must be visible, enabled, and no longer
 // moving, and it must actually receive the pointer — an element under an overlay
@@ -1672,7 +1692,7 @@ func (t *CDPTab) Hover(ctx context.Context, el *rod.Element) error {
 		return err
 	}
 	select {
-	case <-time.After(120 * time.Millisecond):
+	case <-time.After(60 * time.Millisecond):
 	case <-ctx.Done():
 		return ctx.Err()
 	}
@@ -1680,7 +1700,7 @@ func (t *CDPTab) Hover(ctx context.Context, el *rod.Element) error {
 		return err
 	}
 	select {
-	case <-time.After(120 * time.Millisecond):
+	case <-time.After(60 * time.Millisecond):
 	case <-ctx.Done():
 		return ctx.Err()
 	}

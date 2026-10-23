@@ -291,10 +291,12 @@ func (p *Protocol) dispatch(ctx context.Context, req Request) Response {
 		if err != nil {
 			return Response{Err: err.Error()}
 		}
-		if m, _ := req.Args["mode"].(string); strings.EqualFold(strings.TrimSpace(m), "compact") {
-			return Response{OK: true, Text: view.Compact()}
+		// The lean list is the default here too, so the CLI, the socket and MCP
+		// all answer the same question the same way.
+		if m, _ := req.Args["mode"].(string); strings.EqualFold(strings.TrimSpace(m), "full") {
+			return Response{OK: true, Text: view.Outline}
 		}
-		return Response{OK: true, Text: view.Outline}
+		return Response{OK: true, Text: view.Compact()}
 	case "captcha":
 		if p.captcha == nil {
 			return Response{OK: true, Text: "no captcha solver is configured"}

@@ -158,7 +158,7 @@ func (p *MCPProtocol) buildServer() *mcp.Server {
 	s.AddReceivingMiddleware(p.contextMiddleware, p.metricsMiddleware)
 
 	// browser_fill
-	s.AddTool(tool("browser_fill", "Type into a field. Prefer `target` — the field's visible name, e.g. \"Email\". The framework finds it, so there is no ref to remember. `handle` is the lower-level alternative.", str("target", "The field's visible name, e.g. \"Email\""), str("handle", "Element handle from browser_look or browser_map"), req("value", "Text to fill into the element")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	s.AddTool(tool("browser_fill", "Type into a field. Prefer `target` — the field's visible name, e.g. \\\"Email\\\". The framework finds it, so there is no ref to remember. `handle` is.", str("target", "The field's visible name, e.g. \"Email\""), str("handle", "Element handle from browser_look or browser_map"), req("value", "Text to fill into the element")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		handle, err := p.elementFor(ctx, req)
 		if err != nil {
 			return nil, err
@@ -173,7 +173,7 @@ func (p *MCPProtocol) buildServer() *mcp.Server {
 	})
 
 	// browser_click
-	s.AddTool(tool("browser_click", "Click something on the page. Prefer `target` — the element's visible name, e.g. \"Sign in\". The framework finds it, so there is no ref to remember and no misclick when the page re-renders. `handle` is the lower-level alternative.", str("target", "The element's visible name, e.g. \"Sign in\""), str("handle", "Element handle from browser_look or browser_map")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	s.AddTool(tool("browser_click", "Click something on the page.", str("target", "The element's visible name, e.g. \"Sign in\""), str("handle", "Element handle from browser_look or browser_map")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		handle, err := p.elementFor(ctx, req)
 		if err != nil {
 			return nil, err
@@ -188,7 +188,7 @@ func (p *MCPProtocol) buildServer() *mcp.Server {
 
 	// browser_navigate
 	// browser_hover
-	s.AddTool(tool("browser_hover", "Move the pointer over an element without pressing. Use it for menus, tooltips and hover-only submenus — things that open on hover and that a click cannot reach. Prefer `target`; then call browser_look to see what appeared.", str("target", "The element's visible name, e.g. \"Products\""), str("handle", "Element handle from browser_look or browser_map")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	s.AddTool(tool("browser_hover", "Move the pointer over an element without pressing.", str("target", "The element's visible name, e.g. \"Products\""), str("handle", "Element handle from browser_look or browser_map")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		handle, err := p.elementFor(ctx, req)
 		if err != nil {
 			return nil, err
@@ -202,7 +202,7 @@ func (p *MCPProtocol) buildServer() *mcp.Server {
 	})
 
 	// browser_drag
-	s.AddTool(tool("browser_drag", "Drag an element by a number of pixels — for sliders, drag handles, sortable rows and drag-and-drop targets. These ignore a click: they need a press, a move and a release. Prefer `target`. `dx` is pixels right (negative moves left), `dy` pixels down (negative moves up).", str("target", "The element's visible name, e.g. \"Volume\""), str("handle", "Element handle from browser_look or browser_map"), numReq("dx", "Pixels to move horizontally (negative moves left)"), numReq("dy", "Pixels to move vertically (negative moves up)")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	s.AddTool(tool("browser_drag", "Drag an element by a number of pixels — for sliders, drag handles, sortable rows and drag-and-drop targets.", str("target", "The element's visible name, e.g. \"Volume\""), str("handle", "Element handle from browser_look or browser_map"), numReq("dx", "Pixels to move horizontally (negative moves left)"), numReq("dy", "Pixels to move vertically (negative moves up)")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		handle, err := p.elementFor(ctx, req)
 		if err != nil {
 			return nil, err
@@ -234,7 +234,7 @@ func (p *MCPProtocol) buildServer() *mcp.Server {
 	})
 
 	// browser_read - readable page text, capped by a token budget
-	s.AddTool(tool("browser_read", "Read the current page's text (for understanding where to go next, not just interactive elements). Text is capped; page through long content with offset.", intArg("max_chars", "Maximum characters to return (default 8000)"), intArg("offset", "Start reading from this character offset"), str("selector", "CSS selector to restrict reading (default body)")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	s.AddTool(tool("browser_read", "Read the current page's text (for understanding where to go next, not just interactive elements).", intArg("max_chars", "Maximum characters to return (default 8000)"), intArg("offset", "Start reading from this character offset"), str("selector", "CSS selector to restrict reading (default body)")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		content, err := p.wsFor(ctx).Mapper().Read(ctx, p.wsFor(ctx).Tab(), contracts.ReadOptions{
 			MaxChars: argInt(req, "max_chars"),
 			Offset:   argInt(req, "offset"),
@@ -254,7 +254,7 @@ func (p *MCPProtocol) buildServer() *mcp.Server {
 	})
 
 	// browser_wait - wait for a page condition (resilience, not guessing)
-	s.AddTool(tool("browser_wait", "Wait until a JavaScript expression is truthy (e.g. \"document.querySelector('#done') !== null\") or the timeout elapses. Prefer this to guessing/sleeping.", req("condition", "JavaScript expression that becomes truthy when the page is ready"), intArg("timeout_ms", "Timeout in milliseconds (default 30000)")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	s.AddTool(tool("browser_wait", "Wait until a JavaScript expression is truthy (e.g.", req("condition", "JavaScript expression that becomes truthy when the page is ready"), intArg("timeout_ms", "Timeout in milliseconds (default 30000)")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		condition := argStr(req, "condition")
 		if condition == "" {
 			return nil, fmt.Errorf("condition is required")
@@ -297,7 +297,7 @@ func (p *MCPProtocol) buildServer() *mcp.Server {
 	})
 
 	// browser_snapshot - accessibility tree as compact text
-	s.AddTool(tool("browser_download", "Click something that produces a file, and return the file. Use it for receipts, statements, exports and anything else where the page answers with a download rather than a page — the click otherwise looks like it did nothing.", str("target", "The element's visible name, e.g. \"Download receipt\""), str("handle", "Element handle from browser_look or browser_map"), str("dir", "Where to save it (default: a temp directory)")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	s.AddTool(tool("browser_download", "Click something that produces a file, and return the file.", str("target", "The element's visible name, e.g. \"Download receipt\""), str("handle", "Element handle from browser_look or browser_map"), str("dir", "Where to save it (default: a temp directory)")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		handle, err := p.elementFor(ctx, req)
 		if err != nil {
 			return nil, err
@@ -312,18 +312,21 @@ func (p *MCPProtocol) buildServer() *mcp.Server {
 		return textResult(fmt.Sprintf("downloaded %s (%d bytes) to %s", dl.Name, dl.Bytes, dl.Path)), nil
 	})
 
-	s.AddTool(tool("browser_look", "See the page the way a person would: the layout in reading order, what each element is, its state, and what it will do. Call this first, then act by name. It replaces snapshot+map+read for understanding a page, and needs no ref. Pass mode=compact for a flat, cheaper list of only the things you can act on.", str("mode", "full (default): the whole page in reading order. compact: one line per actionable element, no structure — the cheapest way to see what can be acted on, and smaller than any rival's summary.")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	s.AddTool(tool("browser_look", "See what is on the page and act by name — no ref needed.", str("mode", "compact (default): one line per actionable element. full: the whole page in reading order.")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		view, err := p.wsFor(ctx).Mapper().Look(ctx, p.wsFor(ctx).Tab())
 		if err != nil {
 			return nil, err
 		}
-		if strings.EqualFold(strings.TrimSpace(argStr(req, "mode")), "compact") {
+		// The lean list is the default. A caller that wants the whole page in
+		// reading order asks for it; the common case is "what can I act on", and
+		// paying for the full outline every step is the wrong default.
+		if !strings.EqualFold(strings.TrimSpace(argStr(req, "mode")), "full") {
 			return textResult(view.Compact()), nil
 		}
 		return textResult(view.Outline), nil
 	})
 
-	s.AddTool(tool("browser_captcha", "Detect and, where a solver account is configured, answer the human-verification challenge on the page (reCAPTCHA, hCaptcha, Cloudflare Turnstile). Use it when a page presents a challenge. If no solver is configured it says so, and browser_await_human hands the challenge to a person instead. It never pretends to be a person.", str("action", "solve (default) answers the challenge; detect only reports which challenge is present.")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	s.AddTool(tool("browser_captcha", "Detect and, where a solver account is configured, answer the human-verification challenge on the page (reCAPTCHA, hCaptcha, Cloudflare Turnstile).", str("action", "solve (default) answers the challenge; detect only reports which challenge is present.")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		if p.captcha == nil {
 			return textResult("no captcha solver is configured; set OPENWEBHANDS_CAPTCHA_KEY, or use browser_await_human"), nil
 		}
@@ -497,7 +500,7 @@ func (p *MCPProtocol) buildServer() *mcp.Server {
 	})
 
 	// browser_eval
-	s.AddTool(tool("browser_eval", "Run a JavaScript expression in the page and return its value. The deterministic primitive for reading structured data (e.g. `() => JSON.stringify([...])`).", req("script", "JavaScript expression to evaluate")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	s.AddTool(tool("browser_eval", "Run a JavaScript expression in the page and return its value.", req("script", "JavaScript expression to evaluate")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		script := argStr(req, "script")
 		if script == "" {
 			return nil, fmt.Errorf("script is required")
@@ -510,7 +513,7 @@ func (p *MCPProtocol) buildServer() *mcp.Server {
 	})
 
 	// browser_extract
-	s.AddTool(tool("browser_extract", "Extract named fields from the page by CSS selector. Pass a JSON object mapping field names to selectors, e.g. {\"title\":\"h1\",\"price\":\".price\"}. Returns JSON.", req("fields", "JSON object of {field: cssSelector}")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	s.AddTool(tool("browser_extract", "Extract named fields from the page by CSS selector.", req("fields", "JSON object of {field: cssSelector}")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		fields := argStr(req, "fields")
 		if fields == "" {
 			return nil, fmt.Errorf("fields is required")
@@ -558,7 +561,7 @@ func (p *MCPProtocol) buildServer() *mcp.Server {
 	})
 
 	// browser_await_human
-	s.AddTool(tool("browser_await_human", "Wait for a person to clear a browser check, a sign-in or an approval, and tell them where to act. Use this when browser_look reports a browser check or an access denial. The framework does not defeat those checks — that is somebody else's access control and a human has to satisfy it — so this hands the page to a person through the live view and waits for the page to stop being the challenge. It returns as soon as the check clears, or says plainly that it did not.", num("seconds", "How long to wait for the person (default 180)")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	s.AddTool(tool("browser_await_human", "Wait for a person to clear a browser check, a sign-in or an approval, and tell them where to act.", num("seconds", "How long to wait for the person (default 180)")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		ws := p.wsFor(ctx)
 		secs := argIntDef(req, "seconds", 180)
 		if secs <= 0 {
@@ -613,7 +616,7 @@ func (p *MCPProtocol) buildServer() *mcp.Server {
 	})
 
 	// browser_act
-	s.AddTool(tool("browser_act", "Run several actions in one call — one round trip instead of many. Each step is {\"action\":\"fill\",\"target\":\"12\",\"value\":\"a@b.c\"} in the same vocabulary as the single-action tools: click, fill, select, check, uncheck, navigate, submit, upload, eval, wait. The sequence stops at the first step that fails and says which one.", req("steps", "JSON array of steps")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	s.AddTool(tool("browser_act", "Run several actions in one call — one round trip instead of many.", req("steps", "JSON array of steps")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		var steps []contracts.Step
 		if err := json.Unmarshal([]byte(argStr(req, "steps")), &steps); err != nil {
 			return nil, fmt.Errorf("steps must be a JSON array of {action,target,value}: %w", err)
@@ -642,7 +645,7 @@ func (p *MCPProtocol) buildServer() *mcp.Server {
 	})
 
 	// browser_objects
-	s.AddTool(tool("browser_objects", "The page as objects: every element with its role, name, value, state, action and depth, in reading order — not only the ones that can be acted on. This is the same page `browser_look` describes in text, for a caller that would rather read fields than parse prose.", boolArg("targets_only", "Return only the elements that can be acted on (default false)")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	s.AddTool(tool("browser_objects", "The page as objects: every element with its role, name, value, state, action and depth, in reading order — not only the ones that can be acted on.", boolArg("targets_only", "Return only the elements that can be acted on (default false)")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		ws := p.wsFor(ctx)
 		view, err := ws.Mapper().Look(ctx, ws.Tab())
 		if err != nil {
@@ -669,7 +672,7 @@ func (p *MCPProtocol) buildServer() *mcp.Server {
 	})
 
 	// browser_see
-	s.AddTool(tool("browser_see", "Capture the page as an image with every actionable element outlined and labelled with its handle. Visual grounding for what the text outline cannot carry: canvas, maps, charts, and the spatial relationship between things. Use it when the outline is thin, or when position matters.", boolArg("full_page", "Capture the whole page (default false)")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	s.AddTool(tool("browser_see", "Capture the page as an image with every actionable element outlined and labelled with its handle.", boolArg("full_page", "Capture the whole page (default false)")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		ws := p.wsFor(ctx)
 		// Describe the page first, so the picture carries exactly the handles the
 		// text outline carries. A vision model and the text must name the same
@@ -725,7 +728,7 @@ func (p *MCPProtocol) buildServer() *mcp.Server {
 	})
 
 	// browser_find
-	s.AddTool(tool("browser_find", "Find elements by description and get their refs. by is text (default), regex or role. A locator: it reports what matches, and you choose.", req("query", "Text to match, a regular expression, or a role name"), str("by", "text | regex | role (default text)")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	s.AddTool(tool("browser_find", "Find elements by description and get their refs.", req("query", "Text to match, a regular expression, or a role name"), str("by", "text | regex | role (default text)")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		els, err := p.wsFor(ctx).Mapper().Find(ctx, p.wsFor(ctx).Tab(), argStr(req, "query"), argStrDef(req, "by", "text"))
 		if err != nil {
 			return nil, err
@@ -774,7 +777,7 @@ func (p *MCPProtocol) buildServer() *mcp.Server {
 	})
 
 	// browser_block
-	s.AddTool(tool("browser_block", "Block requests whose URL matches the given patterns (comma-separated). Makes runs deterministic by dropping trackers, ads or heavy assets.", req("patterns", "Comma-separated URL patterns, e.g. *.png,*/ads/*")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	s.AddTool(tool("browser_block", "Block requests whose URL matches the given patterns (comma-separated).", req("patterns", "Comma-separated URL patterns, e.g. *.png,*/ads/*")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		var pats []string
 		for _, s := range strings.Split(argStr(req, "patterns"), ",") {
 			if s = strings.TrimSpace(s); s != "" {

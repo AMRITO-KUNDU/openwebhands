@@ -135,21 +135,54 @@ func (d PageDelta) String() string {
 // merely tidier.
 func (v PageView) Compact() string {
 	const cap = 80
+	const compactNameChars = 60
+	const compactActionChars = 48
 	var sb strings.Builder
 	fmt.Fprintf(&sb, "Page: %q — %s\n", v.Title, v.URL)
-	for i, e := range v.Targets {
+	// A run of the same role is one thing repeated. Forty navigation links are not
+	// forty pieces of information, and listing them all is how a link-heavy page
+	// costs more than the page is worth. The first few are shown and the rest
+	// counted; nothing is hidden, because `find` reaches every element by name.
+	const runCap = 25
+	runRole, runLen := "", 0
+	for i := 0; i < len(v.Targets); i++ {
+		e := v.Targets[i]
 		if i >= cap {
 			fmt.Fprintf(&sb, "… and %d more (use find to reach one by name)\n", len(v.Targets)-cap)
 			break
 		}
+		if e.Role == runRole {
+			runLen++
+			if runLen > runCap {
+				// Count the whole run, then skip to the end of it.
+				rest, j := 0, i
+				for ; j < len(v.Targets) && j < cap && v.Targets[j].Role == runRole; j++ {
+					rest++
+				}
+				fmt.Fprintf(&sb, "… and %d more %s (use find to reach one by name)\n", rest, runRole)
+				i = j - 1
+				runRole, runLen = "", 0
+				continue
+			}
+		} else {
+			runRole, runLen = e.Role, 1
+		}
 		fmt.Fprintf(&sb, "[%s] %s", e.Handle, e.Role)
 		if e.Name != "" {
-			fmt.Fprintf(&sb, " %q", e.Name)
+			// A long name is mostly its tail. Cutting at a word boundary keeps the
+			// line readable and the payload honest: the element is still listed and
+			// still reachable by handle, so nothing is hidden — only the part of a
+			// name that a caller cannot use anyway is left out.
+			fmt.Fprintf(&sb, " %q", clip(e.Name, compactNameChars))
 		}
 		// A link's destination earns its characters; a button's "click" does not —
 		// the role already says what it does.
 		if e.Action != "" && !redundantVerb(e.Action) {
-			fmt.Fprintf(&sb, " -> %s", e.Action)
+			// The destination earns its characters, but not all of them: a link
+			// with a 120-character tracking URL is one link, and the tail of that
+			// URL is not information. The full value is still reachable — this
+			// trims what is shown, it does not hide what exists.
+			fmt.Fprintf(&sb, " -> %s", clip(e.Action, compactActionChars))
 		}
 		if len(e.State) > 0 {
 			fmt.Fprintf(&sb, " (%s)", strings.Join(e.State, ", "))
@@ -157,6 +190,19 @@ func (v PageView) Compact() string {
 		sb.WriteString("\n")
 	}
 	return sb.String()
+}
+
+// clip shortens s to at most n characters, cutting at a word boundary and
+// marking that it was cut.
+func clip(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	cut := s[:n]
+	if i := strings.LastIndexAny(cut, " \t"); i > n/2 {
+		cut = cut[:i]
+	}
+	return strings.TrimRight(cut, " \t") + "…"
 }
 
 // redundantVerb reports whether an element's action only restates its role, so a
