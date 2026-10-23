@@ -1,0 +1,27 @@
+# Deny everything, then allow only what is needed. The pods must reach the open
+# web, so egress is broad — tighten it with an egress gateway or a proxy in a
+# locked-down environment.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: openwebhands
+  namespace: openwebhands
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: openwebhands
+  policyTypes: ["Ingress", "Egress"]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: ingress-nginx
+      ports:
+        - protocol: TCP
+          port: 8080
+    # Metrics scraping, if you use Prometheus.
+    - ports:
+        - protocol: TCP
+          port: 9090
+  egress:
+    - {}   # the browser must reach the internet

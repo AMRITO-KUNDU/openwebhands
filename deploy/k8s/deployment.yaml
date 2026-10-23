@@ -1,0 +1,102 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: openwebhands
+  namespace: openwebhands
+  labels:
+    app.kubernetes.io/name: openwebhands
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: openwebhands
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: openwebhands
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532          # distroless nonroot
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        # --- the daemon ---
+        - name: openwebhands
+          image: ghcr.io/amrito-kundu/openwebhands:latest
+          args: ["mcp-http", "--addr", ":8080"]
+          ports:
+            - name: http
+              containerPort: 8080
+            - name: metrics
+              containerPort: 9090
+          envFrom:
+            - configMapRef:
+                name: openwebhands-config
+            - secretRef:
+                name: openwebhands-secrets
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            initialDelaySeconds: 3
+            periodSeconds: 10
+            timeoutSeconds: 5
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: "1"
+              memory: 512Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+        # --- the browser ---
+        - name: chrome
+          image: chromedp/headless-shell:latest
+          args:
+            - --headless
+            - --no-sandbox
+            - --disable-gpu
+            - --disable-dev-shm-usage
+            - --remote-debugging-address=127.0.0.1
+            - --remote-debugging-port=9222
+          resources:
+            requests:
+              cpu: 250m
+              memory: 512Mi
+            limits:
+              cpu: "2"
+              memory: 2Gi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: shm
+              mountPath: /dev/shm
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: shm
+          emptyDir:
+            medium: Memory
+            sizeLimit: 1Gi        # Chrome crashes on a small /dev/shm
+        - name: tmp
+          emptyDir: {}
+      terminationGracePeriodSeconds: 30

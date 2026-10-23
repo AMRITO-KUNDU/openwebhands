@@ -1,0 +1,11 @@
+openwebhands
+*.exe
+.git
+.gitignore
+.github
+.rod/
+coverage.out
+coverage.html
+dist/
+tmp/
+temp/

@@ -1,0 +1,16 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  # The pod runs a chrome sidecar, so attach to it rather than launching
+  # a second browser inside the daemon's own container.
+  BROWSER_LAUNCH_MODE: "attach"
+  name: openwebhands-config
+  namespace: openwebhands
+data:
+  # The browser runs as a sidecar in the same pod, so this is loopback.
+  CDP_URL: "ws://127.0.0.1:9222"
+  HEADLESS: "true"
+  # Ingress rewrites the Host header; without this the MCP endpoint answers 403.
+  OPENWEBHANDS_ALLOW_LOCALHOST: "true"
+  OPENWEBHANDS_MAX_WORKSPACES: "50"
+  OPENWEBHANDS_WORKSPACE_IDLE_MINUTES: "30"

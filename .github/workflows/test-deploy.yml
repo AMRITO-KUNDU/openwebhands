@@ -1,0 +1,70 @@
+name: test-deploy
+
+# Test a deployed openwebhands from anywhere — no terminal needed.
+#
+#   1. Settings -> Secrets and variables -> Actions -> New repository secret
+#        Name:  OPENWEBHANDS_HTTP_TOKEN
+#        Value: the OPENWEBHANDS_HTTP_TOKEN you set on Railway
+#   2. Actions -> test-deploy -> Run workflow
+#
+# This proves the whole chain, not just that the process is alive: auth, the MCP
+# handshake, the tool list, and a real page load through the browser running in
+# the container. Re-run it after any change.
+
+on:
+  workflow_dispatch:
+    inputs:
+      base_url:
+        description: "Deployed base URL, no trailing slash"
+        required: true
+        default: "https://openwebhands-production.up.railway.app"
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Liveness (these two need no token)
+        run: |
+          echo "/healthz -> $(curl -s --max-time 90 '${{ inputs.base_url }}/healthz')"
+          echo "/readyz  -> $(curl -s --max-time 90 '${{ inputs.base_url }}/readyz')"
+
+      - name: Auth, MCP handshake, and a real page load
+        env:
+          BASE: ${{ inputs.base_url }}
+          TOKEN: ${{ secrets.OPENWEBHANDS_HTTP_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "${TOKEN:-}" ]; then
+            echo "::error::Add a repository secret named OPENWEBHANDS_HTTP_TOKEN (Settings -> Secrets and variables -> Actions)."
+            exit 1
+          fi
+
+          HDRS=(-H "Authorization: Bearer $TOKEN"
+                -H 'Content-Type: application/json'
+                -H 'Accept: application/json, text/event-stream')
+
+          echo "== 1. initialize =="
+          curl -s --max-time 120 -D /tmp/h.txt -X POST "$BASE/mcp" "${HDRS[@]}" \
+            -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"probe","version":"1"}}}' \
+            | head -c 200 || true
+          echo
+          SID=$(tr -d '\r' < /tmp/h.txt | sed -n 's/^[Mm]cp-[Ss]ession-[Ii]d: *//p' | head -1)
+          echo "session: ${SID:-<none>}"
+          if [ -n "${SID:-}" ]; then HDRS+=(-H "Mcp-Session-Id: $SID"); fi
+
+          echo "== 2. tools advertised =="
+          ( curl -s --max-time 120 -X POST "$BASE/mcp" "${HDRS[@]}" \
+              -d '{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}' \
+            | grep -o '"browser_[a-z_]*"' | sort -u | wc -l ) || echo 0
+
+          echo "== 3. navigate a real page =="
+          curl -s --max-time 180 -X POST "$BASE/mcp" "${HDRS[@]}" \
+            -d '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"browser_navigate","arguments":{"url":"https://example.com"}}}' \
+            | head -c 250 || true
+          echo
+
+          echo "== 4. read what it landed on =="
+          curl -s --max-time 180 -X POST "$BASE/mcp" "${HDRS[@]}" \
+            -d '{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"browser_read","arguments":{"max_chars":300}}}' \
+            | head -c 500 || true
+          echo

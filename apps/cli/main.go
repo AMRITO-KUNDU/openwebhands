@@ -387,7 +387,7 @@ func runStop(args []string) {
 		fmt.Printf("something is answering at %s.\n\n", *base)
 		fmt.Println("This server runs in the foreground, so stopping it is the shell that")
 		fmt.Println("started it: Ctrl-C, or the process manager that launched it.")
-		fmt.Println("To stop it:      kill the process, or send SIGTERM")
+		fmt.Println("In a container:  docker stop <name>   |   kubectl delete -k deploy/k8s")
 		return
 	}
 	fmt.Printf("nothing is answering at %s.\n", *base)
