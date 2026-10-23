@@ -173,6 +173,9 @@ var coreTools = map[string]bool{
 	// A real sign-in stops for a phone or a message. That is part of browsing a
 	// site, not an advanced capability, so the handoff belongs in the core.
 	"browser_await_human": true,
+	// A sign-in that asks for a one-time code is the same kind of event, and the
+	// tool that answers it degrades to "ask a person" when nothing is configured.
+	"browser_code": true,
 }
 
 // allToolsEnabled reports whether the full surface was asked for.
@@ -600,6 +603,51 @@ func (p *MCPProtocol) buildServer() *mcp.Server {
 		return textResult(res.Message), nil
 	})
 
+	// browser_code
+	addTool(tool("browser_code", "A page is asking for a one-time code. This finds the code field, gets the code from the first source that can supply one — an authenticator secret, then an inbox — enters it and submits. If neither is configured it says a person has to supply it.", str("source", "Force a source: authenticator or inbox. Default: whichever is configured.")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		ws := p.wsFor(ctx)
+		tab := ws.Tab()
+		blk, _ := tab.FindBlock(ctx)
+		where := blk.Where
+		if where == "" {
+			where = "the code field"
+		}
+		code, source, err := p.codeSource(ctx, argStr(req, "source"))
+		if err != nil {
+			have := codeSourcesAvailable()
+			extra := ""
+			if have != "" {
+				extra = " (configured: " + have + ", but nothing usable was found)"
+			}
+			return textResult(fmt.Sprintf(
+				"No code could be fetched, so this one has to come from a person.\n"+
+					"Ask them for the code, then fill it into %q and press Enter.\n"+
+					"To make the next one automatic, set OPENWEBHANDS_TOTP_SECRET (an authenticator "+
+					"app's secret) or OPENWEBHANDS_INBOX_URL / OPENWEBHANDS_INBOX_DIR (an inbox that "+
+					"receives the message).%s", where, extra)), nil
+		}
+		matches, rerr := ws.Mapper().Resolve(ctx, tab, where)
+		if rerr != nil || len(matches) == 0 {
+			return textResult(fmt.Sprintf(
+				"The code came from %s, but no field matching %q was found. Look at the page with "+
+					"browser_look, then fill it yourself.", source, where)), nil
+		}
+		res, ferr := ws.Dispatcher().Fill(ctx, tab, matches[0].Handle, code)
+		if ferr != nil {
+			return nil, ferr
+		}
+		if !res.OK {
+			return textResult("could not fill the code: " + res.Message), nil
+		}
+		if _, kerr := ws.Dispatcher().Keys(ctx, tab, "Enter"); kerr != nil {
+			return nil, kerr
+		}
+		return textResult(fmt.Sprintf(
+			"Entered the code from %s into %q and pressed Enter.\n"+
+				"Check the page with browser_look — if it says the code was wrong or expired, call "+
+				"browser_code again for a fresh one.", source, where)), nil
+	})
+
 	// browser_totp
 	addTool(tool("browser_totp", "Generate the current 2FA code (RFC 6238 TOTP) from a base32 secret, to fill a two-factor prompt. Fill it with browser_fill.", req("secret", "Base32 TOTP secret")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		secret := argStr(req, "secret")
@@ -689,11 +737,15 @@ func (p *MCPProtocol) buildServer() *mcp.Server {
 				if where == "" {
 					where = "the code field"
 				}
+				auto := ""
+				if have := codeSourcesAvailable(); have != "" {
+					auto = "\nI can fetch this one myself from " + have + " — call browser_code."
+				}
 				return textResult(fmt.Sprintf(
 					"This flow is waiting on a message the person received elsewhere.\n"+
 						"Ask them for it, then fill it into %q and press Enter.\n"+
-						"The framework does not read their messages and does not hold their credentials.",
-					where)), nil
+						"The framework does not read their messages and does not hold their credentials.%s",
+					where, auto)), nil
 			}
 			return textResult(
 				"This flow is waiting on something only a person can give. " + blk.Detail), nil
