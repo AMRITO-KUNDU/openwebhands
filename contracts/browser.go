@@ -61,6 +61,14 @@ type Grounding struct {
 	Label      string
 }
 
+// Block is something in the middle of a flow that only a person can clear.
+type Block struct {
+	Kind   string    `json:"kind"`   // "qr" or "code", empty when nothing blocks
+	Detail string    `json:"detail"` // what the page says it wants
+	Where  string    `json:"where"`  // for a code: the field's visible name
+	Box    []float64 `json:"box"`    // for a qr: where the code is on screen
+}
+
 type Tab interface {
 	ID() string
 	Navigate(ctx context.Context, url string) error
@@ -83,6 +91,15 @@ type Tab interface {
 	// Screenshot captures the page as PNG bytes (the whole page if fullPage).
 	// This is the visual fallback for pages structure cannot describe.
 	Screenshot(ctx context.Context, fullPage bool) ([]byte, error)
+
+	// FindBlock reports what, if anything, is stopping a flow and waiting on a
+	// person: a code to scan, or a one-time code they received elsewhere.
+	FindBlock(ctx context.Context) (Block, error)
+
+	// CropPNG captures one rectangle of the page, in CSS pixels — how a login
+	// code gets out of the browser and into a person's hands, because a QR is
+	// drawn for a phone's camera and holds no readable text.
+	CropPNG(ctx context.Context, x, y, w, h float64) ([]byte, error)
 
 	// See captures the page as PNG bytes with each named element outlined and
 	// labelled with its handle.

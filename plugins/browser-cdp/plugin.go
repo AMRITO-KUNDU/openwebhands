@@ -2232,6 +2232,117 @@ const stealthJS = `(function () {
   } catch (e) {}
 })();`
 
+// blockJS looks for the two things a flow stops for: a code to scan, and a code
+// to type. Both are identified by what the page SAYS, not by a site-specific
+// selector, so it works on a site nobody has written an adapter for.
+const blockJS = `() => {
+  const said = (e) => {
+    if (!e) return '';
+    return [e.getAttribute && e.getAttribute('aria-label'), e.getAttribute && e.getAttribute('alt'),
+            e.getAttribute && e.getAttribute('placeholder'), e.textContent]
+           .filter(Boolean).join(' ').toLowerCase();
+  };
+  const visible = (e) => {
+    const r = e.getBoundingClientRect();
+    if (r.width < 4 || r.height < 4) return false;
+    const st = getComputedStyle(e);
+    return st.display !== 'none' && st.visibility !== 'hidden' && parseFloat(st.opacity) > 0.05;
+  };
+  // A code to SCAN: a square, visible canvas or inline image, with context that
+  // says what it is for.
+  const scanWords = /scan|qr|whatsapp|link a device|link device|authenticator|set ?up|pair/;
+  let qr = null;
+  for (const e of document.querySelectorAll('canvas, img, svg')) {
+    if (!visible(e)) continue;
+    const r = e.getBoundingClientRect();
+    if (r.width < 100 || r.height < 100) continue;
+    if (Math.abs(r.width - r.height) > Math.max(10, r.width * 0.12)) continue;
+    const tag = e.tagName.toLowerCase();
+    const src = (e.getAttribute('src') || '');
+    const looks = tag === 'canvas' || tag === 'svg' || src.startsWith('data:image');
+    if (!looks) continue;
+    let ctx = said(e);
+    for (let n = e.parentElement, i = 0; n && i < 4; n = n.parentElement, i++) ctx += ' ' + said(n);
+    if (scanWords.test(ctx)) {
+      qr = { kind: 'qr', detail: said(e).trim().slice(0, 140) || 'a code to scan',
+             box: [r.left, r.top, r.width, r.height] };
+      break;
+    }
+  }
+  if (qr) return JSON.stringify(qr);
+  // A code to TYPE: a one-time-code field, or a short numeric box beside a word
+  // that says what it is for.
+  const codeWords = /verification|verify|one[- ]time|passcode|security code|code|otp|pin/;
+  const inputs = [...document.querySelectorAll('input')].filter(visible);
+  let field = inputs.find(i => (i.getAttribute('autocomplete') || '').toLowerCase() === 'one-time-code');
+  if (!field) {
+    field = inputs.find(i => {
+      const numeric = (i.getAttribute('inputmode') || '') === 'numeric';
+      const short = Number(i.getAttribute('maxlength') || 0) >= 4 && Number(i.getAttribute('maxlength') || 0) <= 8;
+      const len = Number(i.getAttribute('maxlength') || 0);
+      let ctx = said(i);
+      if (i.id) { const l = document.querySelector('label[for="' + CSS.escape(i.id) + '"]'); ctx += ' ' + said(l); }
+      for (let n = i.parentElement, k = 0; n && k < 3; n = n.parentElement, k++) ctx += ' ' + said(n);
+      return codeWords.test(ctx) && (numeric || short || len === 0);
+    });
+  }
+  if (field) {
+    let name = field.getAttribute('aria-label') || field.getAttribute('placeholder') || field.name || '';
+    if (field.id) {
+      const l = document.querySelector('label[for="' + CSS.escape(field.id) + '"]');
+      if (l && l.textContent.trim()) name = l.textContent.trim();
+    }
+    return JSON.stringify({ kind: 'code', detail: 'a one-time code', where: name.trim().slice(0, 80), box: null });
+  }
+  return JSON.stringify({ kind: '', detail: '', where: '', box: null });
+}`
+
+// FindBlock reports what, if anything, is stopping the flow.
+func (t *CDPTab) FindBlock(ctx context.Context) (contracts.Block, error) {
+	var b contracts.Block
+	res, err := t.Page.Context(ctx).Eval(blockJS)
+	if err != nil {
+		return b, err
+	}
+	if res == nil {
+		return b, nil
+	}
+	raw := res.Value.Str()
+	if raw == "" {
+		// An empty answer is not "nothing is blocking" — it is the probe failing,
+		// and reporting it as "nothing" would hide a mid-flow stop behind a
+		// cheerful silence.
+		return b, fmt.Errorf("the page probe returned nothing")
+	}
+	if err := json.Unmarshal([]byte(raw), &b); err != nil {
+		return b, err
+	}
+	return b, nil
+}
+
+// CropPNG captures one rectangle of the page, in CSS pixels.
+//
+// It is how a code gets out of the browser and into a person's hands. A login QR
+// is drawn for a phone's camera to read; nothing else can read it — not the
+// agent, not the accessibility tree, not the DOM, which holds only pixels. So
+// the honest move is to hand the picture over rather than pretend to decode it.
+func (t *CDPTab) CropPNG(ctx context.Context, x, y, w, h float64) ([]byte, error) {
+	if err := t.Ensure(ctx); err != nil {
+		return nil, err
+	}
+	if w < 8 || h < 8 {
+		return nil, fmt.Errorf("nothing to capture: the box is %.0fx%.0f", w, h)
+	}
+	res, err := proto.PageCaptureScreenshot{
+		Format: proto.PageCaptureScreenshotFormatPng,
+		Clip:   &proto.PageViewport{X: x, Y: y, Width: w, Height: h, Scale: 1},
+	}.Call(t.Page)
+	if err != nil {
+		return nil, err
+	}
+	return res.Data, nil
+}
+
 // changeJS counts DOM mutations. It is how a caller can tell whether an action
 // changed anything without re-reading the page to find out.
 //

@@ -170,6 +170,9 @@ var coreTools = map[string]bool{
 	"browser_act":        true,
 	"browser_read":       true,
 	"browser_screenshot": true,
+	// A real sign-in stops for a phone or a message. That is part of browsing a
+	// site, not an advanced capability, so the handoff belongs in the core.
+	"browser_await_human": true,
 }
 
 // allToolsEnabled reports whether the full surface was asked for.
@@ -659,6 +662,41 @@ func (p *MCPProtocol) buildServer() *mcp.Server {
 		live := strings.TrimSuffix(contracts.Env("PUBLIC_URL"), "/") + "/live"
 		if strings.TrimSuffix(contracts.Env("PUBLIC_URL"), "/") == "" {
 			live = "/live"
+		}
+
+		// Something in the middle of a flow that only a person can clear: a code
+		// to scan, or a one-time code they received elsewhere. This is not a wall
+		// and it is not the agent's to solve — the flow is waiting on a phone, and
+		// the honest move is to hand the person what they need and then wait.
+		//
+		// It is returned immediately rather than after the wait, because the person
+		// cannot act until they have seen it. The caller shows it, the person acts,
+		// and the caller calls again — which is the second half, below.
+		tab := ws.Tab()
+		if blk, berr := tab.FindBlock(ctx); berr == nil && blk.Kind != "" {
+			if blk.Kind == "qr" && len(blk.Box) == 4 {
+				png, cerr := tab.CropPNG(ctx, blk.Box[0], blk.Box[1], blk.Box[2], blk.Box[3])
+				if cerr == nil {
+					return imageResult(
+						"This flow is waiting on a phone. Show this code to the person — they scan it "+
+							"with their phone and approve. "+blk.Detail+
+							"\nWhen they say it is done, call browser_await_human again to confirm.",
+						base64.StdEncoding.EncodeToString(png), "image/png"), nil
+				}
+			}
+			if blk.Kind == "code" {
+				where := blk.Where
+				if where == "" {
+					where = "the code field"
+				}
+				return textResult(fmt.Sprintf(
+					"This flow is waiting on a message the person received elsewhere.\n"+
+						"Ask them for it, then fill it into %q and press Enter.\n"+
+						"The framework does not read their messages and does not hold their credentials.",
+					where)), nil
+			}
+			return textResult(
+				"This flow is waiting on something only a person can give. " + blk.Detail), nil
 		}
 
 		challenged := func() string {
