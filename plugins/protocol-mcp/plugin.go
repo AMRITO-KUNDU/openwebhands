@@ -552,12 +552,42 @@ func (p *MCPProtocol) buildServer() *mcp.Server {
 	})
 
 	// browser_screenshot
-	s.AddTool(tool("browser_screenshot", "Capture the page as an image (PNG). The visual fallback for pages the accessibility tree cannot describe.", boolArg("full_page", "Capture the whole page (default false)")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-		png, err := p.wsFor(ctx).Tab().Screenshot(ctx, argBool(req, "full_page"))
+	s.AddTool(tool("browser_screenshot", "Capture the page as an image (PNG). mark=true outlines every actionable element and labels it with its handle, so a vision model and the text name the same elements.", boolArg("full_page", "Capture the whole page (default false)"), boolArg("mark", "Outline and label actionable elements (default false)")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		ws := p.wsFor(ctx)
+		if !argBool(req, "mark") {
+			png, err := ws.Tab().Screenshot(ctx, argBool(req, "full_page"))
+			if err != nil {
+				return nil, err
+			}
+			return imageResult("screenshot", base64.StdEncoding.EncodeToString(png), "image/png"), nil
+		}
+		// Describe the page first, so the picture carries exactly the handles the
+		// text outline carries. A vision model and the text must name the same
+		// elements, or grounding an action is guesswork.
+		view, err := ws.Mapper().Look(ctx, ws.Tab())
 		if err != nil {
 			return nil, err
 		}
-		return imageResult("screenshot", base64.StdEncoding.EncodeToString(png), "image/png"), nil
+		var marks []contracts.Grounding
+		var legend strings.Builder
+		for _, t := range view.Targets {
+			loc, ok := ws.Mapper().Locator(t.Handle)
+			if !ok {
+				continue
+			}
+			marks = append(marks, contracts.Grounding{Identifier: loc, Label: t.Handle})
+			fmt.Fprintf(&legend, "  [%s] %s %q\n", t.Handle, t.Role, t.Name)
+		}
+		if len(marks) == 0 {
+			return nil, fmt.Errorf("nothing actionable to draw on this page")
+		}
+		img, err := ws.Tab().See(ctx, marks, argBool(req, "full_page"))
+		if err != nil {
+			return nil, err
+		}
+		return imageResult(
+			fmt.Sprintf("annotated screenshot — each box is labelled with the handle to act on:\n%s", legend.String()),
+			base64.StdEncoding.EncodeToString(img), "image/png"), nil
 	})
 
 	// browser_await_human
@@ -669,38 +699,6 @@ func (p *MCPProtocol) buildServer() *mcp.Server {
 			return nil, err
 		}
 		return textResult(string(b)), nil
-	})
-
-	// browser_see
-	s.AddTool(tool("browser_see", "Capture the page as an image with every actionable element outlined and labelled with its handle.", boolArg("full_page", "Capture the whole page (default false)")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-		ws := p.wsFor(ctx)
-		// Describe the page first, so the picture carries exactly the handles the
-		// text outline carries. A vision model and the text must name the same
-		// elements, or grounding an action is guesswork.
-		view, err := ws.Mapper().Look(ctx, ws.Tab())
-		if err != nil {
-			return nil, err
-		}
-		var marks []contracts.Grounding
-		var legend strings.Builder
-		for _, t := range view.Targets {
-			loc, ok := ws.Mapper().Locator(t.Handle)
-			if !ok {
-				continue
-			}
-			marks = append(marks, contracts.Grounding{Identifier: loc, Label: t.Handle})
-			fmt.Fprintf(&legend, "  [%s] %s %q\n", t.Handle, t.Role, t.Name)
-		}
-		if len(marks) == 0 {
-			return nil, fmt.Errorf("nothing actionable to draw on this page")
-		}
-		img, err := ws.Tab().See(ctx, marks, argBool(req, "full_page"))
-		if err != nil {
-			return nil, err
-		}
-		return imageResult(
-			fmt.Sprintf("annotated screenshot — each box is labelled with the handle to act on:\n%s", legend.String()),
-			base64.StdEncoding.EncodeToString(img), "image/png"), nil
 	})
 
 	// browser_console
