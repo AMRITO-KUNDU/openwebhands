@@ -137,6 +137,13 @@ func (h *Protocol) Start(ctx context.Context) error {
 	mux.HandleFunc("/healthz", h.handleHealth)
 	mux.HandleFunc("/readyz", h.handleReady)
 	mux.HandleFunc("/live", h.handleLive)
+	// The ask endpoints are how a person answers the agent. There is one ask and
+	// one box, whatever the page wants — a code to scan, a code to type, a
+	// challenge, an approval. A person looking at a live view does not care which
+	// kind it is, so the page does not make them choose.
+	mux.HandleFunc("/ask", h.handleAsk)
+	mux.HandleFunc("/ask.png", h.handleAskImage)
+	mux.HandleFunc("/answer", h.handleAnswer)
 	mux.HandleFunc("/replay", h.handleReplay)
 	mux.HandleFunc("/replay/", h.handleReplay)
 	mux.HandleFunc("/", h.handleHome)
@@ -296,6 +303,17 @@ func (h *Protocol) handleHome(w http.ResponseWriter, r *http.Request) {
   <div class="pane">
     <p style="color:#8b949e">Live view of the browser the agent is driving. This is the real page, not a replay.</p>
     <img src="/live%s" alt="live browser view">
+    <div id="ask" style="display:none;margin-top:18px;border:1px solid #30363d;border-radius:8px;padding:14px;background:#161b22">
+      <p style="margin:0 0 10px"><strong>The agent is waiting on you</strong></p>
+      <img id="askimg" alt="the part of the page that needs you" style="max-width:420px;display:none">
+      <p id="askdetail" style="color:#8b949e"></p>
+      <form id="askform" style="display:flex;gap:8px;margin:0">
+        <input id="askvalue" placeholder="type the answer here" autocomplete="off"
+               style="flex:1;padding:10px;border-radius:6px;border:1px solid #30363d;background:#0d1117;color:#e6edf3">
+        <button style="padding:10px 16px;border-radius:6px;border:1px solid #30363d;background:#21262d;color:#e6edf3;cursor:pointer">Send</button>
+      </form>
+      <p id="askdone" style="color:#3fb950;margin:8px 0 0"></p>
+    </div>
   </div>
   <div class="pane">
     <p><strong>Endpoints</strong></p>
@@ -316,7 +334,82 @@ func (h *Protocol) handleHome(w http.ResponseWriter, r *http.Request) {
     </ul>
   </div>
 </main>
+<script>
+const Q = location.search;
+async function poll() {
+  const box = document.getElementById('ask');
+  try {
+    const a = await (await fetch('/ask' + Q)).json();
+    if (!a.pending) { box.style.display = 'none'; return; }
+    box.style.display = 'block';
+    box.dataset.id = a.id;
+    document.getElementById('askdetail').textContent = a.detail || a.kind;
+    const img = document.getElementById('askimg');
+    if (a.has_image) { img.style.display = 'block'; img.src = '/ask.png' + Q + (Q ? '&' : '?') + 't=' + Date.now(); }
+    else { img.style.display = 'none'; }
+  } catch (e) {}
+}
+document.getElementById('askform').addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  const box = document.getElementById('ask');
+  const value = document.getElementById('askvalue').value;
+  if (!box.dataset.id || !value) return;
+  await fetch('/answer' + Q, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ id: box.dataset.id, value: value }) });
+  document.getElementById('askvalue').value = '';
+  document.getElementById('askdone').textContent = 'sent — the agent has it';
+  setTimeout(poll, 800);
+});
+setInterval(poll, 1500); poll();
+</script>
 </body></html>`, q)
+}
+
+// handleAsk reports what the agent is waiting on, if anything. It is what the
+// live page polls to know whether to show the box.
+func (h *Protocol) handleAsk(w http.ResponseWriter, r *http.Request) {
+	a, ok := contracts.PendingAsk()
+	if !ok {
+		writeJSON(w, http.StatusOK, map[string]any{"pending": false})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"pending": true, "id": a.ID, "kind": a.Kind, "detail": a.Detail,
+		"field": a.Field, "asked_at": a.AskedAt, "has_image": len(a.Image) > 0,
+	})
+}
+
+// handleAskImage serves the live crop of the part of the page that needs a
+// person. It is the same picture the tool returns, so someone watching the live
+// view and someone reading the tool result are looking at the same thing.
+func (h *Protocol) handleAskImage(w http.ResponseWriter, r *http.Request) {
+	a, ok := contracts.PendingAsk()
+	if !ok || len(a.Image) == 0 {
+		http.Error(w, "nothing is being asked", http.StatusNotFound)
+		return
+	}
+	w.Header().Set("Content-Type", "image/png")
+	w.Header().Set("Cache-Control", "no-store")
+	_, _ = w.Write(a.Image)
+}
+
+// handleAnswer takes a person's reply and holds it for the agent.
+func (h *Protocol) handleAnswer(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "POST an answer", http.StatusMethodNotAllowed)
+		return
+	}
+	var in struct{ ID, Value string }
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&in); err != nil {
+		http.Error(w, "bad answer", http.StatusBadRequest)
+		return
+	}
+	if in.ID == "" || strings.TrimSpace(in.Value) == "" {
+		http.Error(w, "an answer needs an id and a value", http.StatusBadRequest)
+		return
+	}
+	contracts.Answer(in.ID, strings.TrimSpace(in.Value))
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 
 func (h *Protocol) handleHealth(w http.ResponseWriter, r *http.Request) {

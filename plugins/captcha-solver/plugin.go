@@ -5,7 +5,7 @@
 // A challenge is not always a wall. Often it is the one thing between an agent
 // and a page it is entitled to read, and a person would clear it in ten seconds.
 // Where the caller has an account, this clears it in about that; where they do
-// not, the challenge is still detected and reported, and browser_await_human
+// not, the challenge is still detected and reported, and browser_ask
 // hands it to a person. Neither path pretends to be a person to a site that has
 // asked for one — the account is the caller's, and the answer is theirs to give.
 package captcha
@@ -130,11 +130,11 @@ func (s *Solver) Solve(ctx context.Context, tab contracts.Tab) (string, error) {
 	}
 	if !s.Configured() {
 		return "", fmt.Errorf("this page has a %s challenge and no solver is configured; "+
-			"set OPENWEBHANDS_CAPTCHA_KEY, or use browser_await_human to hand it to a person", c.Kind)
+			"set OPENWEBHANDS_CAPTCHA_KEY, or use browser_ask to hand it to a person", c.Kind)
 	}
 	if c.Kind == "cloudflare" {
 		return "", fmt.Errorf("this is a Cloudflare interstitial, which is not solvable by a token; " +
-			"use browser_await_human to let a person clear it")
+			"use browser_ask to let a person clear it")
 	}
 	if c.Sitekey == "" {
 		return "", fmt.Errorf("found a %s challenge but could not read its sitekey", c.Kind)

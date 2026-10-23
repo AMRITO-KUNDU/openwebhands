@@ -2292,7 +2292,9 @@ const blockJS = `() => {
       const l = document.querySelector('label[for="' + CSS.escape(field.id) + '"]');
       if (l && l.textContent.trim()) name = l.textContent.trim();
     }
-    return JSON.stringify({ kind: 'code', detail: 'a one-time code', where: name.trim().slice(0, 80), box: null });
+    const fr = field.getBoundingClientRect();
+    return JSON.stringify({ kind: 'code', detail: 'a one-time code', where: name.trim().slice(0, 80),
+                            box: [fr.left, fr.top, fr.width, fr.height] });
   }
   return JSON.stringify({ kind: '', detail: '', where: '', box: null });
 }`

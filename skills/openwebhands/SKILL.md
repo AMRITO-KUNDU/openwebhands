@@ -154,6 +154,8 @@ openwebhands fill --target "Email" --value "you@example.com"
 openwebhands drag --target "Volume" --dx -40 --dy 0    # sliders, handles, drag-and-drop
 openwebhands hover --target "Products"                  # menus and hover-only submenus
 openwebhands keys "Enter"                               # keyboard: Enter, Escape, Tab, Control+A
+openwebhands ask                                        # a page waiting on a person
+openwebhands ask "482913"                               # give it the answer
 openwebhands look --query "pay submit"                  # ask a smaller question
 openwebhands select --target "Country" --value "IN"
 openwebhands check --target "Remember me"

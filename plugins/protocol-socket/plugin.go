@@ -316,6 +316,30 @@ func (p *Protocol) dispatch(ctx context.Context, req Request) Response {
 		}
 		res, err := p.wsFor(ctx).Dispatcher().Click(ctx, p.wsFor(ctx).Tab(), ref)
 		return p.action(res, err, "clicked")
+	case "ask":
+		v, _ := req.Args["answer"].(string)
+		if v != "" {
+			a, ok := contracts.PendingAsk()
+			if !ok || a.Field == "" {
+				return Response{Err: "an answer needs something pending that takes one"}
+			}
+			ref, err := p.wsFor(ctx).Mapper().Resolve(ctx, p.wsFor(ctx).Tab(), a.Field)
+			if err != nil || len(ref) == 0 {
+				return Response{Err: "no field matches " + a.Field}
+			}
+			res, ferr := p.wsFor(ctx).Dispatcher().Fill(ctx, p.wsFor(ctx).Tab(), ref[0].Handle, v)
+			if ferr != nil {
+				return Response{Err: ferr.Error()}
+			}
+			_, _ = p.wsFor(ctx).Dispatcher().Keys(ctx, p.wsFor(ctx).Tab(), "Enter")
+			contracts.ClearAsk()
+			return p.action(res, nil, "answered")
+		}
+		a, ok := contracts.PendingAsk()
+		if !ok {
+			return Response{OK: true, Text: "nothing on this page needs a person"}
+		}
+		return Response{OK: true, Text: fmt.Sprintf("waiting on %s: %s (field %q)", a.Kind, a.Detail, a.Field)}
 	case "keys":
 		k, _ := req.Args["keys"].(string)
 		res, err := p.wsFor(ctx).Dispatcher().Keys(ctx, p.wsFor(ctx).Tab(), k)

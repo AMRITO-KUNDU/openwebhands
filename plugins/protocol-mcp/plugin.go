@@ -171,11 +171,8 @@ var coreTools = map[string]bool{
 	"browser_read":       true,
 	"browser_screenshot": true,
 	// A real sign-in stops for a phone or a message. That is part of browsing a
-	// site, not an advanced capability, so the handoff belongs in the core.
-	"browser_await_human": true,
-	// A sign-in that asks for a one-time code is the same kind of event, and the
-	// tool that answers it degrades to "ask a person" when nothing is configured.
-	"browser_code": true,
+	// site, not an advanced capability, so asking a person belongs in the core.
+	"browser_ask": true,
 }
 
 // allToolsEnabled reports whether the full surface was asked for.
@@ -393,7 +390,7 @@ func (p *MCPProtocol) buildServer() *mcp.Server {
 
 	addTool(tool("browser_captcha", "Detect and, where a solver account is configured, answer the human-verification challenge on the page (reCAPTCHA, hCaptcha, Cloudflare Turnstile).", str("action", "solve (default) answers the challenge; detect only reports which challenge is present.")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		if p.captcha == nil {
-			return textResult("no captcha solver is configured; set OPENWEBHANDS_CAPTCHA_KEY, or use browser_await_human"), nil
+			return textResult("no captcha solver is configured; set OPENWEBHANDS_CAPTCHA_KEY, or use browser_ask"), nil
 		}
 		tab := p.wsFor(ctx).Tab()
 		if strings.ToLower(strings.TrimSpace(argStrDef(req, "action", "solve"))) == "detect" {
@@ -603,51 +600,6 @@ func (p *MCPProtocol) buildServer() *mcp.Server {
 		return textResult(res.Message), nil
 	})
 
-	// browser_code
-	addTool(tool("browser_code", "A page is asking for a one-time code. This finds the code field, gets the code from the first source that can supply one — an authenticator secret, then an inbox — enters it and submits. If neither is configured it says a person has to supply it.", str("source", "Force a source: authenticator or inbox. Default: whichever is configured.")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-		ws := p.wsFor(ctx)
-		tab := ws.Tab()
-		blk, _ := tab.FindBlock(ctx)
-		where := blk.Where
-		if where == "" {
-			where = "the code field"
-		}
-		code, source, err := p.codeSource(ctx, argStr(req, "source"))
-		if err != nil {
-			have := codeSourcesAvailable()
-			extra := ""
-			if have != "" {
-				extra = " (configured: " + have + ", but nothing usable was found)"
-			}
-			return textResult(fmt.Sprintf(
-				"No code could be fetched, so this one has to come from a person.\n"+
-					"Ask them for the code, then fill it into %q and press Enter.\n"+
-					"To make the next one automatic, set OPENWEBHANDS_TOTP_SECRET (an authenticator "+
-					"app's secret) or OPENWEBHANDS_INBOX_URL / OPENWEBHANDS_INBOX_DIR (an inbox that "+
-					"receives the message).%s", where, extra)), nil
-		}
-		matches, rerr := ws.Mapper().Resolve(ctx, tab, where)
-		if rerr != nil || len(matches) == 0 {
-			return textResult(fmt.Sprintf(
-				"The code came from %s, but no field matching %q was found. Look at the page with "+
-					"browser_look, then fill it yourself.", source, where)), nil
-		}
-		res, ferr := ws.Dispatcher().Fill(ctx, tab, matches[0].Handle, code)
-		if ferr != nil {
-			return nil, ferr
-		}
-		if !res.OK {
-			return textResult("could not fill the code: " + res.Message), nil
-		}
-		if _, kerr := ws.Dispatcher().Keys(ctx, tab, "Enter"); kerr != nil {
-			return nil, kerr
-		}
-		return textResult(fmt.Sprintf(
-			"Entered the code from %s into %q and pressed Enter.\n"+
-				"Check the page with browser_look — if it says the code was wrong or expired, call "+
-				"browser_code again for a fresh one.", source, where)), nil
-	})
-
 	// browser_totp
 	addTool(tool("browser_totp", "Generate the current 2FA code (RFC 6238 TOTP) from a base32 secret, to fill a two-factor prompt. Fill it with browser_fill.", req("secret", "Base32 TOTP secret")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		secret := argStr(req, "secret")
@@ -700,98 +652,90 @@ func (p *MCPProtocol) buildServer() *mcp.Server {
 			base64.StdEncoding.EncodeToString(img), "image/png"), nil
 	})
 
-	// browser_await_human
-	addTool(tool("browser_await_human", "Wait for a person to clear a browser check, a sign-in or an approval, and tell them where to act.", num("seconds", "How long to wait for the person (default 180)")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	// browser_ask
+	addTool(tool("browser_ask", "Ask the person for the one thing the page is waiting on — a code to scan, a one-time code, a captcha, an approval — and use their answer. Call it with no arguments to see what is needed: it returns a live picture of the part of the page that needs attention and says what to do. Then either open the live view (the /live page has a box to fill) or call it again with `answer`.", str("answer", "What the person gave you. Omit it to ask.")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		ws := p.wsFor(ctx)
-		secs := argIntDef(req, "seconds", 180)
-		if secs <= 0 {
-			secs = 180
-		}
-		live := strings.TrimSuffix(contracts.Env("PUBLIC_URL"), "/") + "/live"
-		if strings.TrimSuffix(contracts.Env("PUBLIC_URL"), "/") == "" {
-			live = "/live"
-		}
-
-		// Something in the middle of a flow that only a person can clear: a code
-		// to scan, or a one-time code they received elsewhere. This is not a wall
-		// and it is not the agent's to solve — the flow is waiting on a phone, and
-		// the honest move is to hand the person what they need and then wait.
-		//
-		// It is returned immediately rather than after the wait, because the person
-		// cannot act until they have seen it. The caller shows it, the person acts,
-		// and the caller calls again — which is the second half, below.
 		tab := ws.Tab()
-		if blk, berr := tab.FindBlock(ctx); berr == nil && blk.Kind != "" {
-			if blk.Kind == "qr" && len(blk.Box) == 4 {
-				png, cerr := tab.CropPNG(ctx, blk.Box[0], blk.Box[1], blk.Box[2], blk.Box[3])
-				if cerr == nil {
-					return imageResult(
-						"This flow is waiting on a phone. Show this code to the person — they scan it "+
-							"with their phone and approve. "+blk.Detail+
-							"\nWhen they say it is done, call browser_await_human again to confirm.",
-						base64.StdEncoding.EncodeToString(png), "image/png"), nil
-				}
-			}
-			if blk.Kind == "code" {
-				where := blk.Where
-				if where == "" {
-					where = "the code field"
-				}
-				auto := ""
-				if have := codeSourcesAvailable(); have != "" {
-					auto = "\nI can fetch this one myself from " + have + " — call browser_code."
-				}
-				return textResult(fmt.Sprintf(
-					"This flow is waiting on a message the person received elsewhere.\n"+
-						"Ask them for it, then fill it into %q and press Enter.\n"+
-						"The framework does not read their messages and does not hold their credentials.%s",
-					where, auto)), nil
-			}
-			return textResult(
-				"This flow is waiting on something only a person can give. " + blk.Detail), nil
-		}
 
-		challenged := func() string {
-			view, err := ws.Mapper().Look(ctx, ws.Tab())
-			if err != nil {
-				return ""
-			}
-			// The outline names a challenge instead of the site. That marker is the
-			// signal: the page loaded, but it is not the page the caller wanted.
-			if i := strings.Index(view.Outline, "!! This is "); i >= 0 {
-				rest := view.Outline[i+len("!! This is "):]
-				if j := strings.Index(rest, ", not the page"); j >= 0 {
-					return rest[:j]
-				}
-				return "a browser check"
-			}
-			return ""
-		}
-
-		first := challenged()
-		deadline := time.Now().Add(time.Duration(secs) * time.Second)
-		for time.Now().Before(deadline) {
-			select {
-			case <-ctx.Done():
-				return nil, ctx.Err()
-			case <-time.After(2 * time.Second):
-			}
-			if challenged() == "" {
-				return textResult(fmt.Sprintf(
-					"cleared — the page is the site now. It was %s.\nCarry on with browser_look.",
-					first)), nil
+		// The answer can arrive two ways and both are the same thing: the caller
+		// passes it, or the person typed it into the live view's box. Neither is a
+		// special case, which is the point.
+		pending, havePending := contracts.PendingAsk()
+		answer := argStr(req, "answer")
+		if answer == "" && havePending {
+			if v, ok := contracts.TakeAnswer(pending.ID); ok {
+				answer = v
 			}
 		}
 
-		if first == "" {
-			return textResult(
-				"nothing needed a person — this page is not a browser check. Use browser_look."), nil
+		if answer != "" {
+			if !havePending || pending.Field == "" {
+				return textResult("I have an answer but nothing pending that takes one. Look at the page with browser_look."), nil
+			}
+			matches, rerr := ws.Mapper().Resolve(ctx, tab, pending.Field)
+			if rerr != nil || len(matches) == 0 {
+				return textResult(fmt.Sprintf("the answer is ready, but no field matching %q was found. Look at the page with browser_look.", pending.Field)), nil
+			}
+			res, ferr := ws.Dispatcher().Fill(ctx, tab, matches[0].Handle, answer)
+			if ferr != nil {
+				return nil, ferr
+			}
+			if !res.OK {
+				return textResult("could not fill the answer: " + res.Message), nil
+			}
+			if _, kerr := ws.Dispatcher().Keys(ctx, tab, "Enter"); kerr != nil {
+				return nil, kerr
+			}
+			contracts.ClearAsk()
+			return textResult(fmt.Sprintf(
+				"Put the person's answer into %q and pressed Enter.\n"+
+					"Check the page with browser_look — if it says the code was wrong or expired, "+
+					"call browser_ask again.", pending.Field)), nil
 		}
-		return textResult(fmt.Sprintf(
-			"still %s after %ds, so no person acted.\n"+
-				"Open %s in a browser and solve it there, then call browser_await_human again.\n"+
-				"Credentials and approvals are the person's own — the framework does not hold them "+
-				"and does not defeat the check.", first, secs, live)), nil
+
+		// Nothing to use yet: find what is needed, take a live picture of it, and
+		// leave the question standing so the live view can show it.
+		blk, _ := tab.FindBlock(ctx)
+		if blk.Kind == "" {
+			if havePending {
+				contracts.ClearAsk()
+				return textResult("the page is not waiting on anything now — it was " + pending.Detail + ". Carry on with browser_look."), nil
+			}
+			return textResult("nothing on this page needs a person. Carry on with browser_look."), nil
+		}
+		ask := contracts.Ask{
+			ID:     fmt.Sprintf("ask-%d", time.Now().UnixNano()),
+			Kind:   blk.Kind,
+			Detail: blk.Detail,
+			Field:  blk.Where,
+		}
+		if len(blk.Box) == 4 {
+			if png, cerr := tab.CropPNG(ctx, blk.Box[0], blk.Box[1], blk.Box[2], blk.Box[3]); cerr == nil {
+				ask.Image = png
+			}
+		}
+		contracts.PostAsk(ask)
+
+		what := "something only a person can give"
+		switch blk.Kind {
+		case "qr":
+			what = "a code to scan — show it to the person and they scan it with their phone"
+		case "code":
+			what = "a one-time code the person received elsewhere"
+			if ask.Field != "" {
+				what += " (it goes into " + ask.Field + ")"
+			}
+		}
+		caption := fmt.Sprintf(
+			"The page is waiting on %s.\n"+
+				"Below is a live picture of exactly that part of the page.\n"+
+				"Open the live view and fill the box, or call browser_ask again with the answer.\n"+
+				"The framework does not read anyone's messages and does not hold their credentials.",
+			what)
+		if len(ask.Image) == 0 {
+			return textResult(caption), nil
+		}
+		return imageResult(caption, base64.StdEncoding.EncodeToString(ask.Image), "image/png"), nil
 	})
 
 	// browser_act

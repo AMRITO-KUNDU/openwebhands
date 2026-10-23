@@ -9,7 +9,7 @@ import "context"
 // credentials (the 2Captcha API shape), and the plugin does the round trip —
 // find the sitekey, ask the solver, put the token where the page expects it. A
 // session with no solver configured still works: the challenge is detected and
-// reported, and browser_await_human hands it to a person instead.
+// reported, and browser_ask hands it to a person instead.
 type Captcha interface {
 	// Kind reports the challenge on the page — "recaptcha", "hcaptcha",
 	// "turnstile" or "cloudflare" — or "" when there is none.
