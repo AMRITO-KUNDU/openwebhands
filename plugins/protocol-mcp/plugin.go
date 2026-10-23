@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"os"
 	"strings"
 	"time"
 
@@ -153,12 +154,54 @@ func BuildServer(deps kernel.Dependencies) (*mcp.Server, error) {
 	return p.buildServer(), nil
 }
 
+// coreTools is what browsing needs: see the page, act on it, wait for it, read
+// it. Everything else — PDF export, request blocking, device emulation, TOTP,
+// the observability views — is a capability, not a step in a navigation, and it
+// stays out of the way until it is asked for.
+var coreTools = map[string]bool{
+	"browser_look":       true,
+	"browser_click":      true,
+	"browser_hover":      true,
+	"browser_fill":       true,
+	"browser_keys":       true,
+	"browser_navigate":   true,
+	"browser_back":       true,
+	"browser_wait":       true,
+	"browser_act":        true,
+	"browser_read":       true,
+	"browser_screenshot": true,
+}
+
+// allToolsEnabled reports whether the full surface was asked for.
+func allToolsEnabled() bool {
+	v := strings.ToLower(strings.TrimSpace(os.Getenv("OPENWEBHANDS_TOOLS")))
+	return v == "all" || v == "full" || v == "1"
+}
 func (p *MCPProtocol) buildServer() *mcp.Server {
 	s := mcp.NewServer(&mcp.Implementation{Name: contracts.ProductName, Version: "0.1.0"}, nil)
 	s.AddReceivingMiddleware(p.contextMiddleware, p.metricsMiddleware)
 
+	// Which tools a caller is offered.
+	//
+	// A person's browser does not put PDF export, request blocking and device
+	// emulation in front of them either — it shows a page, a place to type and a
+	// back button, and keeps the rest under the hood. An agent browsing is no
+	// different: the core set is what browsing needs, and the rest is a
+	// capability turned on deliberately with OPENWEBHANDS_TOOLS=all.
+	//
+	// Every tool here is the smallest set that can complete a real navigation
+	// task: see the page, act on it, wait for it, and read it.
+	addTool := func(t *mcp.Tool, h mcp.ToolHandler) { s.AddTool(t, h) }
+	if !allToolsEnabled() {
+		addTool = func(t *mcp.Tool, h mcp.ToolHandler) {
+			if coreTools[t.Name] {
+				s.AddTool(t, h)
+			}
+		}
+	}
+
 	// browser_fill
-	s.AddTool(tool("browser_fill", "Type into a field. Prefer `target` — the field's visible name, e.g. \\\"Email\\\". The framework finds it, so there is no ref to remember. `handle` is.", str("target", "The field's visible name, e.g. \"Email\""), str("handle", "Element handle from browser_look or browser_map"), req("value", "Text to fill into the element")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	addTool(tool("browser_fill", "Type into a field. Prefer `target` — the field's visible name, e.g. \\\"Email\\\". The framework finds it, so there is no ref to remember. `handle` is.", str("target", "The field's visible name, e.g. \"Email\""), str("handle", "Element handle from browser_look or browser_map"), req("value", "Text to fill into the element")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		handle, err := p.elementFor(ctx, req)
 		if err != nil {
 			return nil, err
@@ -173,7 +216,7 @@ func (p *MCPProtocol) buildServer() *mcp.Server {
 	})
 
 	// browser_click
-	s.AddTool(tool("browser_click", "Click something on the page.", str("target", "The element's visible name, e.g. \"Sign in\""), str("handle", "Element handle from browser_look or browser_map")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	addTool(tool("browser_click", "Click something on the page.", str("target", "The element's visible name, e.g. \"Sign in\""), str("handle", "Element handle from browser_look or browser_map")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		handle, err := p.elementFor(ctx, req)
 		if err != nil {
 			return nil, err
@@ -188,7 +231,7 @@ func (p *MCPProtocol) buildServer() *mcp.Server {
 
 	// browser_navigate
 	// browser_keys
-	s.AddTool(tool("browser_keys", "Press a key or a chord — Enter to submit, Escape to dismiss a dialog, Tab to move on, Control+A to select all. Use it whenever a control only responds to the keyboard.", req("keys", "Key or chord, e.g. \"Enter\", \"Escape\", \"Tab\", \"Control+A\"")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	addTool(tool("browser_keys", "Press a key or a chord — Enter to submit, Escape to dismiss a dialog, Tab to move on, Control+A to select all. Use it whenever a control only responds to the keyboard.", req("keys", "Key or chord, e.g. \"Enter\", \"Escape\", \"Tab\", \"Control+A\"")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		result, err := p.wsFor(ctx).Dispatcher().Keys(ctx, p.wsFor(ctx).Tab(), argStr(req, "keys"))
 		if err != nil {
 			return nil, err
@@ -198,7 +241,7 @@ func (p *MCPProtocol) buildServer() *mcp.Server {
 	})
 
 	// browser_hover
-	s.AddTool(tool("browser_hover", "Move the pointer over an element without pressing.", str("target", "The element's visible name, e.g. \"Products\""), str("handle", "Element handle from browser_look or browser_map")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	addTool(tool("browser_hover", "Move the pointer over an element without pressing.", str("target", "The element's visible name, e.g. \"Products\""), str("handle", "Element handle from browser_look or browser_map")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		handle, err := p.elementFor(ctx, req)
 		if err != nil {
 			return nil, err
@@ -212,7 +255,7 @@ func (p *MCPProtocol) buildServer() *mcp.Server {
 	})
 
 	// browser_drag
-	s.AddTool(tool("browser_drag", "Drag an element by a number of pixels — for sliders, drag handles, sortable rows and drag-and-drop targets.", str("target", "The element's visible name, e.g. \"Volume\""), str("handle", "Element handle from browser_look or browser_map"), numReq("dx", "Pixels to move horizontally (negative moves left)"), numReq("dy", "Pixels to move vertically (negative moves up)")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	addTool(tool("browser_drag", "Drag an element by a number of pixels — for sliders, drag handles, sortable rows and drag-and-drop targets.", str("target", "The element's visible name, e.g. \"Volume\""), str("handle", "Element handle from browser_look or browser_map"), numReq("dx", "Pixels to move horizontally (negative moves left)"), numReq("dy", "Pixels to move vertically (negative moves up)")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		handle, err := p.elementFor(ctx, req)
 		if err != nil {
 			return nil, err
@@ -225,7 +268,7 @@ func (p *MCPProtocol) buildServer() *mcp.Server {
 		return textResult(resultText(result)), nil
 	})
 
-	s.AddTool(tool("browser_navigate", "Navigate to a URL. Returns the new page URL and title.", req("url", "URL to navigate to")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	addTool(tool("browser_navigate", "Navigate to a URL. Returns the new page URL and title.", req("url", "URL to navigate to")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		url := argStr(req, "url")
 		if url == "" {
 			return nil, fmt.Errorf("url is required")
@@ -244,7 +287,7 @@ func (p *MCPProtocol) buildServer() *mcp.Server {
 	})
 
 	// browser_read - readable page text, capped by a token budget
-	s.AddTool(tool("browser_read", "Read the current page's text (for understanding where to go next, not just interactive elements).", intArg("max_chars", "Maximum characters to return (default 8000)"), intArg("offset", "Start reading from this character offset"), str("selector", "CSS selector to restrict reading (default body)")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	addTool(tool("browser_read", "Read the current page's text (for understanding where to go next, not just interactive elements).", intArg("max_chars", "Maximum characters to return (default 8000)"), intArg("offset", "Start reading from this character offset"), str("selector", "CSS selector to restrict reading (default body)")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		content, err := p.wsFor(ctx).Mapper().Read(ctx, p.wsFor(ctx).Tab(), contracts.ReadOptions{
 			MaxChars: argInt(req, "max_chars"),
 			Offset:   argInt(req, "offset"),
@@ -264,7 +307,7 @@ func (p *MCPProtocol) buildServer() *mcp.Server {
 	})
 
 	// browser_wait - wait for a page condition (resilience, not guessing)
-	s.AddTool(tool("browser_wait", "Wait until a JavaScript expression is truthy (e.g.", req("condition", "JavaScript expression that becomes truthy when the page is ready"), intArg("timeout_ms", "Timeout in milliseconds (default 30000)")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	addTool(tool("browser_wait", "Wait until a JavaScript expression is truthy (e.g.", req("condition", "JavaScript expression that becomes truthy when the page is ready"), intArg("timeout_ms", "Timeout in milliseconds (default 30000)")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		condition := argStr(req, "condition")
 		if condition == "" {
 			return nil, fmt.Errorf("condition is required")
@@ -277,7 +320,7 @@ func (p *MCPProtocol) buildServer() *mcp.Server {
 	})
 
 	// browser_back
-	s.AddTool(tool("browser_back", "Go back to the previous page in history."), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	addTool(tool("browser_back", "Go back to the previous page in history."), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		if err := p.wsFor(ctx).Tab().Back(ctx); err != nil {
 			return nil, err
 		}
@@ -287,7 +330,7 @@ func (p *MCPProtocol) buildServer() *mcp.Server {
 	})
 
 	// browser_forward
-	s.AddTool(tool("browser_forward", "Go forward to the next page in history."), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	addTool(tool("browser_forward", "Go forward to the next page in history."), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		if err := p.wsFor(ctx).Tab().Forward(ctx); err != nil {
 			return nil, err
 		}
@@ -297,7 +340,7 @@ func (p *MCPProtocol) buildServer() *mcp.Server {
 	})
 
 	// browser_reload
-	s.AddTool(tool("browser_reload", "Reload the current page."), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	addTool(tool("browser_reload", "Reload the current page."), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		if err := p.wsFor(ctx).Tab().Reload(ctx); err != nil {
 			return nil, err
 		}
@@ -307,7 +350,7 @@ func (p *MCPProtocol) buildServer() *mcp.Server {
 	})
 
 	// browser_snapshot - accessibility tree as compact text
-	s.AddTool(tool("browser_download", "Click something that produces a file, and return the file.", str("target", "The element's visible name, e.g. \"Download receipt\""), str("handle", "Element handle from browser_look or browser_map"), str("dir", "Where to save it (default: a temp directory)")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	addTool(tool("browser_download", "Click something that produces a file, and return the file.", str("target", "The element's visible name, e.g. \"Download receipt\""), str("handle", "Element handle from browser_look or browser_map"), str("dir", "Where to save it (default: a temp directory)")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		handle, err := p.elementFor(ctx, req)
 		if err != nil {
 			return nil, err
@@ -322,7 +365,7 @@ func (p *MCPProtocol) buildServer() *mcp.Server {
 		return textResult(fmt.Sprintf("downloaded %s (%d bytes) to %s", dl.Name, dl.Bytes, dl.Path)), nil
 	})
 
-	s.AddTool(tool("browser_look", "See what is on the page and act by name — no ref needed.", str("mode", "compact (default): one line per actionable element. full: the whole page in reading order."), str("query", "Only elements whose role, name or destination match these words")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	addTool(tool("browser_look", "See what is on the page and act by name — no ref needed.", str("mode", "compact (default): one line per actionable element. full: the whole page in reading order."), str("query", "Only elements whose role, name or destination match these words")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		view, err := p.wsFor(ctx).Mapper().Look(ctx, p.wsFor(ctx).Tab())
 		if err != nil {
 			return nil, err
@@ -342,7 +385,7 @@ func (p *MCPProtocol) buildServer() *mcp.Server {
 		return textResult(view.Outline), nil
 	})
 
-	s.AddTool(tool("browser_captcha", "Detect and, where a solver account is configured, answer the human-verification challenge on the page (reCAPTCHA, hCaptcha, Cloudflare Turnstile).", str("action", "solve (default) answers the challenge; detect only reports which challenge is present.")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	addTool(tool("browser_captcha", "Detect and, where a solver account is configured, answer the human-verification challenge on the page (reCAPTCHA, hCaptcha, Cloudflare Turnstile).", str("action", "solve (default) answers the challenge; detect only reports which challenge is present.")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		if p.captcha == nil {
 			return textResult("no captcha solver is configured; set OPENWEBHANDS_CAPTCHA_KEY, or use browser_await_human"), nil
 		}
@@ -365,7 +408,7 @@ func (p *MCPProtocol) buildServer() *mcp.Server {
 	})
 
 	// browser_storage_save - persist cookies + localStorage
-	s.AddTool(tool("browser_storage_save", "Save the current session (cookies + localStorage) to a file, so it can be restored later instead of logging in again.", req("path", "File path to write the session to")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	addTool(tool("browser_storage_save", "Save the current session (cookies + localStorage) to a file, so it can be restored later instead of logging in again.", req("path", "File path to write the session to")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		if p.session == nil {
 			return nil, fmt.Errorf("session store is not available")
 		}
@@ -382,7 +425,7 @@ func (p *MCPProtocol) buildServer() *mcp.Server {
 	})
 
 	// browser_storage_load - restore a saved session
-	s.AddTool(tool("browser_storage_load", "Restore a previously saved session (cookies + localStorage) from a file.", req("path", "File path to read the session from")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	addTool(tool("browser_storage_load", "Restore a previously saved session (cookies + localStorage) from a file.", req("path", "File path to read the session from")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		if p.session == nil {
 			return nil, fmt.Errorf("session store is not available")
 		}
@@ -397,7 +440,7 @@ func (p *MCPProtocol) buildServer() *mcp.Server {
 	})
 
 	// browser_select
-	s.AddTool(tool("browser_select", "Select an option in a dropdown by visible text or value. Returns only what changed.", req("handle", "Element handle from browser_map/browser_snapshot"), req("value", "Option text or value to select")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	addTool(tool("browser_select", "Select an option in a dropdown by visible text or value. Returns only what changed.", req("handle", "Element handle from browser_map/browser_snapshot"), req("value", "Option text or value to select")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		handle := argStr(req, "handle")
 		value := argStr(req, "value")
 		if handle == "" || value == "" {
@@ -412,7 +455,7 @@ func (p *MCPProtocol) buildServer() *mcp.Server {
 	})
 
 	// browser_check
-	s.AddTool(tool("browser_check", "Set a checkbox or radio to a state (default: check it).", req("handle", "Element handle from browser_map/browser_snapshot"), boolArg("checked", "Desired state (default true)")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	addTool(tool("browser_check", "Set a checkbox or radio to a state (default: check it).", req("handle", "Element handle from browser_map/browser_snapshot"), boolArg("checked", "Desired state (default true)")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		handle := argStr(req, "handle")
 		if handle == "" {
 			return nil, fmt.Errorf("handle is required")
@@ -427,7 +470,7 @@ func (p *MCPProtocol) buildServer() *mcp.Server {
 	})
 
 	// browser_upload
-	s.AddTool(tool("browser_upload", "Set files on a file input.", req("handle", "Element handle of the file input"), req("path", "File path to upload")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	addTool(tool("browser_upload", "Set files on a file input.", req("handle", "Element handle of the file input"), req("path", "File path to upload")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		handle := argStr(req, "handle")
 		path := argStr(req, "path")
 		if handle == "" || path == "" {
@@ -442,7 +485,7 @@ func (p *MCPProtocol) buildServer() *mcp.Server {
 	})
 
 	// browser_submit
-	s.AddTool(tool("browser_submit", "Submit the form containing the given element. Returns only what changed.", req("handle", "Element handle inside the form")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	addTool(tool("browser_submit", "Submit the form containing the given element. Returns only what changed.", req("handle", "Element handle inside the form")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		handle := argStr(req, "handle")
 		if handle == "" {
 			return nil, fmt.Errorf("handle is required")
@@ -456,7 +499,7 @@ func (p *MCPProtocol) buildServer() *mcp.Server {
 	})
 
 	// browser_tabs
-	s.AddTool(tool("browser_tabs", "Manage tabs: list, open, switch or close. Multi-page work happens across tabs.", req("action", "list | open | switch | close"), str("id", "Tab id, for switch and close")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	addTool(tool("browser_tabs", "Manage tabs: list, open, switch or close. Multi-page work happens across tabs.", req("action", "list | open | switch | close"), str("id", "Tab id, for switch and close")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		action := argStrDef(req, "action", "list")
 		switch action {
 		case "list":
@@ -516,7 +559,7 @@ func (p *MCPProtocol) buildServer() *mcp.Server {
 	})
 
 	// browser_eval
-	s.AddTool(tool("browser_eval", "Run a JavaScript expression in the page and return its value.", req("script", "JavaScript expression to evaluate")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	addTool(tool("browser_eval", "Run a JavaScript expression in the page and return its value.", req("script", "JavaScript expression to evaluate")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		script := argStr(req, "script")
 		if script == "" {
 			return nil, fmt.Errorf("script is required")
@@ -529,7 +572,7 @@ func (p *MCPProtocol) buildServer() *mcp.Server {
 	})
 
 	// browser_extract
-	s.AddTool(tool("browser_extract", "Extract named fields from the page by CSS selector.", req("fields", "JSON object of {field: cssSelector}")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	addTool(tool("browser_extract", "Extract named fields from the page by CSS selector.", req("fields", "JSON object of {field: cssSelector}")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		fields := argStr(req, "fields")
 		if fields == "" {
 			return nil, fmt.Errorf("fields is required")
@@ -542,7 +585,7 @@ func (p *MCPProtocol) buildServer() *mcp.Server {
 	})
 
 	// browser_assert
-	s.AddTool(tool("browser_assert", "Evaluate a JavaScript condition and return PASS or FAIL. Use it to verify an action worked.", req("condition", "JavaScript expression expected to be truthy, e.g. document.querySelector('#done')")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	addTool(tool("browser_assert", "Evaluate a JavaScript condition and return PASS or FAIL. Use it to verify an action worked.", req("condition", "JavaScript expression expected to be truthy, e.g. document.querySelector('#done')")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		condition := argStr(req, "condition")
 		if condition == "" {
 			return nil, fmt.Errorf("condition is required")
@@ -555,7 +598,7 @@ func (p *MCPProtocol) buildServer() *mcp.Server {
 	})
 
 	// browser_totp
-	s.AddTool(tool("browser_totp", "Generate the current 2FA code (RFC 6238 TOTP) from a base32 secret, to fill a two-factor prompt. Fill it with browser_fill.", req("secret", "Base32 TOTP secret")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	addTool(tool("browser_totp", "Generate the current 2FA code (RFC 6238 TOTP) from a base32 secret, to fill a two-factor prompt. Fill it with browser_fill.", req("secret", "Base32 TOTP secret")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		secret := argStr(req, "secret")
 		if secret == "" {
 			return nil, fmt.Errorf("secret is required")
@@ -568,7 +611,7 @@ func (p *MCPProtocol) buildServer() *mcp.Server {
 	})
 
 	// browser_screenshot
-	s.AddTool(tool("browser_screenshot", "Capture the page as an image (PNG). mark=true outlines every actionable element and labels it with its handle, so a vision model and the text name the same elements.", boolArg("full_page", "Capture the whole page (default false)"), boolArg("mark", "Outline and label actionable elements (default false)")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	addTool(tool("browser_screenshot", "Capture the page as an image (PNG). mark=true outlines every actionable element and labels it with its handle, so a vision model and the text name the same elements.", boolArg("full_page", "Capture the whole page (default false)"), boolArg("mark", "Outline and label actionable elements (default false)")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		ws := p.wsFor(ctx)
 		if !argBool(req, "mark") {
 			png, err := ws.Tab().Screenshot(ctx, argBool(req, "full_page"))
@@ -607,7 +650,7 @@ func (p *MCPProtocol) buildServer() *mcp.Server {
 	})
 
 	// browser_await_human
-	s.AddTool(tool("browser_await_human", "Wait for a person to clear a browser check, a sign-in or an approval, and tell them where to act.", num("seconds", "How long to wait for the person (default 180)")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	addTool(tool("browser_await_human", "Wait for a person to clear a browser check, a sign-in or an approval, and tell them where to act.", num("seconds", "How long to wait for the person (default 180)")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		ws := p.wsFor(ctx)
 		secs := argIntDef(req, "seconds", 180)
 		if secs <= 0 {
@@ -662,7 +705,7 @@ func (p *MCPProtocol) buildServer() *mcp.Server {
 	})
 
 	// browser_act
-	s.AddTool(tool("browser_act", "Run several actions in one call — one round trip instead of many.", req("steps", "JSON array of steps")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	addTool(tool("browser_act", "Run several actions in one call — one round trip instead of many.", req("steps", "JSON array of steps")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		var steps []contracts.Step
 		if err := json.Unmarshal([]byte(argStr(req, "steps")), &steps); err != nil {
 			return nil, fmt.Errorf("steps must be a JSON array of {action,target,value}: %w", err)
@@ -691,7 +734,7 @@ func (p *MCPProtocol) buildServer() *mcp.Server {
 	})
 
 	// browser_objects
-	s.AddTool(tool("browser_objects", "The page as objects: every element with its role, name, value, state, action and depth, in reading order — not only the ones that can be acted on.", boolArg("targets_only", "Return only the elements that can be acted on (default false)")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	addTool(tool("browser_objects", "The page as objects: every element with its role, name, value, state, action and depth, in reading order — not only the ones that can be acted on.", boolArg("targets_only", "Return only the elements that can be acted on (default false)")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		ws := p.wsFor(ctx)
 		view, err := ws.Mapper().Look(ctx, ws.Tab())
 		if err != nil {
@@ -718,7 +761,7 @@ func (p *MCPProtocol) buildServer() *mcp.Server {
 	})
 
 	// browser_console
-	s.AddTool(tool("browser_console", "Return the console messages captured from the page since the last clear — the framework records them so you do not have to."), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	addTool(tool("browser_console", "Return the console messages captured from the page since the last clear — the framework records them so you do not have to."), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		if p.obsFor(ctx) == nil {
 			return nil, fmt.Errorf("observer not available")
 		}
@@ -726,7 +769,7 @@ func (p *MCPProtocol) buildServer() *mcp.Server {
 	})
 
 	// browser_network
-	s.AddTool(tool("browser_network", "Return the network requests observed by the page since the last clear."), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	addTool(tool("browser_network", "Return the network requests observed by the page since the last clear."), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		if p.obsFor(ctx) == nil {
 			return nil, fmt.Errorf("observer not available")
 		}
@@ -734,7 +777,7 @@ func (p *MCPProtocol) buildServer() *mcp.Server {
 	})
 
 	// browser_dialogs
-	s.AddTool(tool("browser_dialogs", "Return the JavaScript dialogs seen on the page. Dialogs are auto-dismissed so they cannot stall a run."), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	addTool(tool("browser_dialogs", "Return the JavaScript dialogs seen on the page. Dialogs are auto-dismissed so they cannot stall a run."), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		if p.obsFor(ctx) == nil {
 			return nil, fmt.Errorf("observer not available")
 		}
@@ -742,7 +785,7 @@ func (p *MCPProtocol) buildServer() *mcp.Server {
 	})
 
 	// browser_find
-	s.AddTool(tool("browser_find", "Find elements by description and get their refs.", req("query", "Text to match, a regular expression, or a role name"), str("by", "text | regex | role (default text)")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	addTool(tool("browser_find", "Find elements by description and get their refs.", req("query", "Text to match, a regular expression, or a role name"), str("by", "text | regex | role (default text)")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		els, err := p.wsFor(ctx).Mapper().Find(ctx, p.wsFor(ctx).Tab(), argStr(req, "query"), argStrDef(req, "by", "text"))
 		if err != nil {
 			return nil, err
@@ -758,7 +801,7 @@ func (p *MCPProtocol) buildServer() *mcp.Server {
 	})
 
 	// browser_emulate
-	s.AddTool(tool("browser_emulate", "Override device metrics, locale, geolocation, colour scheme or network state.", num("width", "Viewport width"), num("height", "Viewport height"), num("device_scale", "Device scale factor (default 1)"), boolArg("mobile", "Emulate a mobile device"), str("user_agent", "User agent override"), str("timezone", "IANA timezone, e.g. Asia/Kolkata"), str("locale", "Locale, e.g. en-IN"), num("latitude", "Geolocation latitude"), num("longitude", "Geolocation longitude"), boolArg("offline", "Go offline"), str("color_scheme", "light | dark")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	addTool(tool("browser_emulate", "Override device metrics, locale, geolocation, colour scheme or network state.", num("width", "Viewport width"), num("height", "Viewport height"), num("device_scale", "Device scale factor (default 1)"), boolArg("mobile", "Emulate a mobile device"), str("user_agent", "User agent override"), str("timezone", "IANA timezone, e.g. Asia/Kolkata"), str("locale", "Locale, e.g. en-IN"), num("latitude", "Geolocation latitude"), num("longitude", "Geolocation longitude"), boolArg("offline", "Go offline"), str("color_scheme", "light | dark")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		em := contracts.Emulation{
 			Width:       argInt(req, "width"),
 			Height:      argInt(req, "height"),
@@ -779,7 +822,7 @@ func (p *MCPProtocol) buildServer() *mcp.Server {
 	})
 
 	// browser_pdf
-	s.AddTool(tool("browser_pdf", "Render the page to PDF, returned as base64.", boolArg("landscape", "Landscape orientation"), boolArg("print_background", "Print background graphics")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	addTool(tool("browser_pdf", "Render the page to PDF, returned as base64.", boolArg("landscape", "Landscape orientation"), boolArg("print_background", "Print background graphics")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		pdf, err := p.wsFor(ctx).Tab().PDF(ctx, contracts.PDFOptions{
 			Landscape:       argBool(req, "landscape"),
 			PrintBackground: argBool(req, "print_background"),
@@ -791,7 +834,7 @@ func (p *MCPProtocol) buildServer() *mcp.Server {
 	})
 
 	// browser_block
-	s.AddTool(tool("browser_block", "Block requests whose URL matches the given patterns (comma-separated).", req("patterns", "Comma-separated URL patterns, e.g. *.png,*/ads/*")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	addTool(tool("browser_block", "Block requests whose URL matches the given patterns (comma-separated).", req("patterns", "Comma-separated URL patterns, e.g. *.png,*/ads/*")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		var pats []string
 		for _, s := range strings.Split(argStr(req, "patterns"), ",") {
 			if s = strings.TrimSpace(s); s != "" {

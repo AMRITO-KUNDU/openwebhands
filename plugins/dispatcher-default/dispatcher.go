@@ -64,6 +64,17 @@ func (d *Dispatcher) withDelta(ctx context.Context, tab contracts.Tab, action fu
 
 	res, err := action()
 	if err == nil && res.OK && d.Mapper != nil {
+		// Ask the page whether anything moved before paying to find out. An
+		// action that changed nothing — a click that missed, a fill on a field
+		// that was already filled, a hover — used to cost a full snapshot and
+		// accessibility pass to discover it had done nothing. One number answers
+		// the same question, and the answer is usually no.
+		if cr, ok := tab.(changeReporter); ok {
+			if changed, cerr := cr.PageChanged(ctx); cerr == nil && !changed {
+				res.Delta = &contracts.PageDelta{}
+				return res, err
+			}
+		}
 		if after, aerr := d.Mapper.Map(ctx, tab); aerr == nil {
 			delta := d.Mapper.Diff(before, after)
 			res.Delta = &delta
@@ -76,6 +87,12 @@ func (d *Dispatcher) withDelta(ctx context.Context, tab contracts.Tab, action fu
 }
 
 // Fill implements contracts.ActionDispatcher.Fill.
+// changeReporter is implemented by a tab that can say whether the page moved
+// since the last time it was asked. A tab that cannot is simply re-scanned.
+type changeReporter interface {
+	PageChanged(context.Context) (bool, error)
+}
+
 // withHeal runs an action, and — if it fails in the shape of a handle that has
 // died — re-finds the element by the name it had and tries once more.
 //

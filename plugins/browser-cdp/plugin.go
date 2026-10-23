@@ -69,6 +69,13 @@ type CDPTab struct {
 	id      string
 	browser *CDPBrowser
 
+	// lastGen and lastURL remember what the page looked like at the last check,
+	// so a caller can ask "did anything move?" for the price of one small
+	// evaluation instead of a full re-scan of the page.
+	lastGen int
+	lastURL string
+	genSeen bool
+
 	// navURL is where this tab was last told to go. It is needed because some
 	// documents do not become the page: Chrome renders a PDF out-of-band, leaving
 	// the tab on about:blank with no URL of its own, so the only record that we
@@ -491,6 +498,7 @@ func (t *CDPTab) Ensure(ctx context.Context) error {
 	t.Page = page
 	t.applyUserAgent()
 	t.applyStealth()
+	t.installChangeWatch()
 	t.startWatchers()
 	return nil
 }
@@ -2223,6 +2231,56 @@ const stealthJS = `(function () {
     }
   } catch (e) {}
 })();`
+
+// changeJS counts DOM mutations. It is how a caller can tell whether an action
+// changed anything without re-reading the page to find out.
+//
+// Re-reading the whole page after every action is the single most expensive
+// thing this framework did: a click that opened a menu and a click that did
+// nothing both cost a full snapshot and accessibility-tree pass, and the second
+// one learned nothing. A mutation counter makes "nothing happened" cost one
+// number instead of a page.
+const changeJS = `(function () {
+  if (window.__owh_watching) { return; }
+  window.__owh_watching = true;
+  window.__owh_gen = window.__owh_gen || 0;
+  try {
+    new MutationObserver(function () { window.__owh_gen++; })
+      .observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
+  } catch (e) {}
+})();`
+
+// installChangeWatch arms the counter on the current document and on every
+// document after it, so the count is always available.
+func (t *CDPTab) installChangeWatch() {
+	if t.Page == nil {
+		return
+	}
+	_, _ = t.Page.EvalOnNewDocument(changeJS)
+	_, _ = t.Page.Eval(changeJS)
+}
+
+// PageChanged reports whether the page has moved since the last call: the URL
+// changed, or the DOM mutated. The first call always says yes, because nothing
+// has been observed yet and assuming "unchanged" would be a lie.
+func (t *CDPTab) PageChanged(ctx context.Context) (bool, error) {
+	res, err := t.Page.Context(ctx).Eval(`() => JSON.stringify({g: window.__owh_gen || 0, u: location.href})`)
+	if err != nil {
+		return true, err
+	}
+	var cur struct {
+		G int    `json:"g"`
+		U string `json:"u"`
+	}
+	if err := json.Unmarshal([]byte(res.Value.Str()), &cur); err != nil {
+		return true, err
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	changed := !t.genSeen || t.lastGen != cur.G || t.lastURL != cur.U
+	t.lastGen, t.lastURL, t.genSeen = cur.G, cur.U, true
+	return changed, nil
+}
 
 // applyStealth injects stealthJS into every document, and drops the "Headless"
 // token a headless Chrome puts in its user agent — the one tell a server sees
