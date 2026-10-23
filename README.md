@@ -145,7 +145,7 @@ four.
 ### One binary, no dependencies
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/AMRITO-KUNDU/openwebhands/master/install.sh | sh
+git clone https://github.com/AMRITO-KUNDU/openwebhands && cd openwebhands && make build
 ```
 
 Or build it — it is Go, and it has no runtime to install:
@@ -253,7 +253,6 @@ One binary, no runtime, no cloud dependency. It runs where you run things.
 docker build -t openwebhands . && docker run -p 8080:8080 -e OPENWEBHANDS_HTTP_TOKEN=secret openwebhands
 ```
 
-- **Kubernetes:** `deploy/k8s/` — deployment, service, HPA, PDB, network policy.
   Sessions live in the process, so the Service sets `sessionAffinity: ClientIP`; a
   shared session store is what makes replicas interchangeable, and until then one
   replica is the honest answer.

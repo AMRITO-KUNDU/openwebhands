@@ -121,6 +121,52 @@ func newLiveState() liveState {
 func (m *ZeroDOMMapper) liveSnapshot(ctx context.Context, lt *browser.CDPTab) liveState {
 	ls := newLiveState()
 
+	// Mark the elements a person could click that the tree cannot tell us about.
+	//
+	// Chrome's own isClickable flag misses the two commonest interactive things on
+	// a modern page: an element whose only interactivity is CSS (a hover menu, a
+	// styled card), and an element whose only handler is a framework listener with
+	// no role, no href and no onclick attribute. A person sees a pointer cursor and
+	// a thing that responds; the tree sees a generic div.
+	//
+	// The mark is an attribute rather than a returned list, because the snapshot is
+	// keyed by node and an attribute travels with the node. Reading a list of
+	// elements back would mean resolving each one to a node id — three CDP calls and
+	// a describeNode per element — to learn something one attribute already says.
+	// getEventListeners is the debugger API, which is why this asks for the command
+	// line API; without it the probe degrades to the cursor alone.
+	liveProbe := `(() => {
+  let n = 0;
+  const listeners = (e) => {
+    try {
+      if (typeof getEventListeners !== 'function') return false;
+      const l = getEventListeners(e);
+      // mouseover and mouseenter are here because a menu that opens on hover is
+      // interactive, and a hover trigger often carries no click handler at all.
+      // mousemove is deliberately absent: it fires on everything and would mark
+      // the whole page.
+      return !!((l.click && l.click.length) || (l.mousedown && l.mousedown.length) ||
+                (l.pointerdown && l.pointerdown.length) || (l.mouseup && l.mouseup.length) ||
+                (l.mouseover && l.mouseover.length) || (l.mouseenter && l.mouseenter.length));
+    } catch (err) { return false; }
+  };
+  for (const e of document.querySelectorAll('*')) {
+    if (n > 4000) break;
+    let live = false;
+    try { live = getComputedStyle(e).cursor === 'pointer'; } catch (err) {}
+    if (!live) live = listeners(e);
+    if (live) { e.setAttribute('data-owh-live', '1'); n++; }
+  }
+  return n;
+})()`
+	_, _ = lt.Call(ctx, "Runtime.evaluate", map[string]any{
+		"expression": liveProbe, "includeCommandLineAPI": true, "returnByValue": true,
+	})
+	// The probe writes attributes, which is a mutation — so the change counter is
+	// re-baselined here. Without this every look would look like a change to the
+	// action that follows it, and the delta gate would never skip anything.
+	defer func() { _, _ = lt.PageChanged(ctx) }()
+
 	raw, err := lt.Call(ctx, "DOMSnapshot.captureSnapshot", map[string]any{
 		"computedStyles":    []string{},
 		"includePaintOrder": true,
@@ -181,6 +227,18 @@ func (m *ZeroDOMMapper) liveSnapshot(ctx context.Context, lt *browser.CDPTab) li
 				ls.clickable[id] = true
 			}
 		}
+		// Anything the live probe marked is interactive too, whatever its role says.
+		// The index here is the node's POSITION, not its place in a sparse list —
+		// the same distinction that made an earlier version of this silently read a
+		// different node's attributes.
+		for idx, id := range ids {
+			if idx >= len(doc.Nodes.Attributes) {
+				break
+			}
+			if attrEquals(doc.Nodes.Attributes[idx], snap.Strings, "data-owh-live", "1") {
+				ls.clickable[id] = true
+			}
+		}
 		for k, ni := range doc.Layout.NodeIndex {
 			if k < len(doc.Layout.PaintOrders) {
 				if id, ok := at(ni); ok {
@@ -190,6 +248,20 @@ func (m *ZeroDOMMapper) liveSnapshot(ctx context.Context, lt *browser.CDPTab) li
 		}
 	}
 	return ls
+}
+
+// attrEquals reports whether a node's attributes hold name=value.
+func attrEquals(attrs []int, table []string, name, value string) bool {
+	for i := 0; i+1 < len(attrs); i += 2 {
+		n, v := attrs[i], attrs[i+1]
+		if n < 0 || n >= len(table) || v < 0 || v >= len(table) {
+			continue
+		}
+		if table[n] == name && table[v] == value {
+			return true
+		}
+	}
+	return false
 }
 
 // sensitiveAttrs reports whether a node's attributes mark it as a field whose
