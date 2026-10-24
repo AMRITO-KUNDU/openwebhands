@@ -114,7 +114,7 @@ nav{position:sticky;top:0;z-index:30;background:rgba(255,255,255,.9);
     backdrop-filter:blur(12px);border-bottom:1px solid var(--line)}
 nav .wrap{display:flex;align-items:center;gap:30px;height:64px}
 .brand{display:flex;align-items:center;gap:9px;font-weight:800;letter-spacing:-.4px;font-size:17px}
-.brand .mark{width:20px;height:20px;border-radius:6px;background:var(--accent)}
+.brand .mark{width:22px;height:22px;display:block}
 nav .links{display:flex;gap:24px;font-size:14.5px;color:var(--muted)}
 nav .links a:hover{color:var(--ink)}
 nav .right{margin-left:auto;display:flex;gap:10px;align-items:center;font-size:14.5px}
@@ -143,8 +143,11 @@ header .sub{font-size:clamp(16px,2vw,19px);color:var(--muted);max-width:660px;ma
 /* sections */
 section{padding:84px 0;border-top:1px solid var(--line)}
 section.plain{border-top:0}
-.hl{background:var(--accent);color:#fff;padding:.06em .18em;border-radius:.12em;
-    box-decoration-break:clone;-webkit-box-decoration-break:clone}
+.hl{background:var(--accent);color:#fff;padding:0 .14em;border-radius:.1em;
+    box-decoration-break:clone;-webkit-box-decoration-break:clone;
+    /* inline-block keeps the box to the cap height instead of the full line box,
+       which is what made it sit oddly high on a 64px heading */
+    display:inline-block;line-height:.92}
 .kicker{font-family:var(--mono);font-size:12px;letter-spacing:1.6px;text-transform:uppercase;
         color:var(--accent);margin-bottom:14px}
 .lead{color:var(--muted);font-size:17.5px;max-width:720px;margin-top:18px}
@@ -225,6 +228,9 @@ def head(title, desc):
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{html.escape(title)}</title>
 <meta name="description" content="{html.escape(desc)}">
+<link rel="icon" href="assets/logo.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="assets/logo.svg">
+<meta name="theme-color" content="#ED4304">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -236,7 +242,7 @@ def nav_html(here):
         f'<a href="{href}"{" style=\"color:var(--ink);font-weight:600\"" if href == here else ""}>{html.escape(label)}</a>'
         for label, href in NAV)
     return f"""<nav><div class="wrap">
-  <a class="brand" href="index.html"><span class="mark"></span>{BRAND}</a>
+  <a class="brand" href="index.html"><img class="mark" src="assets/logo.svg" alt="" width="22" height="22">{BRAND}</a>
   <div class="links">{links}</div>
   <div class="right">
     <a class="btn plain" href="{REPO}">GitHub</a>
