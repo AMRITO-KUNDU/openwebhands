@@ -73,11 +73,21 @@ jobs:
           sbom: true                 # attach an SBOM
 
   release:
-    needs: [binaries, image]
+    # Only the binaries. This used to also need the image job, which meant a Docker
+    # problem could block the release of five binaries that had already built and
+    # uploaded successfully — and on the first v0.1.0 run that is exactly what
+    # happened. The image has its own push to ghcr and does not need to gate this.
+    needs: [binaries]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
         with:
+          # dist-* only. With no pattern this downloads EVERY artifact in the run,
+          # and the docker/build-push-action leaves a temporary
+          # "<owner>~<repo>~XXXXXX.dockerbuild" artifact behind. That artifact is
+          # not downloadable, so the whole release failed with "Artifact download
+          # failed after 5 retries" while all five binaries had downloaded cleanly.
+          pattern: dist-*
           path: dist
           merge-multiple: true
       - name: Publish the release
