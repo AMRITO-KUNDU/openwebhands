@@ -170,3 +170,111 @@ Chrome is the cost, not the daemon. Rules of thumb:
 - **Sticky sessions are required** for multi-replica deployments.
 - **Browser behaviour is not live-verified in CI.** CI builds, vets, tests and
   smoke-tests the protocol; it does not drive a page. Verify on your own workload.
+
+---
+
+## Running it on your own machine, and reaching it from elsewhere
+
+The smallest deployment is a PC, a Chrome and one command. This section is the version
+for someone with no cloud account and no card — which rules out more than it sounds.
+
+### First: on the same machine, there is nothing to expose
+
+If the agent runs on the same computer as the browser, **do not tunnel anything.**
+
+```bash
+openwebhands init                      # writes config.yaml
+openwebhands mcp-http --addr :8080     # serves MCP at /mcp, owns its own browser
+```
+
+Then point the agent at `http://127.0.0.1:8080/mcp`. That is the whole setup, and it is
+the fastest path for one person on one machine.
+
+**A tunnel is only for reaching the browser from somewhere else** — a phone, a laptop, a
+friend's agent. Everything below is that case.
+
+### A Quick Tunnel will not carry the MCP endpoint
+
+Cloudflare's Quick Tunnels are free, need no account and no card, and are one command:
+
+```bash
+cloudflared tunnel --url http://localhost:8080
+```
+
+**They also do not support Server-Sent Events**, and this server's MCP transport answers
+in SSE. Verified, not assumed:
+
+```
+$ curl -D- -X POST http://127.0.0.1:8080/mcp -H 'Authorization: Bearer ...' \
+       -H 'Content-Type: application/json' -d '{"jsonrpc":"2.0","id":1,"method":"initialize"}'
+
+HTTP/1.1 200 OK
+Content-Type: text/event-stream
+Mcp-Session-Id: Z5XJ2ZSC2NRIKJBGSV4SI3ABNI
+
+event: message
+data: {"jsonrpc":"2.0","id":1,"result":{"capabilities":...}}
+```
+
+`text/event-stream` is SSE. So a Quick Tunnel is likely to hang on every tool call.
+**Test it in thirty seconds before building anything on it:**
+
+```bash
+cloudflared tunnel --url http://localhost:8080
+# then, from another machine, against the trycloudflare URL it prints:
+curl -sS -X POST https://<random>.trycloudflare.com/mcp \
+     -H 'Authorization: Bearer <token>' -H 'Content-Type: application/json' \
+     -d '{"jsonrpc":"2.0","id":1,"method":"initialize"}'
+```
+
+A JSON reply means it works. A hang means it does not, and you have lost nothing.
+
+### What to use instead: Tailscale
+
+**Free, no card, no domain, and it does not touch SSE.** It puts your machines on a private
+network with stable names, so the address does not change when you restart.
+
+```bash
+# on the machine running the browser
+curl -fsSL https://tailscale.com/install.sh | sh
+sudo tailscale up
+
+# find the name it gave you
+tailscale status
+#   my-pc   my-pc.tail1234.ts.net   linux   -
+
+openwebhands mcp-http --addr :8080
+```
+
+The endpoint is now `http://my-pc.tail1234.ts.net:8080/mcp` from any device on your
+tailnet, and nothing else on the internet can see it. **The agent gets a stable URL, the
+stream is untouched, and there is no public surface to abuse.**
+
+**Bind to the tailnet address rather than everything.** `--addr` takes one; give it the
+`100.x.y.z` Tailscale address and the port is not open on your LAN either.
+
+### If you want a public URL anyway
+
+A **named** Cloudflare Tunnel does support SSE. It needs a domain on Cloudflare, and a
+domain costs money — which is the one thing this section is written around. When you have
+one, the difference from a Quick Tunnel is that it is a named tunnel with a DNS route:
+
+```bash
+cloudflared tunnel login
+cloudflared tunnel create openwebhands
+cloudflared tunnel route dns openwebhands api.example.com
+cloudflared tunnel run --url http://localhost:8080 openwebhands
+```
+
+### Before you expose it at all
+
+**A hosted browser is a browser somebody else can drive.** Set a token — without one,
+`/mcp` drives a real browser for anyone who finds the URL:
+
+```bash
+OPENWEBHANDS_HTTP_TOKEN="$(openssl rand -hex 32)" openwebhands mcp-http --addr :8080
+```
+
+And on a public URL, keep `max_requests_per_minute` set. It defaults to 600, which is
+generous; on a personal machine behind a tunnel, 60 is plenty.
+
