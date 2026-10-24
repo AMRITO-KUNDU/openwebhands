@@ -71,47 +71,83 @@ know. It is the one cost the entire field pays and nobody has removed.
 
 <img src="assets/benchmark.png" alt="OpenWebHands vs browser-use: payload per look, time to describe a page, and tool surface size" width="100%">
 
-Measured by running each tool over its own protocol, in the same sandbox, on the same
-Chrome, at the same 1280×900 viewport. browser-use ran its own `DomService`;
-OpenWebHands ran `browser_look` over MCP. **Neither needed an LLM.**
+**Five rivals, four sites, one browser.** Each tool was driven over its own protocol, in
+the same sandbox, on the same Chrome, at the same 1280×900 viewport: browser-use through
+its own `DomService`, and OpenWebHands, Playwright MCP, Chrome DevTools MCP and
+public-browser over MCP. **Not one of them needed an LLM** — a page description is
+produced by the browser layer, and that is the layer under test.
 
 **A single reading of a live page is not a measurement.** bing.com measured **803,
 1,559, 1,684 and 1,575 characters across four runs of the same build** — the page's
 own content moved. Every number here is one sample per site, with that attached.
 
-### Payload handed to the model
+### Payload per look — four sites, five rivals
 
-| site | OpenWebHands | browser-use | winner |
-|---|---:|---:|---|
-| google.com | 1,681 | 1,140 | browser-use **1.5×** |
-| bing.com | 1,575 | 2,648 | **OpenWebHands 1.7×** |
-| wikipedia.org | 2,987 | 9,762 | **OpenWebHands 3.3×** |
-| github.com | 4,769 | 3,586 | browser-use **1.3×** |
+Characters handed to the model to describe the page. **Lower is better.** The smallest
+number in each row is in bold.
 
-**Split 2–2, and we win by more than we lose** (3.3× and 1.7× against 1.5× and 1.3×).
+| site | **OpenWebHands** | browser-use | public-browser | Chrome DevTools MCP | Playwright MCP |
+|---|---:|---:|---:|---:|---:|
+| google.com | 1,849 | **1,140** | 2,832 | 3,390 | 4,095 |
+| bing.com | **1,701** | 2,648 | 1,940 | 2,434 | 5,745 |
+| wikipedia.org | **2,987** | 9,762 | 6,912 | 108,548 | 137,095 |
+| github.com | 4,769 | **3,586** | 6,982 | 22,280 | 48,045 |
+
+**How much smaller we are, per rival, per site:**
+
+| rival | google | bing | wikipedia | github |
+|---|---:|---:|---:|---:|
+| **browser-use** | 0.6× | 1.6× | **3.3×** | 0.8× |
+| **public-browser** | 1.5× | 1.1× | **2.3×** | 1.5× |
+| **Chrome DevTools MCP** | 1.8× | 1.4× | **36.3×** | **4.7×** |
+| **Playwright MCP** | 2.2× | 3.4× | **45.9×** | **10.1×** |
+
+**First or second on every site, smallest on two, and on a dense page the margin is not
+close** — 45.9× against Playwright MCP on Wikipedia, 36.3× against Chrome DevTools MCP.
+The pattern is consistent: the more the page holds, the wider the gap, because everyone
+else re-sends the whole thing and we do not.
+
+Every server was driven over its own protocol on the same Chrome build at the same
+viewport, and every server got **one warm-up navigation** before measuring. That last
+part matters: a cold browser renders nothing on its first navigate — public-browser
+answered *"1 interactive elements"* for google.com on a cold start and **26 elements** on
+the next call. A benchmark that gives that handicap to one side is measuring startup
+order, not the tool.
 
 ### Time to describe a page
 
-| site | OpenWebHands | browser-use | margin |
-|---|---:|---:|---:|
-| google.com | **0.11 s** | 0.83 s | **7.5×** |
-| bing.com | **0.08 s** | 0.24 s | **3.0×** |
-| wikipedia.org | **1.24 s** | 2.51 s | **2.0×** |
-| github.com | **0.43 s** | 1.03 s | **2.4×** |
+Seconds to return the page description, fastest per row in bold.
 
-Four of four — and the comparison is generous to them: their number is in-process,
-ours crosses a process boundary and speaks JSON-RPC over stdio.
+| site | OpenWebHands | browser-use | public-browser | Chrome DevTools MCP | Playwright MCP |
+|---|---:|---:|---:|---:|---:|
+| google.com | 0.11 | 0.83 | 0.76 | **0.04** | 0.07 |
+| bing.com | 0.07 | 0.24 | 0.24 | **0.03** | 0.06 |
+| wikipedia.org | 1.14 | 2.51 | 2.24 | 0.80 | **0.48** |
+| github.com | 0.44 | 1.03 | 1.50 | 0.41 | **0.27** |
+
+**Faster than browser-use on all four, and faster than public-browser on all four — but
+not faster than the two MCP incumbents, and that is worth stating plainly.** Chrome
+DevTools MCP and Playwright MCP return one pre-built snapshot in a single shot; we run
+the accessibility tree, the snapshot, the paint and bounds pass, the occlusion filter and
+the delta. **They are quick because they do less, and the payload table above is the bill
+for it.** Against browser-use the comparison is also generous to them: their number is
+in-process, ours crosses a process boundary and speaks JSON-RPC over stdio.
 
 ### Tool surface
+
+What a model must read **before it does anything at all**.
 
 | | tools | schema characters |
 |---|---:|---:|
 | **OpenWebHands, default** | **13** | **5,022** |
-| OpenWebHands, `OPENWEBHANDS_TOOLS=all` | 39 | 14,566 |
 | browser-use | 16 | 6,008 |
+| public-browser | 25 | 20,355 |
+| Playwright MCP | 25 | 21,343 |
+| Chrome DevTools MCP | 32 | 31,107 |
+| OpenWebHands, `OPENWEBHANDS_TOOLS=all` | 39 | 14,566 |
 
-**The default surface is 17% smaller than browser-use's while doing the same work.**
-The 39-tool surface is opt-in, and that is the point of having a default.
+**The default surface is 17% smaller than browser-use's and 4–6× smaller than the rest**
+— while the 39-tool surface stays opt-in, which is the point of having a default.
 
 ### What a page costs over a ten-step task
 
@@ -135,9 +171,10 @@ on.**
 - **The first look is not the smallest.** public-browser returns 7,157 characters to our
   36,853, and says so itself: *"downsampled L4 from ~4043 tokens"*. It is a summary of
   the page, not the page. We describe all of it once, and then stop.
-- **browser-use indexes more of a dense page.** On Wikipedia it found **139 elements to
-  our 80** — the same page where our payload is 3.3× smaller. We describe fewer things
-  more compactly; whether that is better depends on whether the model needed the other 59.
+- **browser-use is smaller on google.com and github.com**, and it is the only rival that
+  beats us anywhere. It indexes **139 elements on Wikipedia to our 80** — the same page
+  where our payload is 3.3× smaller. We describe fewer things more compactly; whether that
+  is better depends on whether the model needed the other 59.
 - **We lose Google and GitHub on payload.** On Google we list 47 elements to their 30 at
   **35 characters each against their 44** — cheaper per element, and seeing more. On
   GitHub we carry the link destination and they carry none; their payload instead repeats
