@@ -1,0 +1,62 @@
+# The free cloud: one machine, three containers, no managed service.
+#
+# Sized for Oracle Cloud Always Free (4 Ampere cores, 24 GB). The arithmetic that
+# decides every number below: one headless Chromium with a page open is about 1.4 GB,
+# so 24 GB minus 1 GB for the OS minus 1 GB of headroom is ~15 concurrent browsers.
+#
+# Bring it up with:  docker compose up -d
+services:
+
+  openwebhands:
+    build:
+      context: https://github.com/AMRITO-KUNDU/openwebhands.git
+    restart: always
+    # The engine reads its tenants from the file the signup service writes. See
+    # RUNBOOK.md — this needs a 15-line patch to the engine, and the patch is there.
+    environment:
+      OPENWEBHANDS_TOKENS_FILE: /data/tokens.txt
+      OPENWEBHANDS_MAX_WORKSPACES: "15"        # the sixteenth user waits, rather than OOMing the box
+      OPENWEBHANDS_WORKSPACE_IDLE_MINUTES: "15" # this is what turns 15 slots into ~900 sessions/day
+      OPENWEBHANDS_STEALTH: "true"
+      HEADLESS: "true"
+      METRICS_PORT: "9090"
+      CHROME_PATH: /usr/bin/chromium
+    volumes:
+      - tokens:/data:ro
+    # No ports. Nothing but Caddy can reach it, and Caddy is the only thing with TLS.
+    expose: ["8080", "9090"]
+    shm_size: "2gb"          # Chrome crashes in a 64 MB /dev/shm, and the error is useless
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8080/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 40s
+
+  signup:
+    build: { context: ., dockerfile: Dockerfile.signup }
+    restart: always
+    environment:
+      SIGNUP_DB: /data/openwebhands.db
+      OPENWEBHANDS_TOKEN_FILE: /data/tokens.txt
+      OPENWEBHANDS_METRICS_URL: http://openwebhands:9090/metrics
+      SIGNUPS_PER_IP_PER_DAY: "2"
+      SIGNUPS_PER_DOMAIN_PER_DAY: "20"
+    volumes:
+      - tokens:/data
+    expose: ["8787"]
+
+  caddy:
+    image: caddy:2-alpine
+    restart: always
+    ports: ["80:80", "443:443"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+    environment:
+      SITE_DOMAIN: ${SITE_DOMAIN:?set SITE_DOMAIN, e.g. api.example.com}
+    depends_on: [openwebhands, signup]
+
+volumes:
+  tokens:
+  caddy_data:

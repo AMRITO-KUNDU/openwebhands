@@ -1,0 +1,9 @@
+# No dependencies, so no build step: the image is python plus one file. That is the
+# whole reason this service is a single stdlib script.
+FROM python:3.12-alpine
+WORKDIR /app
+COPY signup.py .
+RUN mkdir -p /data && adduser -D -u 1000 owh && chown -R owh /data /app
+USER owh
+EXPOSE 8787
+CMD ["python3", "signup.py"]
