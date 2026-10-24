@@ -1,0 +1,14 @@
+# No dependencies, so no build step: python plus three files.
+#
+# Nothing from the engine is copied in, and nothing from here is copied into the engine.
+# The image is the boundary — if it needed a file from the engine to build, the two would
+# not be separable, and you could not run this against an engine on another machine.
+FROM python:3.12-alpine
+WORKDIR /app
+COPY server.py dashboard.html logo.svg ./
+RUN mkdir -p /data /tokens \
+ && adduser -D -u 1000 owh \
+ && chown -R owh /data /tokens /app
+USER owh
+EXPOSE 8787
+CMD ["python3", "server.py"]

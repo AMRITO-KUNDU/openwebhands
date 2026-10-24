@@ -1,12 +1,13 @@
-# Caddy provisions and renews the certificate on its own. Nothing else to configure,
-# which is why it is here rather than nginx.
+# Terminates TLS for the cloud API, and forwards the browser endpoints to the engine.
+#
+# The engine's address is the only thing here that points at it. Everything the cloud
+# owns is on one line to one container; everything the engine owns falls through. That
+# split is the boundary made visible: if a route is not listed as a cloud route, it is
+# not a cloud concern.
 {$SITE_DOMAIN} {
 	encode zstd gzip
 
-	# The dashboard, the accounts, and the versioned API all live on the cloud container.
-	# Note: /mcp, /live, /events, /ask, /answer and /devtools are NOT listed here, so
-	# they fall through to the engine below — which is where they belong. The cloud
-	# never sits in the path of a browser action.
+	# The cloud: accounts, the versioned API, the dashboard.
 	handle /dashboard* { reverse_proxy cloud:8787 }
 	handle /logo.svg   { reverse_proxy cloud:8787 }
 	handle /signup*    { reverse_proxy cloud:8787 }
@@ -19,11 +20,13 @@
 	handle /v3/*       { reverse_proxy cloud:8787 }
 	handle /healthz    { reverse_proxy cloud:8787 }
 
-	# The product itself, straight to the engine.
+	# The engine: the product itself. Note that /mcp, /live, /events, /ask, /answer,
+	# /replay and /devtools are NOT in the list above — they are the engine's, and
+	# nothing the cloud does can break them.
 	handle {
-		reverse_proxy openwebhands:8080 {
+		reverse_proxy {$OPENWEBHANDS_HOST:openwebhands}:8080 {
 			# /live is MJPEG and /events is SSE. A buffering proxy makes both look
-			# broken while working perfectly — this is the line people lose a day to.
+			# broken while they are working perfectly.
 			flush_interval -1
 			transport http {
 				read_timeout 0
