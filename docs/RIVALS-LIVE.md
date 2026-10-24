@@ -162,3 +162,135 @@ the single clearest differentiator in either document.
 session does not persist. **Our `browser_ask` shows a live crop of the QR, takes the answer back
 through the same uniform ask path, and our profile persists.** On this specific, hard, high-demand
 task we are not behind — we are ahead.
+
+---
+
+## Appendix: what their pages say that their docs do not
+
+*Four screenshots of the live sites — both homepages, browser-use's expanded footer, and their
+GitHub README. Screenshots are not a substitute for a page, but a homepage says things a docs site
+never will.*
+
+### browser-use attacks the paywall by name
+
+Right on the homepage, under a heading about bot walls:
+
+> **"The cloud browser that gets past bot walls. $0.02 an hour.**
+> **No stealth surcharge, no proxy surcharge."**
+
+That is not a feature list. **That is Browserbase's pricing table, described as a defect.** I worked
+out from the docs that CAPTCHA, proxies and stealth are Browserbase's paywall; browser-use worked it
+out too and put it in a headline. Alongside it, a comparative claim in large type:
+
+> **3.0% — Headless Chrome**  vs  **90.5% — Browser Use**
+
+A raw headless Chrome versus their stack, on whatever access test that is. **The framing is the
+whole argument of the category**: plain headless gets you 3% of the way, and everything above that
+is somebody's product.
+
+### They also sell a speed claim and a cost claim
+
+A ticker at the top of the page:
+
+> **"SUPERFAST mode. Typical task: 14s, $0.003 in model cost. Join the waitlist."**
+
+**Fourteen seconds and a third of a cent.** That is the number to beat on the agent side, and it is
+the number our own benchmark does not measure, because we are not an agent.
+
+### Their footer is the strategy document
+
+Expanded, browser-use's sitemap has **seven columns and roughly seventy links**, and three things in
+it are worth more than the rest:
+
+**1. Integrations are named browsers, not protocols:**
+`Claude in Chrome` · `Claude Code browser` · `Codex browser` · `Cursor browser` · `Gemini browser`
+· `OpenClaw` · `MCP server` · `Browser for coding agents`
+
+**They are not selling a browser. They are selling the browser inside each of the assistants.** One
+page per coding agent, because that is where the users are.
+
+**2. Comparisons name their rivals:**
+`vs Playwright MCP` · `vs Chrome DevTools MCP` · `vs agent-browser` · `Browserbase alternatives` ·
+`Kernel alternatives`
+
+**Two of the five are competitor-alternative pages** — they have built landing pages targeting
+Browserbase's and Kernel's own customers by name. That is a growth channel we have not touched.
+
+**3. Solutions are jobs, and one of them is ours:**
+`Anti-detect browser` · `CAPTCHA solving` · `Proxies` · `Login automation` · `Browser for voice
+agents` · `Web scraping` · `Form filling` · `Automated testing`
+
+### Their GitHub README shows how they segment the product
+
+A four-way diagram, `Which Browser Use do I need?`:
+
+```
+Full Agent   →  AI Agent (LLM)      ← the hosted cloud
+             →  Browser Use CLI     ← a shell
+             →  Python library      ← a program
+```
+
+**Same engine, three doors, one diagram.** And a **Related Repositories** table that reveals they
+are no longer one project:
+
+| repo | what it is |
+|---|---|
+| **Kernel** | **cloud browser infrastructure for browser agents** |
+| Browser Use Desktop | personal browser agent on desktop |
+| Browser Use CLI | CLI to control browser agents |
+| Web-UI | full browser control, session management, files |
+| macOS Use | desktop automation for macOS |
+| Browser Use Benchmark | benchmark against other platforms |
+
+**Kernel is a whole second company**, and browser-use's own comparison page targets it. The pattern
+is unmistakable: **the agent layer is the loss leader, and the infrastructure underneath it is the
+business.**
+
+They also carry **SOC 2, HIPAA, Zero data retention and a DPA** in the Company column — the
+enterprise paper we do not have and are not close to.
+
+### Browserbase's homepage is a scale argument
+
+Where browser-use argues on access and price, Browserbase argues on size:
+
+> **"100% of the web at production scale."**
+> **"Don't use the web. Scale it."**
+> **"08,760+ years saved"**
+
+**Eight thousand seven hundred and sixty years** of browser time, saved, in the largest type on the
+page. Their logos are **Microsoft, Shopify, Ramp, Lovable, Coinbase** — a funding-round wall, not a
+developer wall. **browser-use shows Amazon, Anthropic, Apple, Datadog, DeepMind, DHL and FedEx.**
+
+**Neither list has a single customer either of us could get next month.** That is the actual
+competitive picture, and it is worth being clear-eyed about: they are selling to companies with a
+platform team, and we are not in that conversation.
+
+---
+
+## The two homepages, side by side
+
+| | **browser-use** | **Browserbase** |
+|---|---|---|
+| The argument | **access and price** | **scale** |
+| Headline | "Agents that use the browser" | "Give your agents access to the whole web" |
+| Proof | 90.5% vs 3.0% headless, $0.02/hr, no surcharges | 08,760+ years saved, 10,000+ companies |
+| Logos | Amazon, Anthropic, Apple, DeepMind, DHL, FedEx | Microsoft, Shopify, Ramp, Lovable, Coinbase |
+| Hero visual | **the product working** — a flight-booking agent | **a halftone mountain**, the mountain as metaphor |
+| Accent | the same orange, on black | the same orange, on white |
+| Sells to | developers and coding agents | platform teams and enterprises |
+
+**Both lead with a number, and neither number is auditable.** 90.5% on an unnamed test; 8,760 years
+on an unstated arithmetic. **The one thing we have that they do not is a benchmark anyone can
+re-run**, and that is the only card worth playing against two companies with better logos.
+
+### What we should take, and what we should not
+
+**Take:** the competitor-alternative page pattern. They built pages targeting Browserbase's and
+Kernel's customers. **`openwebhands alternatives` is a page we can write today**, honestly, because
+we are the free self-hosted answer to both.
+
+**Take:** the one-page-per-assistant integration pattern. We have an MCP server; they have a page
+each for Claude Code, Codex, Cursor and Gemini. **Four pages, same content, different door.**
+
+**Do not take:** the unverifiable headline numbers, and the logo wall. We have no logos, and
+inventing a 90.5% would destroy the one advantage we actually hold.
