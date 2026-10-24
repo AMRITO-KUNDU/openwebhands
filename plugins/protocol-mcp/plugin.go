@@ -25,6 +25,7 @@ type MCPProtocol struct {
 	session    contracts.SessionStore
 	observer   contracts.Observer
 	captcha    contracts.Captcha
+	recorder   contracts.Recorder
 
 	// Per-client isolation: a workspace each, with a default fallback.
 	workspaces contracts.WorkspacePool
@@ -117,6 +118,7 @@ func (p *MCPProtocol) Init(ctx context.Context, deps kernel.Dependencies) error 
 	p.session = deps.Session
 	p.observer = deps.Observer
 	p.captcha = deps.Captcha
+	p.recorder = deps.Recorder
 	if p.observer == nil {
 		if obs, ok := deps.Tab.(contracts.Observer); ok {
 			p.observer = obs
@@ -234,6 +236,71 @@ func (p *MCPProtocol) buildServer() *mcp.Server {
 	})
 
 	// browser_navigate
+	// browser_record
+	addTool(tool("browser_record", "Record the session to a file, for the run nobody was watching. Frames are written as JPEGs with a manifest; an MP4 is also produced when ffmpeg is on PATH. `action` is start or stop.", str("action", "start | stop"), str("dir", "Directory to write to (start)"), num("interval_ms", "Milliseconds between frames (start, default 400)")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		rec := p.recorder
+		if rec == nil {
+			return textResult("recording is not available in this build"), nil
+		}
+		switch argStr(req, "action") {
+		case "start":
+			ms := argInt(req, "interval_ms")
+			if ms <= 0 {
+				ms = 400
+			}
+			if err := rec.Start(p.wsFor(ctx).Tab(), argStr(req, "dir"), time.Duration(ms)*time.Millisecond); err != nil {
+				return nil, err
+			}
+			return textResult("recording"), nil
+		case "stop":
+			sum, err := rec.Stop()
+			if err != nil {
+				return nil, err
+			}
+			return textResult(fmt.Sprintf("recorded %d frames over %.1fs to %s%s", sum.Frames, sum.Seconds, sum.Dir, videoNote(sum))), nil
+		default:
+			return nil, fmt.Errorf("action must be start or stop")
+		}
+	})
+
+	// browser_webmcp
+	addTool(tool("browser_webmcp", "The page's own tools, offered to agents through navigator.modelContext. With no `name`, lists them. With a `name`, calls it — cheaper and steadier than driving the UI that wraps it.", str("name", "Tool to call; omit to list"), str("arguments", "JSON object of arguments for the call")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		tab := p.wsFor(ctx).Tab()
+		name := argStr(req, "name")
+		if name == "" {
+			tools, err := tab.WebMCPTools(ctx)
+			if err != nil {
+				return nil, err
+			}
+			if len(tools) == 0 {
+				return textResult("this page exposes no tools to agents"), nil
+			}
+			var sb strings.Builder
+			for _, tl := range tools {
+				fmt.Fprintf(&sb, "%s", tl.Name)
+				if tl.Description != "" {
+					fmt.Fprintf(&sb, " — %s", tl.Description)
+				}
+				if tl.Schema != "" {
+					fmt.Fprintf(&sb, "\n    args: %s", tl.Schema)
+				}
+				sb.WriteString("\n")
+			}
+			return textResult(sb.String()), nil
+		}
+		var args map[string]any
+		if raw := argStr(req, "arguments"); raw != "" {
+			if err := json.Unmarshal([]byte(raw), &args); err != nil {
+				return nil, fmt.Errorf("arguments must be a JSON object: %w", err)
+			}
+		}
+		out, err := tab.WebMCPCall(ctx, name, args)
+		if err != nil {
+			return nil, err
+		}
+		return textResult(out), nil
+	})
+
 	// browser_scroll
 	addTool(tool("browser_scroll", "Move the page by a number of pixels. A look only describes what is on screen, so use this to reach anything below the fold. `dy` is pixels down (negative scrolls up), `dx` is pixels right.", num("dy", "Pixels down (negative scrolls up). A screenful is about 800."), num("dx", "Pixels right (default 0)")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		ws := p.wsFor(ctx)
@@ -846,20 +913,26 @@ func (p *MCPProtocol) buildServer() *mcp.Server {
 	})
 
 	// browser_emulate
-	addTool(tool("browser_emulate", "Override device metrics, locale, geolocation, colour scheme or network state.", num("width", "Viewport width"), num("height", "Viewport height"), num("device_scale", "Device scale factor (default 1)"), boolArg("mobile", "Emulate a mobile device"), str("user_agent", "User agent override"), str("timezone", "IANA timezone, e.g. Asia/Kolkata"), str("locale", "Locale, e.g. en-IN"), num("latitude", "Geolocation latitude"), num("longitude", "Geolocation longitude"), boolArg("offline", "Go offline"), str("color_scheme", "light | dark")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	addTool(tool("browser_emulate", "Override device metrics, locale, geolocation, colour scheme or network state.", num("width", "Viewport width"), num("height", "Viewport height"), num("device_scale", "Device scale factor (default 1)"), boolArg("mobile", "Emulate a mobile device"), str("user_agent", "User agent override"), str("timezone", "IANA timezone, e.g. Asia/Kolkata"), str("locale", "Locale, e.g. en-IN"), num("latitude", "Geolocation latitude"), num("longitude", "Geolocation longitude"), boolArg("offline", "Go offline"), str("color_scheme", "light | dark"), str("reduced_motion", "reduce | no-preference"), str("forced_colors", "active | none"), str("contrast", "more | less | no-preference"), num("cpu_throttle", "CPU slowdown multiplier, e.g. 4"), num("latency_ms", "Network latency in milliseconds"), num("download_kbps", "Download speed in kilobits per second"), num("upload_kbps", "Upload speed in kilobits per second")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		em := contracts.Emulation{
-			Width:       argInt(req, "width"),
-			Height:      argInt(req, "height"),
-			DeviceScale: argFloat(req, "device_scale"),
-			Mobile:      argBool(req, "mobile"),
-			UserAgent:   argStr(req, "user_agent"),
-			Timezone:    argStr(req, "timezone"),
-			Locale:      argStr(req, "locale"),
-			Latitude:    argFloat(req, "latitude"),
-			Longitude:   argFloat(req, "longitude"),
-			Offline:     argBool(req, "offline"),
-			ColorScheme: argStr(req, "color_scheme"),
+			Width:            argInt(req, "width"),
+			Height:           argInt(req, "height"),
+			DeviceScale:      argFloat(req, "device_scale"),
+			Mobile:           argBool(req, "mobile"),
+			UserAgent:        argStr(req, "user_agent"),
+			Timezone:         argStr(req, "timezone"),
+			Locale:           argStr(req, "locale"),
+			Latitude:         argFloat(req, "latitude"),
+			Longitude:        argFloat(req, "longitude"),
+			Offline:          argBool(req, "offline"),
+			ColorScheme:      argStr(req, "color_scheme"),
+			CPUThrottle:      argFloat(req, "cpu_throttle"),
+			NetworkLatencyMS: argInt(req, "latency_ms"),
+			DownloadKbps:     argInt(req, "download_kbps"),
+			UploadKbps:       argInt(req, "upload_kbps"),
 		}
+		em.MediaFeatures = contracts.MediaFeatures(
+			argStr(req, "reduced_motion"), argStr(req, "forced_colors"), argStr(req, "contrast"))
 		if err := p.wsFor(ctx).Tab().Emulate(ctx, em); err != nil {
 			return nil, err
 		}

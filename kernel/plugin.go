@@ -33,6 +33,8 @@ type Dependencies struct {
 	Tab      contracts.Tab
 	Session  contracts.SessionStore
 	Observer contracts.Observer
+	// Recorder captures a session to a file, for the run nobody was watching.
+	Recorder contracts.Recorder
 	// Workspaces hands each client its own isolated tab/mapper/dispatcher.
 	Workspaces contracts.WorkspacePool
 }

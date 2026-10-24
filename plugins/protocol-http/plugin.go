@@ -144,6 +144,7 @@ func (h *Protocol) Start(ctx context.Context) error {
 	mux.HandleFunc("/ask", h.handleAsk)
 	mux.HandleFunc("/ask.png", h.handleAskImage)
 	mux.HandleFunc("/answer", h.handleAnswer)
+	mux.HandleFunc("/events", h.handleEvents)
 	mux.HandleFunc("/replay", h.handleReplay)
 	mux.HandleFunc("/replay/", h.handleReplay)
 	mux.HandleFunc("/", h.handleHome)
@@ -213,6 +214,71 @@ func (h *Protocol) Addr() string {
 // to JPEG because that is what a browser will play in an <img>. Re-encoding costs
 // a little CPU per frame and saves adding a second capture path that could drift
 // from the one the tools use.
+
+// handleEvents streams what the session is doing, as Server-Sent Events.
+//
+// A webhook is for a backend. This is for a person watching: a browser tab, a
+// terminal, a progress bar. Same events, one connection, no polling — and unlike
+// the webhook it is allowed to be slow, because a client that cannot keep up is
+// only hurting itself.
+func (h *Protocol) handleEvents(w http.ResponseWriter, r *http.Request) {
+	flusher, ok := w.(http.Flusher)
+	if !ok {
+		http.Error(w, "this server cannot stream", http.StatusInternalServerError)
+		return
+	}
+	bus := h.deps.Bus
+	if bus == nil {
+		http.Error(w, "no event bus in this build", http.StatusServiceUnavailable)
+		return
+	}
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Connection", "keep-alive")
+	w.WriteHeader(http.StatusOK)
+	fmt.Fprint(w, ": openwebhands events\n\n")
+	flusher.Flush()
+
+	events := make(chan contracts.Event, 64)
+	for _, topic := range []string{"action.after", "navigate.after", "tool.call"} {
+		t := topic
+		bus.Subscribe(t, func(e contracts.Event) {
+			select {
+			case events <- e:
+			default: // a client that cannot keep up loses events, not the session
+			}
+		})
+	}
+	// A comment every 20 seconds, so a proxy does not decide the connection is
+	// idle and close it while the session is simply quiet.
+	keepalive := time.NewTicker(20 * time.Second)
+	defer keepalive.Stop()
+	for {
+		select {
+		case <-r.Context().Done():
+			return
+		case <-keepalive.C:
+			if _, err := fmt.Fprint(w, ": keepalive\n\n"); err != nil {
+				return
+			}
+			flusher.Flush()
+		case e := <-events:
+			body, err := json.Marshal(map[string]any{
+				"topic":     e.Topic,
+				"timestamp": e.Timestamp.Format(time.RFC3339Nano),
+				"source":    e.Source,
+				"payload":   e.Payload,
+			})
+			if err != nil {
+				continue
+			}
+			if _, err := fmt.Fprintf(w, "event: %s\ndata: %s\n\n", e.Topic, body); err != nil {
+				return
+			}
+			flusher.Flush()
+		}
+	}
+}
 
 // handleLive streams the current page as MJPEG.
 func (h *Protocol) handleLive(w http.ResponseWriter, r *http.Request) {
@@ -320,6 +386,7 @@ func (h *Protocol) handleHome(w http.ResponseWriter, r *http.Request) {
     <ul>
       <li>MCP <code>/mcp</code> — the tool surface, token required</li>
       <li>Live <code>/live</code> — this stream, MJPEG</li>
+      <li>Events <code>/events</code> — what the session is doing, as SSE</li>
       <li>Health <code>/healthz</code> · readiness <code>/readyz</code></li>
     </ul>
     <p><strong>Watch a session</strong></p>

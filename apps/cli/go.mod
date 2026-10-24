@@ -20,6 +20,7 @@ require (
 	openwebhands/plugins/observer-audit v0.0.0
 	openwebhands/plugins/observer-events v0.0.0
 	openwebhands/plugins/observer-metrics v0.0.0
+	openwebhands/plugins/observer-webhook v0.0.0
 	openwebhands/plugins/observer-network v0.0.0
 	openwebhands/plugins/protocol-http v0.0.0
 	openwebhands/plugins/protocol-mcp v0.0.0
@@ -78,6 +79,8 @@ replace openwebhands/plugins/session-state => ../../plugins/session-state
 
 replace openwebhands/plugins/observer-metrics => ../../plugins/observer-metrics
 
+replace openwebhands/plugins/observer-webhook => ../../plugins/observer-webhook
+
 replace openwebhands/plugins/protocol-mcp => ../../plugins/protocol-mcp
 
 replace openwebhands/plugins/protocol-http => ../../plugins/protocol-http
@@ -85,5 +88,7 @@ replace openwebhands/plugins/protocol-http => ../../plugins/protocol-http
 replace openwebhands/plugins/protocol-socket => ../../plugins/protocol-socket
 
 replace openwebhands/plugins/protocol-stdio => ../../plugins/protocol-stdio
+
+replace openwebhands/plugins/record => ../../plugins/record
 
 replace golang.org/x/text => github.com/golang/text v0.19.0

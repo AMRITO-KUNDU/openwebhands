@@ -31,9 +31,11 @@ import (
 	events "openwebhands/plugins/observer-events"
 	metrics "openwebhands/plugins/observer-metrics"
 	observer "openwebhands/plugins/observer-network"
+	"openwebhands/plugins/observer-webhook"
 	mcphttp "openwebhands/plugins/protocol-http"
 	mcp "openwebhands/plugins/protocol-mcp"
 	socket "openwebhands/plugins/protocol-socket"
+	"openwebhands/plugins/record"
 	session "openwebhands/plugins/session-state"
 )
 
@@ -55,6 +57,9 @@ type Config struct {
 	UserAgent string
 	// Stealth hides the automated-browser tells. On by default.
 	Stealth bool
+	// Extensions are unpacked extension directories to load into the browser.
+	// Launch mode only, because a browser we merely attached to is already running.
+	Extensions []string
 
 	// Deployment limits.
 	// MaxWorkspaces caps concurrent clients (0 = unlimited).
@@ -210,6 +215,15 @@ func (c *Config) applyEnv() {
 	}
 	if v := os.Getenv("BROWSER_PROFILE"); v != "" {
 		c.Profile = v
+	}
+	if v := contracts.Env("EXTENSIONS"); v != "" {
+		// Comma-separated. A path may not contain a comma, so a plain split is
+		// enough and quoting rules would be inventing syntax nobody asked for.
+		for _, e := range strings.Split(v, ",") {
+			if e = strings.TrimSpace(e); e != "" {
+				c.Extensions = append(c.Extensions, e)
+			}
+		}
 	}
 	if v := contracts.Env("MAX_CONCURRENT"); v != "" {
 		if n, err := strconv.Atoi(v); err == nil {
@@ -570,12 +584,14 @@ func bootstrap(ctx context.Context, cfg Config) (kernel.Dependencies, *kernel.Re
 		Proxy:       cfg.Proxy,
 		UserAgent:   cfg.UserAgent,
 		Stealth:     cfg.Stealth,
+		Extensions:  cfg.Extensions,
 	}); err != nil {
 		log.Fatalf("failed to configure browser: %v", err)
 	}
 	// The content extractor is a plugin: the best-measured open extractor today,
 	// behind contracts.Extractor, so a better one is a new package and not a
 	// change to the mapper.
+	recorderInst := record.New()
 	extractorInst := extract.New()
 	pdfInst := extract.NewPDF()
 
@@ -603,16 +619,18 @@ func bootstrap(ctx context.Context, cfg Config) (kernel.Dependencies, *kernel.Re
 
 	sess := &session.SessionState{}
 	eventsObs := &events.Observer{}
+	webhookObs := &webhook.Observer{}
 	obs := &observer.NetworkObserver{}
 	met := metrics.New(cfg.MetricsPort)
 
 	// Publish the capabilities other plugins consume before anything starts.
 	deps.Session = sess
 	deps.Observer = eventsObs
+	deps.Recorder = recorderInst
 	deps.Captcha = captcha.New()
 
 	// Every capability starts through one path, in order, and stops in reverse.
-	reg := kernel.NewRegistry(sess, eventsObs, obs, met, &audit.Audit{})
+	reg := kernel.NewRegistry(sess, eventsObs, obs, met, &audit.Audit{}, webhookObs)
 	if err := reg.Start(ctx, deps); err != nil {
 		log.Fatalf("plugin startup: %v", err)
 	}

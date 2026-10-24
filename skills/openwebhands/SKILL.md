@@ -155,6 +155,8 @@ openwebhands drag --target "Volume" --dx -40 --dy 0    # sliders, handles, drag-
 openwebhands hover --target "Products"                  # menus and hover-only submenus
 openwebhands keys "Enter"                               # keyboard: Enter, Escape, Tab, Control+A
 openwebhands scroll 800                                 # reach what is below the fold
+openwebhands webmcp                                     # the tools this page offers agents
+openwebhands record start /tmp/run1                     # record the session to a file
 openwebhands ask                                        # a page waiting on a person
 openwebhands ask "482913"                               # give it the answer
 openwebhands look --query "pay submit"                  # ask a smaller question

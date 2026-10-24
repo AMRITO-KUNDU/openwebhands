@@ -48,6 +48,8 @@ type Protocol struct {
 	session    contracts.SessionStore
 	observer   contracts.Observer
 	captcha    contracts.Captcha
+	recorder   contracts.Recorder
+	bus        contracts.EventBus
 	tab        contracts.Tab
 	listener   net.Listener
 
@@ -117,6 +119,8 @@ func (p *Protocol) Init(ctx context.Context, deps kernel.Dependencies) error {
 	p.tab = deps.Tab
 	p.observer = deps.Observer
 	p.captcha = deps.Captcha
+	p.recorder = deps.Recorder
+	p.bus = deps.Bus
 	if p.observer == nil {
 		if obs, ok := deps.Tab.(contracts.Observer); ok {
 			p.observer = obs
@@ -340,6 +344,68 @@ func (p *Protocol) dispatch(ctx context.Context, req Request) Response {
 			return Response{OK: true, Text: "nothing on this page needs a person"}
 		}
 		return Response{OK: true, Text: fmt.Sprintf("waiting on %s: %s (field %q)", a.Kind, a.Detail, a.Field)}
+	case "record":
+		rec := p.recorder
+		if rec == nil {
+			return Response{Err: "recording is not available in this build"}
+		}
+		switch argStr(req, "action") {
+		case "start":
+			ms := argInt(req, "interval_ms", 400)
+			if ms <= 0 {
+				ms = 400
+			}
+			if err := rec.Start(p.wsFor(ctx).Tab(), argStr(req, "dir"), time.Duration(ms)*time.Millisecond); err != nil {
+				return Response{Err: err.Error()}
+			}
+			return Response{OK: true, Text: "recording"}
+		case "stop":
+			sum, err := rec.Stop()
+			if err != nil {
+				return Response{Err: err.Error()}
+			}
+			note := ""
+			if sum.Video != "" {
+				note = " — " + sum.Video
+			} else if sum.VideoErr != "" {
+				note = " (" + sum.VideoErr + ")"
+			}
+			return Response{OK: true, Text: fmt.Sprintf("recorded %d frames over %.1fs to %s%s", sum.Frames, sum.Seconds, sum.Dir, note)}
+		default:
+			return Response{Err: "action must be start or stop"}
+		}
+	case "webmcp":
+		tab := p.wsFor(ctx).Tab()
+		name := argStr(req, "name")
+		if name == "" {
+			tools, err := tab.WebMCPTools(ctx)
+			if err != nil {
+				return Response{Err: err.Error()}
+			}
+			var sb strings.Builder
+			for _, tl := range tools {
+				fmt.Fprintf(&sb, "%s", tl.Name)
+				if tl.Description != "" {
+					fmt.Fprintf(&sb, " — %s", tl.Description)
+				}
+				sb.WriteString("\n")
+			}
+			if sb.Len() == 0 {
+				return Response{OK: true, Text: "this page exposes no tools to agents"}
+			}
+			return Response{OK: true, Text: sb.String()}
+		}
+		var args map[string]any
+		if raw := argStr(req, "arguments"); raw != "" {
+			if err := json.Unmarshal([]byte(raw), &args); err != nil {
+				return Response{Err: "arguments must be a JSON object: " + err.Error()}
+			}
+		}
+		out, err := tab.WebMCPCall(ctx, name, args)
+		if err != nil {
+			return Response{Err: err.Error()}
+		}
+		return Response{OK: true, Text: out}
 	case "scroll":
 		dy, _ := req.Args["dy"].(float64)
 		dx, _ := req.Args["dx"].(float64)
@@ -480,17 +546,22 @@ func (p *Protocol) dispatch(ctx context.Context, req Request) Response {
 		return Response{OK: true, Text: strings.TrimRight(sb.String(), "\n")}
 	case "emulate":
 		em := contracts.Emulation{
-			Width:       argInt(req, "width", 0),
-			Height:      argInt(req, "height", 0),
-			DeviceScale: argFloat(req, "device_scale", 0),
-			Mobile:      argBool(req, "mobile", false),
-			UserAgent:   argStr(req, "user_agent"),
-			Timezone:    argStr(req, "timezone"),
-			Locale:      argStr(req, "locale"),
-			Latitude:    argFloat(req, "latitude", 0),
-			Longitude:   argFloat(req, "longitude", 0),
-			Offline:     argBool(req, "offline", false),
-			ColorScheme: argStr(req, "color_scheme"),
+			Width:            argInt(req, "width", 0),
+			Height:           argInt(req, "height", 0),
+			DeviceScale:      argFloat(req, "device_scale", 0),
+			Mobile:           argBool(req, "mobile", false),
+			UserAgent:        argStr(req, "user_agent"),
+			Timezone:         argStr(req, "timezone"),
+			Locale:           argStr(req, "locale"),
+			Latitude:         argFloat(req, "latitude", 0),
+			Longitude:        argFloat(req, "longitude", 0),
+			Offline:          argBool(req, "offline", false),
+			ColorScheme:      argStr(req, "color_scheme"),
+			CPUThrottle:      argFloat(req, "cpu_throttle", 0),
+			NetworkLatencyMS: argInt(req, "latency_ms", 0),
+			DownloadKbps:     argInt(req, "download_kbps", 0),
+			UploadKbps:       argInt(req, "upload_kbps", 0),
+			MediaFeatures:    contracts.MediaFeatures(argStr(req, "reduced_motion"), argStr(req, "forced_colors"), argStr(req, "contrast")),
 		}
 		if err := p.wsFor(ctx).Tab().Emulate(ctx, em); err != nil {
 			return Response{Err: err.Error()}
@@ -562,6 +633,19 @@ func (p *Protocol) dispatch(ctx context.Context, req Request) Response {
 
 // action formats an action result plus its delta.
 func (p *Protocol) action(res contracts.ActionResult, err error, verb string) Response {
+	// Publish what happened, so a webhook, a metrics counter or an SSE listener
+	// sees a CLI-driven action the same way it sees one driven over MCP. Only the
+	// MCP surface published before, which meant the events that reach a backend
+	// depended on which door the caller came in through.
+	if p.bus != nil {
+		ok := err == nil && res.OK
+		p.bus.Publish("action.after", contracts.Event{
+			Topic:     "action.after",
+			Timestamp: time.Now(),
+			Source:    "socket",
+			Payload:   map[string]any{"action": verb, "ok": ok},
+		})
+	}
 	if err != nil {
 		return Response{Err: err.Error()}
 	}

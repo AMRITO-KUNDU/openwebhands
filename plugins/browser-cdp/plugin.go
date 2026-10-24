@@ -55,9 +55,10 @@ type CDPBrowser struct {
 	// Browser.Close is not enough: it disposes a browser CONTEXT when one exists
 	// and leaves the browser running, which is why browsers outlived the daemon,
 	// never flushed their profiles, and piled up.
-	launcher  *launcher.Launcher
-	userAgent string
-	extraArgs []string
+	launcher   *launcher.Launcher
+	userAgent  string
+	extraArgs  []string
+	extensions []string
 	// stealth hides the automated-browser tells (see stealthJS).
 	stealth bool
 }
@@ -137,6 +138,7 @@ func (b *CDPBrowser) Launch(ctx context.Context, cfg contracts.LaunchConfig) err
 	b.proxies = splitProxies(cfg.Proxy)
 	b.userAgent = cfg.UserAgent
 	b.extraArgs = cfg.ExtraArgs
+	b.extensions = cfg.Extensions
 	b.stealth = cfg.Stealth
 	return nil
 }
@@ -263,6 +265,13 @@ func (b *CDPBrowser) connect(ctx context.Context) error {
 			// check both in its first millisecond, so they cannot be patched later.
 			l = l.Set(flags.Flag("disable-blink-features"), "AutomationControlled")
 			l = l.Set(flags.Flag("exclude-switches"), "enable-automation")
+		}
+		if len(b.extensions) > 0 {
+			// Chrome loads only the extensions it is told about, so both flags are
+			// needed: one names what to load, the other stops everything else.
+			list := strings.Join(b.extensions, ",")
+			l = l.Set(flags.Flag("load-extension"), list)
+			l = l.Set(flags.Flag("disable-extensions-except"), list)
 		}
 		for _, a := range b.extraArgs {
 			name := strings.TrimLeft(a, "-")
@@ -899,19 +908,137 @@ func (t *CDPTab) Emulate(ctx context.Context, e contracts.Emulation) error {
 			return err
 		}
 	}
+	// One call for every media feature. The protocol replaces the whole set each
+	// time, so asking for colour-scheme and reduced-motion separately would leave
+	// only whichever was sent last.
+	features := []*proto.EmulationMediaFeature{}
 	if e.ColorScheme != "" {
-		if err := (proto.EmulationSetEmulatedMedia{
-			Features: []*proto.EmulationMediaFeature{{Name: "prefers-color-scheme", Value: e.ColorScheme}},
+		features = append(features, &proto.EmulationMediaFeature{Name: "prefers-color-scheme", Value: e.ColorScheme})
+	}
+	for name, value := range e.MediaFeatures {
+		features = append(features, &proto.EmulationMediaFeature{Name: name, Value: value})
+	}
+	if len(features) > 0 {
+		if err := (proto.EmulationSetEmulatedMedia{Features: features}).Call(p); err != nil {
+			return err
+		}
+	}
+	if e.CPUThrottle > 0 {
+		if err := (proto.EmulationSetCPUThrottlingRate{Rate: e.CPUThrottle}).Call(p); err != nil {
+			return err
+		}
+	}
+	if e.Offline || e.NetworkLatencyMS > 0 || e.DownloadKbps > 0 || e.UploadKbps > 0 {
+		// Bytes per second, which is what the protocol wants and not what a person
+		// says. Kilobits is the unit on every connection a person has heard of.
+		if err := (proto.NetworkEmulateNetworkConditions{
+			Offline:            e.Offline,
+			Latency:            float64(e.NetworkLatencyMS),
+			DownloadThroughput: float64(e.DownloadKbps) * 1024 / 8,
+			UploadThroughput:   float64(e.UploadKbps) * 1024 / 8,
 		}).Call(p); err != nil {
 			return err
 		}
 	}
-	if e.Offline {
-		if err := (proto.NetworkEmulateNetworkConditions{Offline: true}).Call(p); err != nil {
-			return err
-		}
-	}
 	return nil
+}
+
+// jsonLiteral renders a Go string as a JSON string literal, so it can be embedded
+// in a script without a quote or a newline in it breaking out.
+func jsonLiteral(s string) string {
+	b, err := json.Marshal(s)
+	if err != nil {
+		return `""`
+	}
+	return string(b)
+}
+
+// webmcpProbe finds the tool list, whichever shape the page implements.
+//
+// The API is still moving, so this asks for every name it has been given rather
+// than assuming one. A page that exposes nothing returns an empty list, which is
+// the honest answer — not an error.
+const webmcpProbe = `(async () => {
+  const mc = navigator.modelContext;
+  if (!mc) return JSON.stringify({found: false, reason: "no navigator.modelContext"});
+  let tools = null;
+  try {
+    if (typeof mc.getTools === "function") tools = await mc.getTools();
+    else if (typeof mc.listTools === "function") tools = await mc.listTools();
+    else if (Array.isArray(mc.tools)) tools = mc.tools;
+  } catch (e) { return JSON.stringify({found: false, reason: String(e)}); }
+  if (!tools) return JSON.stringify({found: false, reason: "modelContext exposes no tool list"});
+  const arr = Array.isArray(tools) ? tools : (tools.tools || []);
+  return JSON.stringify({found: true, tools: arr.map(t => ({
+    name: t.name || "",
+    description: t.description || "",
+    inputSchema: t.inputSchema || t.input_schema || t.parameters || null
+  }))});
+})()`
+
+// WebMCPTools lists the tools the page exposes to agents.
+func (t *CDPTab) WebMCPTools(ctx context.Context) ([]contracts.WebMCPTool, error) {
+	if err := t.Ensure(ctx); err != nil {
+		return nil, err
+	}
+	raw, err := t.Eval(ctx, webmcpProbe)
+	if err != nil {
+		return nil, err
+	}
+	var probe struct {
+		Found  bool   `json:"found"`
+		Reason string `json:"reason"`
+		Tools  []struct {
+			Name        string          `json:"name"`
+			Description string          `json:"description"`
+			Schema      json.RawMessage `json:"inputSchema"`
+		} `json:"tools"`
+	}
+	if err := json.Unmarshal([]byte(raw), &probe); err != nil {
+		return nil, fmt.Errorf("reading the page's tool list: %w", err)
+	}
+	if !probe.Found {
+		return nil, nil
+	}
+	out := make([]contracts.WebMCPTool, 0, len(probe.Tools))
+	for _, tl := range probe.Tools {
+		if tl.Name == "" {
+			continue
+		}
+		out = append(out, contracts.WebMCPTool{Name: tl.Name, Description: tl.Description, Schema: string(tl.Schema)})
+	}
+	return out, nil
+}
+
+// WebMCPCall invokes one of the page's own tools.
+func (t *CDPTab) WebMCPCall(ctx context.Context, name string, args map[string]any) (string, error) {
+	if err := t.Ensure(ctx); err != nil {
+		return "", err
+	}
+	if name == "" {
+		return "", fmt.Errorf("a tool name is required")
+	}
+	payload, err := json.Marshal(args)
+	if err != nil {
+		return "", fmt.Errorf("arguments are not JSON: %w", err)
+	}
+	// The name and the arguments are embedded as JSON, so a quote or a newline in
+	// either cannot break out of the script.
+	script := fmt.Sprintf(`(async () => {
+  const mc = navigator.modelContext;
+  if (!mc) return "no navigator.modelContext on this page";
+  const name = %s;
+  const args = %s;
+  try {
+    let r;
+    if (typeof mc.callTool === "function") r = await mc.callTool({name: name, arguments: args});
+    else if (typeof mc.executeTool === "function") r = await mc.executeTool(name, args);
+    else if (typeof mc.invokeTool === "function") r = await mc.invokeTool({name: name, arguments: args});
+    else return "the page's modelContext cannot be called: no callTool, executeTool or invokeTool";
+    return typeof r === "string" ? r : JSON.stringify(r);
+  } catch (e) { return "the tool failed: " + String(e); }
+})()`, jsonLiteral(name), string(payload))
+	return t.Eval(ctx, script)
 }
 
 // BlockURLs blocks requests whose URL matches any of the given patterns.

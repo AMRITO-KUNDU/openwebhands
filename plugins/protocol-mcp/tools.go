@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 
 	mcp "github.com/modelcontextprotocol/go-sdk/mcp"
+	"openwebhands/contracts"
 )
 
 // This file is the small amount of glue between our tools and the official MCP
@@ -48,6 +49,17 @@ func tool(name, desc string, args ...toolArg) *mcp.Tool {
 }
 
 // textResult is the common result: one block of text.
+// videoNote says what happened to the video, in one clause.
+func videoNote(sum contracts.RecordingSummary) string {
+	if sum.Video != "" {
+		return " — " + sum.Video
+	}
+	if sum.VideoErr != "" {
+		return " (" + sum.VideoErr + ")"
+	}
+	return ""
+}
+
 func textResult(s string) *mcp.CallToolResult {
 	return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: s}}}
 }

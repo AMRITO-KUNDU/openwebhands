@@ -117,6 +117,10 @@ type Tab interface {
 	// Emulate overrides device metrics, locale, geolocation, colour scheme and
 	// network state. Zero values leave that override untouched.
 	Emulate(ctx context.Context, e Emulation) error
+	// WebMCPTools lists the tools the page exposes to agents through
+	// navigator.modelContext, and WebMCPCall invokes one.
+	WebMCPTools(ctx context.Context) ([]WebMCPTool, error)
+	WebMCPCall(ctx context.Context, name string, args map[string]any) (string, error)
 
 	// BlockURLs blocks requests whose URL matches any of the given patterns.
 	// The primitive behind deterministic runs: block the tracker that changes
@@ -141,6 +145,19 @@ type Emulation struct {
 	Latitude, Longitude float64
 	Offline             bool
 	ColorScheme         string // "light" or "dark"
+	// MediaFeatures are CSS media features to emulate, by name: "prefers-reduced-motion"
+	// ("reduce"), "forced-colors" ("active"), "prefers-contrast" ("more"). A page that
+	// checks any of these behaves differently, and an agent that cannot ask for them
+	// cannot see the page the person sees.
+	MediaFeatures map[string]string
+	// CPUThrottle is a slowdown multiplier: 4 means a CPU four times slower. It is
+	// how a fast datacentre machine is made to behave like the laptop the page was
+	// built for, which is where layout and timing bugs actually appear.
+	CPUThrottle float64
+	// NetworkLatencyMS, DownloadKbps and UploadKbps throttle the network. Zero
+	// means leave it alone.
+	NetworkLatencyMS         int
+	DownloadKbps, UploadKbps int
 }
 
 // PDFOptions controls PDF export.
@@ -174,4 +191,56 @@ type LaunchConfig struct {
 
 	// ExtraArgs are extra browser flags such as "no-sandbox". Launch mode only.
 	ExtraArgs []string
+	// Extensions are unpacked extension directories to load. Chrome takes them as
+	// two flags, and it will only load the ones named here — so they are carried
+	// as a list and expanded at launch rather than left to the caller to spell.
+	Extensions []string
+}
+
+// MediaFeatures collects only the CSS media features that were actually asked
+// for. An empty value means "leave it alone", not "set it to empty".
+func MediaFeatures(reducedMotion, forcedColors, contrast string) map[string]string {
+	out := map[string]string{}
+	if reducedMotion != "" {
+		out["prefers-reduced-motion"] = reducedMotion
+	}
+	if forcedColors != "" {
+		out["forced-colors"] = forcedColors
+	}
+	if contrast != "" {
+		out["prefers-contrast"] = contrast
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
+// WebMCPTool is a tool a page exposes to agents through navigator.modelContext.
+// It is the site's own function, not a scraped control: the page decides what it
+// offers and what the arguments mean, which is why calling one is cheaper and
+// more reliable than driving the UI that wraps it.
+type WebMCPTool struct {
+	Name        string `json:"name"`
+	Description string `json:"description,omitempty"`
+	// Schema is the tool's JSON Schema for its arguments, verbatim, because
+	// re-shaping someone else's schema is how a caller loses a field.
+	Schema string `json:"inputSchema,omitempty"`
+}
+
+// RecordingSummary is what a finished recording turned out to be.
+type RecordingSummary struct {
+	Dir      string  `json:"dir"`
+	Frames   int     `json:"frames"`
+	Seconds  float64 `json:"seconds"`
+	Video    string  `json:"video,omitempty"`
+	VideoErr string  `json:"video_error,omitempty"`
+}
+
+// Recorder captures a session to something a person can look at afterwards. A
+// live view is for watching; this is for the run that died at 2am.
+type Recorder interface {
+	Start(tab Tab, dir string, interval time.Duration) error
+	Stop() (RecordingSummary, error)
+	Recording() bool
 }

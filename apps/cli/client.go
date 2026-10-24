@@ -20,7 +20,7 @@ var clientVerbs = map[string]bool{
 	"reload": true, "url": true, "tabs": true, "session": true, "ping": true,
 	"eval": true, "extract": true, "assert": true, "totp": true,
 	"screenshot": true, "console": true, "network": true, "dialogs": true,
-	"find": true, "emulate": true, "pdf": true, "block": true,
+	"find": true, "emulate": true, "webmcp": true, "record": true, "pdf": true, "block": true,
 	"look": true, "download": true, "captcha": true,
 }
 
@@ -261,6 +261,20 @@ func buildRequest(verb string, rest []string) socket.Request {
 	case "totp":
 		if len(pos) > 0 {
 			req.Args["secret"] = pos[0]
+		}
+	case "record":
+		if len(pos) > 0 {
+			req.Args["action"] = pos[0]
+		}
+		if len(pos) > 1 {
+			req.Args["dir"] = pos[1]
+		}
+	case "webmcp":
+		if len(pos) > 0 {
+			req.Args["name"] = pos[0]
+		}
+		if len(pos) > 1 {
+			req.Args["arguments"] = pos[1]
 		}
 	case "find":
 		if len(pos) > 0 {
