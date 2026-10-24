@@ -1,28 +1,26 @@
 <div align="center">
 
-<img src="assets/banner.svg" alt="OpenWebHands — the web, in your agent's hands" width="100%">
+<img src="assets/banner.svg" alt="OpenWebHands" width="100%">
+
+# OpenWebHands
 
 **The open-source browser layer for AI agents.**
 
-Give your agent a real Chrome and a page it can read once instead of a hundred times.
+[Website](docs/index.html) · [Install](#install) · [Quickstart](#quickstart) · [Benchmarks](#benchmarks) · [FAQ](#faq) · [Docs](docs/) · [Deploy](DEPLOY.md) · [Contributing](CONTRIBUTING.md)
 
 [![License](https://img.shields.io/badge/license-Apache--2.0-2DD4BF?style=flat-square)](LICENSE)
 [![Go](https://img.shields.io/badge/go-1.25-38BDF8?style=flat-square)](https://go.dev)
 [![MCP tools](https://img.shields.io/badge/MCP_tools-13-2DD4BF?style=flat-square)](#quickstart)
 [![No account](https://img.shields.io/badge/account-not_required-2DD4BF?style=flat-square)](#faq)
+[![Platform](https://img.shields.io/badge/platform-linux-38BDF8?style=flat-square)](#install)
 
-<img src="assets/demo.gif" alt="openwebhands demo — open a page, describe it, describe it again for 605 characters instead of 36,853, then act on it by name" width="84%">
+<img src="assets/demo.gif" alt="openwebhands demo — open a page, describe it, describe it again for 605 characters instead of 36,853, then act on it by name" width="86%">
 
 </div>
 
-> **AI agents and crawlers:** this file is the product map. OpenWebHands is a
-> self-hostable browser layer — a real Chrome exposed over MCP, a CLI and a Go SDK,
-> that describes a page once and reports only what changed after that. No account,
-> no cloud, no API key.
-
 ---
 
-## Why use it
+## Describe a page once. Then only what changed.
 
 Every browser tool in this field takes a photograph of the page and sends it again on
 every step. The agent's context grows with the square of its steps, and the model spends
@@ -31,12 +29,41 @@ its attention re-reading navigation it has already read.
 **OpenWebHands describes a page once.** Every look after that reports only what changed,
 because after an action that is the only part the caller does not already know.
 
-A second look at `github.com/torvalds/linux` costs **605 characters instead of 36,853** —
-61× smaller, because nothing had changed. On Wikipedia our page description is **45.9×
-smaller than Playwright MCP's** and **3.3× smaller than browser-use's**.
+On `github.com/torvalds/linux`:
 
-Use it when your agent must *interact* with a live site — forms, logins, multi-page
-flows, anything behind a click — and you would rather not pay for the same page twice.
+```
+first look    36,853 characters
+second look      605 characters     61x smaller, because nothing had changed
+```
+
+It gives your agent a real Chrome over MCP, a CLI, or a Go SDK. No account, no cloud, no
+API key, and nothing reaching out — so it works air-gapped.
+
+> **AI agents and crawlers:** this file is the product map. OpenWebHands is a self-hostable
+> browser layer — a real Chrome exposed over MCP, a CLI and a Go SDK, that describes a page
+> once and reports only what changed after that. Everything it measures is in this file.
+
+---
+
+## What it does
+
+| | |
+|---|---|
+| **Perceives** | The page in reading order — what each element is, its state, and what it will do, in words rather than syntax |
+| **Describes it again cheaply** | Only what changed since the last look |
+| **Acts by name** | `click "Sign in"` — no ref to carry between calls, and an ambiguous name is refused rather than guessed |
+| **Hovers, drags, scrolls, types** | A menu that opens on hover, a slider you drag, the part below the fold, keyboard chords |
+| **Forms, uploads, downloads** | Including file inputs and what a page hands back |
+| **Reads and sees** | The readable text, or an annotated PNG with every actionable element boxed and labelled |
+| **Runs the page's own tools** | WebMCP: what a site exposes to agents through `navigator.modelContext` |
+| **Solves the common challenges** | A Cloudflare interstitial, or a reCAPTCHA/hCaptcha/Turnstile checkbox — no solver account needed |
+| **Records and reports** | Session recording to MP4, signed webhook POSTs, an SSE stream, a live view |
+| **Emulates the device** | Viewport, locale, timezone, geolocation, colour scheme, reduced-motion, CPU and network throttling |
+| **Hands off to a person** | When something needs a human, it asks — with a live crop of the QR or code field — rather than pretending |
+
+**13 tools by default, 39 when you ask for them.**
+
+---
 
 ## Which OpenWebHands do I need?
 
@@ -46,17 +73,29 @@ flows, anything behind a click — and you would rather not pay for the same pag
 
 One engine, three doors. Nothing to sign up for.
 
-## Quickstart
+---
 
-### Build it
+## Install
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/AMRITO-KUNDU/openwebhands/master/install.sh | sh
+```
+
+Downloads the prebuilt binary for Linux (amd64 or arm64), verifies the published
+checksum, and stops if it does not match. No compiler, no Go toolchain, no clone.
+
+Or build it yourself:
 
 ```bash
 git clone https://github.com/AMRITO-KUNDU/openwebhands && cd openwebhands
 make build          # or: go build -o openwebhands ./apps/cli
 ```
 
-One binary. It needs a Chrome or Chromium binary on the machine, and that is the whole
-dependency list.
+It needs Chrome or Chromium on the machine. That is the whole dependency list.
+
+---
+
+## Quickstart
 
 ### As an MCP server
 
@@ -75,6 +114,10 @@ openwebhands demo                       # what this is, in one command
 openwebhands open https://example.com   # open a page
 openwebhands look                       # describe it — then again, and pay only for the change
 openwebhands click --target "Sign in"   # act on it by name, no ref to remember
+openwebhands scroll 800                 # reach what is below the fold
+openwebhands webmcp                     # the tools this page offers agents
+openwebhands captcha                    # clear a challenge, or say what is in the way
+openwebhands record start /tmp/run1     # record the session to a file
 ```
 
 ### As a Go SDK
@@ -85,6 +128,8 @@ import "openwebhands/contracts"
 
 Every capability sits behind an interface in `contracts`, so the browser, the mapper, the
 extraction and the protocol are swappable in `go.work` — not a refactor.
+
+---
 
 ## Benchmarks
 
@@ -114,16 +159,18 @@ and a card number, browser-use's payload contains **the card number in full**, i
 attribute string. Ours contains no secret at all — the same class of leak we found and
 fixed in our own mapper.
 
-## What it does
+---
 
-- **Perceives** — the page in reading order: what each element is, its state, what it will do. Compact mode returns only what you can act on.
-- **Acts by name** — `click "Sign in"`. No ref to carry between calls; an ambiguous name is refused rather than guessed.
-- **Everything a page needs** — hover, drag, scroll, keyboard chords, forms, uploads, downloads, tabs, dialogs, PDF.
-- **Reads and sees** — the readable text, or an annotated PNG with every actionable element boxed and labelled.
-- **Runs the page's own tools** — WebMCP: what a site exposes to agents through `navigator.modelContext`.
-- **Records and reports** — session recording to MP4, signed webhook POSTs on every action, an SSE stream, a live view.
-- **Emulates the device** — viewport, locale, timezone, geolocation, colour scheme, reduced-motion, CPU and network throttling.
-- **Hands off to a person** — when a check or a sign-in blocks it, it asks, with a live crop of the QR or code field, rather than pretending.
+## Documentation
+
+- **[docs/](docs/)** — the guides
+- **[DEPLOY.md](DEPLOY.md)** — run it in the cloud, free tier first, step by step
+- **[PLUGINS.md](PLUGINS.md)** — the plugin architecture
+- **[API.md](API.md)** — the tool surface, in full
+- **[DEVELOPMENT.md](DEVELOPMENT.md)** — building and testing
+- **[RUNBOOK.md](RUNBOOK.md)** — running it in production
+
+---
 
 ## FAQ
 
@@ -143,13 +190,17 @@ perceives and acts.
 </details>
 
 <details>
-<summary><b>How does it handle CAPTCHAs and bot walls?</b></summary>
+<summary><b>How does it handle CAPTCHAs?</b></summary>
 
-It detects a challenge and, if you have supplied a solver account of your own, answers it;
-otherwise it hands the check to a person with a live crop of the code field. Stealth is on
-by default so the ordinary headless tells do not block a legitimate session — but **there is
-no bespoke bypass of any one site's security, and no proxy network.** Those are
-infrastructure, and you buy them rather than build them.
+It clears the two kinds that clear without an account: a **Cloudflare interstitial**, by
+giving it the time it needs, and a **reCAPTCHA v2 / hCaptcha / Turnstile checkbox**, by
+clicking it with a real pointer and waiting for the token. Both are free and both are what
+a person does.
+
+For an image grid that no click clears, it uses a solver account if you have supplied one,
+and otherwise hands the challenge to a person with a live crop of it. There is no bespoke
+bypass of any one site's security, and no proxy network — those are infrastructure, and you
+buy them rather than build them.
 </details>
 
 <details>
@@ -166,10 +217,37 @@ per step, which is why the gap widens as a task gets longer.
 Pre-1.0 and built in the open. The build, the contract boundary, the delta engine, the MCP
 surface and the HTTP transport are tested; `scripts/task-success.py` runs nine authored
 multi-step tasks — login, a three-step checkout, an ambiguous click, a re-render, a new tab —
-and passes **9/9**.
-Recording, WebMCP, webhooks, media emulation and extension loading were each verified
-against a real browser, and the authored multi-step task suite passes **9/9**.
+and passes **9/9**, and `scripts/corpus-test.py` passes **9/9** on the hard fixtures.
 </details>
+
+---
+
+## Repository
+
+| Path | What it is |
+|---|---|
+| [`contracts/`](contracts/) | The interfaces. What a browser, a mapper, an action must be. |
+| [`kernel/`](kernel/) | Wiring: dependencies, lifecycle, registration. |
+| [`plugins/`](plugins/) | Every capability — the browser, the mapper, the actions, the protocols, the observers. |
+| [`apps/cli/`](apps/cli/) | The binary, and the demo. |
+| [`sdk/`](sdk/) | The Go SDK. |
+| [`docs/`](docs/) | The guides and the website. |
+| [`deploy/`](deploy/) | Kubernetes, Railway, and a compose file with a Chrome sidecar. |
+| [`scripts/`](scripts/) | The tests, the corpus, and the generators for the artwork. |
+
+---
+
+## Citation
+
+```bibtex
+@software{openwebhands,
+  title  = {OpenWebHands: a browser layer for AI agents},
+  author = {Amrito Kundu},
+  year   = {2026},
+  url    = {https://github.com/AMRITO-KUNDU/openwebhands},
+  note   = {Apache-2.0}
+}
+```
 
 ## Contributing
 
