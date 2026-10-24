@@ -3,13 +3,23 @@
 {$SITE_DOMAIN} {
 	encode zstd gzip
 
-	# The MCP endpoint and the four account routes.
-	handle /signup* { reverse_proxy signup:8787 }
-	handle /me     { reverse_proxy signup:8787 }
-	handle /rotate { reverse_proxy signup:8787 }
-	handle /usage  { reverse_proxy signup:8787 }
-	handle /healthz { reverse_proxy signup:8787 }
+	# The dashboard, the accounts, and the versioned API all live on the cloud container.
+	# Note: /mcp, /live, /events, /ask, /answer and /devtools are NOT listed here, so
+	# they fall through to the engine below — which is where they belong. The cloud
+	# never sits in the path of a browser action.
+	handle /dashboard* { reverse_proxy cloud:8787 }
+	handle /logo.svg   { reverse_proxy cloud:8787 }
+	handle /signup*    { reverse_proxy cloud:8787 }
+	handle /me         { reverse_proxy cloud:8787 }
+	handle /rotate     { reverse_proxy cloud:8787 }
+	handle /revoke     { reverse_proxy cloud:8787 }
+	handle /usage      { reverse_proxy cloud:8787 }
+	handle /keys       { reverse_proxy cloud:8787 }
+	handle /sessions   { reverse_proxy cloud:8787 }
+	handle /v3/*       { reverse_proxy cloud:8787 }
+	handle /healthz    { reverse_proxy cloud:8787 }
 
+	# The product itself, straight to the engine.
 	handle {
 		reverse_proxy openwebhands:8080 {
 			# /live is MJPEG and /events is SSE. A buffering proxy makes both look
