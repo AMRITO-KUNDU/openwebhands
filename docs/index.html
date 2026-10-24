@@ -4,324 +4,149 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>OpenWebHands — the browser layer for AI agents</title>
-<meta name="description" content="Describe a page once. Every look after that reports only what changed, so an agent's context stops growing with its steps. One binary, no runtime, no cloud account, no API key.">
-<style>
-  :root{
-    --ink:#0B1220; --ink2:#0E1726; --card:#101B2E; --line:#1E2C44; --line2:#233049;
-    --txt:#E6EDF3; --mut:#9FB0C3; --faint:#5B6B86;
-    --teal:#2DD4BF; --blue:#38BDF8; --amber:#F59E0B;
-    --sans:ui-sans-serif,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;
-    --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
-  }
-  *{box-sizing:border-box}
-  html{scroll-behavior:smooth}
-  body{margin:0;background:var(--ink);color:var(--txt);font-family:var(--sans);
-       -webkit-font-smoothing:antialiased;line-height:1.55}
-  a{color:inherit;text-decoration:none}
-  .wrap{max-width:1120px;margin:0 auto;padding:0 24px}
-  .grad{background:linear-gradient(90deg,var(--teal),var(--blue));-webkit-background-clip:text;
-        background-clip:text;color:transparent}
-
-  /* nav */
-  nav{position:sticky;top:0;z-index:20;background:rgba(11,18,32,.82);backdrop-filter:blur(12px);
-      border-bottom:1px solid var(--line)}
-  nav .wrap{display:flex;align-items:center;gap:28px;height:62px}
-  nav .brand{display:flex;align-items:center;gap:10px;font-weight:700;letter-spacing:-.3px}
-  nav .brand .mark{width:22px;height:22px;border-radius:6px;background:linear-gradient(135deg,var(--teal),var(--blue))}
-  nav .links{display:flex;gap:22px;margin-left:8px;font-size:14px;color:var(--mut)}
-  nav .links a:hover{color:var(--txt)}
-  nav .cta{margin-left:auto;display:flex;gap:10px;align-items:center}
-  @media(max-width:820px){nav .links{display:none}}
-
-  .btn{display:inline-flex;align-items:center;gap:8px;border-radius:10px;padding:9px 16px;
-       font-size:14px;font-weight:600;border:1px solid var(--line2);transition:.15s}
-  .btn:hover{border-color:#2f4a6b}
-  .btn.primary{background:linear-gradient(135deg,var(--teal),var(--blue));color:#04121a;border:0}
-  .btn.ghost{color:var(--mut)}
-  .btn.ghost:hover{color:var(--txt);border-color:#2f4a6b}
-
-  /* hero */
-  header{padding:84px 0 40px;text-align:center;position:relative;overflow:hidden}
-  header:before{content:"";position:absolute;inset:-40% 30% auto;height:520px;
-    background:radial-gradient(closest-side,rgba(45,212,191,.16),transparent);pointer-events:none}
-  h1{font-size:clamp(38px,6vw,68px);line-height:1.03;letter-spacing:-2px;margin:0 0 18px;font-weight:800}
-  .sub{font-size:clamp(16px,2vw,20px);color:var(--mut);max-width:720px;margin:0 auto 30px}
-  .hero-cta{display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin-bottom:14px}
-  .tiny{font-size:13px;color:var(--faint)}
-
-  /* terminal-ish install box */
-  .cmd{margin:26px auto 0;max-width:720px;background:var(--ink2);border:1px solid var(--line2);
-       border-radius:12px;padding:14px 16px;text-align:left;font-family:var(--mono);font-size:13.5px;
-       color:var(--mut);display:flex;gap:12px;align-items:center}
-  .cmd code{color:var(--txt);overflow-x:auto;white-space:nowrap;flex:1}
-  .cmd .dollar{color:var(--teal)}
-
-  /* proof strip */
-  .proof{padding:36px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line);
-         margin-top:56px}
-  .proof .wrap{display:flex;gap:40px;justify-content:center;flex-wrap:wrap;color:var(--faint);
-                font-size:13.5px;letter-spacing:.2px}
-  .proof span{color:var(--mut)}
-
-  /* sections */
-  section{padding:76px 0}
-  .kicker{font-family:var(--mono);font-size:12px;letter-spacing:2px;text-transform:uppercase;
-          color:var(--teal);margin:0 0 14px}
-  h2{font-size:clamp(26px,3.6vw,40px);letter-spacing:-1px;margin:0 0 16px;font-weight:750;line-height:1.1}
-  h3{font-size:18px;margin:0 0 8px;font-weight:650}
-  p.lead{color:var(--mut);font-size:17px;max-width:760px;margin:0 0 34px}
-
-  .grid{display:grid;gap:18px}
-  .g3{grid-template-columns:repeat(3,1fr)}
-  .g2{grid-template-columns:repeat(2,1fr)}
-  @media(max-width:900px){.g3,.g2{grid-template-columns:1fr}}
-
-  .card{background:var(--card);border:1px solid var(--line2);border-radius:16px;padding:22px}
-  .card p{color:var(--mut);font-size:14.5px;margin:0}
-  .card .ico{width:30px;height:30px;border-radius:9px;background:rgba(45,212,191,.12);
-             border:1px solid rgba(45,212,191,.25);margin-bottom:14px;display:grid;place-items:center;
-             color:var(--teal);font-family:var(--mono);font-size:14px}
-
-  /* big stats, the way a proof section should look */
-  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:0;border:1px solid var(--line2);
-         border-radius:16px;overflow:hidden;background:var(--card)}
-  @media(max-width:900px){.stats{grid-template-columns:repeat(2,1fr)}}
-  .stat{padding:26px 22px;border-right:1px solid var(--line2)}
-  .stat:last-child{border-right:0}
-  @media(max-width:900px){.stat:nth-child(2){border-right:0}}
-  .stat b{display:block;font-size:34px;letter-spacing:-1.4px;font-weight:800;line-height:1.1}
-  .stat small{display:block;color:var(--faint);font-size:12.5px;margin-top:8px}
-
-  .shot{border:1px solid var(--line2);border-radius:16px;overflow:hidden;background:var(--card)}
-  .shot img{display:block;width:100%}
-
-  /* code block */
-  pre{background:var(--ink2);border:1px solid var(--line2);border-radius:14px;padding:18px 20px;
-      overflow-x:auto;font-family:var(--mono);font-size:13.5px;color:var(--mut);margin:0}
-  pre .c{color:var(--faint)}
-  pre .k{color:var(--teal)}
-  pre .s{color:var(--blue)}
-
-  table{width:100%;border-collapse:collapse;font-size:14.5px}
-  th,td{text-align:left;padding:12px 14px;border-bottom:1px solid var(--line2)}
-  th{color:var(--faint);font-weight:600;font-size:12.5px;text-transform:uppercase;letter-spacing:.6px}
-  td{color:var(--mut)}
-  td:first-child{color:var(--txt)}
-  .num{text-align:right;font-family:var(--mono)}
-
-  details{border:1px solid var(--line2);border-radius:12px;background:var(--card);
-          padding:16px 18px;margin-bottom:10px}
-  details summary{cursor:pointer;font-weight:600;font-size:15.5px;list-style:none}
-  details summary::-webkit-details-marker{display:none}
-  details summary:before{content:"+";color:var(--teal);font-family:var(--mono);margin-right:10px}
-  details[open] summary:before{content:"–"}
-  details p{color:var(--mut);font-size:14.5px;margin:12px 0 0}
-
-  footer{border-top:1px solid var(--line);padding:56px 0 40px;color:var(--faint);font-size:14px}
-  footer .cols{display:grid;grid-template-columns:repeat(4,1fr);gap:28px;margin-bottom:36px}
-  @media(max-width:900px){footer .cols{grid-template-columns:repeat(2,1fr)}}
-  footer h4{color:var(--mut);font-size:12.5px;text-transform:uppercase;letter-spacing:1px;margin:0 0 12px}
-  footer a{display:block;padding:4px 0}
-  footer a:hover{color:var(--txt)}
-  .fin{display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap;
-       border-top:1px solid var(--line);padding-top:24px}
-</style>
+<meta name="description" content="Describe a page once. Every look after that reports only what changed.">
+<link rel="stylesheet" href="style.css">
 </head>
 <body>
+<nav><div class="wrap">
+  <a class="brand" href="index.html"><span class="mark"></span>OpenWebHands</a>
+  <div class="links"><a href="product.html">Product</a><a href="solutions.html">Solutions</a><a href="showcase.html">Showcase</a><a href="resources.html">Resources</a><a href="pricing.html">Pricing</a><a href="index.html#docs">Docs</a></div>
+  <div class="right">
+    <a class="btn plain" href="https://github.com/AMRITO-KUNDU/openwebhands">GitHub</a>
+    <a class="btn primary" href="index.html#install">Start for free</a>
+  </div>
+</div></nav>
 
-<nav>
-  <div class="wrap">
-    <a class="brand" href="#top"><span class="mark"></span>OpenWebHands</a>
-    <div class="links">
-      <a href="#why">Why</a>
-      <a href="#benchmarks">Benchmarks</a>
-      <a href="#features">Features</a>
-      <a href="#quickstart">Quickstart</a>
-      <a href="#deploy">Deploy</a>
-      <a href="#faq">FAQ</a>
+<header><div class="wrap">
+  <h1>Your agent reads the page.<br>Once.</h1>
+  <p class="sub">Every browser tool re-sends the whole page on every step.
+     OpenWebHands describes it once, then reports only what changed — so context stops
+     growing with the square of the steps.</p>
+  <div class="cta">
+    <a class="btn primary" href="#install">Start for free</a>
+    <a class="btn outline" href="showcase.html">See the benchmarks</a>
+  </div>
+  <p class="tiny" style="margin-top:18px">Apache-2.0 · one binary · no runtime · no cloud account · no API key</p>
+</div></header>
+
+<div class="wrap"><div class="shot"><img src="assets/benchmark.svg" alt="OpenWebHands against four rivals: payload per look on four sites"></div></div>
+
+<div class="wrap"><div class="names">
+  <span>Works with</span><span>Claude Code</span><span>Codex</span><span>Cursor</span>
+  <span>Hermes</span><span>MCP</span><span>CLI</span><span>Go SDK</span>
+</div></div>
+
+<section id="why"><div class="wrap">
+  <div class="split">
+    <div class="txt">
+      <p class="kicker">The one idea</p>
+      <h2>The page is paid for once, not once per step.</h2>
+      <p class="lead">A second look at <code>github.com/torvalds/linux</code> costs
+        <strong>605 characters instead of 36,853</strong> — 61× smaller, because nothing
+        had changed. That is the whole product, and it is measured rather than asserted.</p>
     </div>
-    <div class="cta">
-      <a class="btn ghost" href="https://github.com/AMRITO-KUNDU/openwebhands">GitHub</a>
-      <a class="btn primary" href="#quickstart">Get started</a>
+    <div class="shot"><img src="assets/demo.gif" alt="The demo: open a page, describe it, describe it again for 605 characters"></div>
+  </div>
+  <div class="stats">
+    <div class="stat"><b>61×</b><small>smaller on a second look, unchanged page</small></div>
+    <div class="stat"><b>45.9×</b><small>smaller than Playwright MCP on Wikipedia</small></div>
+    <div class="stat"><b>13</b><small>tools in the default MCP surface</small></div>
+    <div class="stat"><b>0</b><small>secrets in the payload, on a page with a card field</small></div>
+  </div>
+</div></section>
+
+<section><div class="wrap">
+  <div class="split rev">
+    <div class="txt">
+      <p class="kicker">Perception</p>
+      <h2>See what your agent can act on.</h2>
+      <p class="lead">The page in reading order: what each element is, its state, and what it
+        will do — in words rather than syntax. Compact mode returns only the things you can
+        act on, one line each.</p>
     </div>
+    <div class="shot"><img src="assets/demo.gif" alt="A page described as structure"></div>
   </div>
-</nav>
+</div></section>
 
-<header id="top">
-  <div class="wrap">
-    <h1>Your agent reads the page.<br><span class="grad">Once.</span></h1>
-    <p class="sub">Every browser tool re-sends the whole page on every step. OpenWebHands
-      describes it once, then reports only what changed — so context stops growing with
-      the square of the steps.</p>
-    <div class="hero-cta">
-      <a class="btn primary" href="#quickstart">Get started</a>
-      <a class="btn ghost" href="https://github.com/AMRITO-KUNDU/openwebhands">Star on GitHub</a>
-    </div>
-    <p class="tiny">Apache-2.0 · one binary · no runtime · no cloud account · no API key</p>
-    <div class="cmd"><span class="dollar">$</span><code>curl -fsSL https://raw.githubusercontent.com/AMRITO-KUNDU/openwebhands/master/install.sh | sh</code></div>
+<section><div class="wrap">
+  <p class="kicker">Actions</p>
+  <h2>Anything you can do in a browser, your agent can too.</h2>
+  <p class="lead">Act on elements by name, not by pixels — so a redesign does not break the
+    flow.</p>
+  <div class="grid g3">
+    <div class="card"><div class="n">01</div><h3>Click by name</h3><p><code>click "Sign in"</code>. No ref to carry between calls, and an ambiguous name is refused rather than guessed.</p></div>
+    <div class="card"><div class="n">02</div><h3>Fill and submit</h3><p>Forms, file uploads, downloads, keyboard chords, and a form that only submits on a keystroke.</p></div>
+    <div class="card"><div class="n">03</div><h3>Hover, drag, scroll</h3><p>A menu that opens on hover, a slider you drag, the part of the page below the fold.</p></div>
+    <div class="card"><div class="n">04</div><h3>Read and see</h3><p>The readable text, or an annotated PNG with every actionable element boxed and labelled.</p></div>
+    <div class="card"><div class="n">05</div><h3>Clear challenges</h3><p>A Cloudflare interstitial, or a reCAPTCHA / hCaptcha / Turnstile checkbox — no solver account needed.</p></div>
+    <div class="card"><div class="n">06</div><h3>Hand off to a person</h3><p>When something needs a human it asks, with a live crop of the QR or code field, rather than pretending.</p></div>
   </div>
-</header>
+</div></section>
 
-<div class="proof">
-  <div class="wrap">
-    <div><span>Works with</span></div>
-    <div>Claude Code</div><div>Codex</div><div>Cursor</div><div>Hermes</div>
-    <div><span>·</span></div>
-    <div>MCP</div><div>CLI</div><div>Go SDK</div>
+<div class="band"><div class="wrap">
+  <h2>Zero setup. Real results.</h2>
+  <p>One binary, a Chrome, and a command. No account, no cloud, nothing reaching out.</p>
+  <div class="cta" style="margin-top:26px">
+    <a class="btn" style="background:#fff;color:var(--accent)" href="#install">Start for free</a>
+    <a class="btn outline" style="border-color:rgba(255,255,255,.5);color:#fff" href="product.html">How it works</a>
   </div>
-</div>
+</div></div>
 
-<section id="why">
-  <div class="wrap">
-    <p class="kicker">The one idea</p>
-    <h2>The page is paid for once,<br>not once per step.</h2>
-    <p class="lead">A second look at <code>github.com/torvalds/linux</code> costs 605
-      characters instead of 36,853 — 61× smaller, because nothing had changed. That is the
-      entire product, and it is measured rather than asserted.</p>
-    <div class="stats">
-      <div class="stat"><b class="grad">61×</b><small>smaller on a second look, unchanged page</small></div>
-      <div class="stat"><b class="grad">45.9×</b><small>smaller than Playwright MCP on Wikipedia</small></div>
-      <div class="stat"><b class="grad">13</b><small>tools in the default MCP surface</small></div>
-      <div class="stat"><b class="grad">0</b><small>secrets in the payload, on a page with a card field</small></div>
-    </div>
-  </div>
-</section>
+<section id="benchmarks"><div class="wrap">
+  <p class="kicker">Benchmarks</p>
+  <h2>Four sites, five rivals, one browser.</h2>
+  <p class="lead">Each tool was driven over its own protocol on the same Chrome at the same
+    viewport. None of them needed an LLM — a page description is made by the browser layer,
+    and that is the layer under test.</p>
+  <table>
+    <thead><tr><th>site</th><th class="num">OpenWebHands</th><th class="num">browser-use</th><th class="num">public-browser</th><th class="num">Chrome DevTools MCP</th><th class="num">Playwright MCP</th></tr></thead>
+    <tbody>
+      <tr><td>google.com</td><td class="num">1,849</td><td class="num">1,140</td><td class="num">2,832</td><td class="num">3,390</td><td class="num">4,095</td></tr>
+      <tr><td>bing.com</td><td class="num">1,701</td><td class="num">2,648</td><td class="num">1,940</td><td class="num">2,434</td><td class="num">5,745</td></tr>
+      <tr><td>wikipedia.org</td><td class="num">2,987</td><td class="num">9,762</td><td class="num">6,912</td><td class="num">108,548</td><td class="num">137,095</td></tr>
+      <tr><td>github.com</td><td class="num">4,769</td><td class="num">3,586</td><td class="num">6,982</td><td class="num">22,280</td><td class="num">48,045</td></tr>
+    </tbody>
+  </table>
+  <p class="tiny" style="margin-top:18px">Payload per look, in characters. Lower is better. One sample
+    per site; live pages move. Every server got one warm-up navigation before measuring.</p>
+</div></section>
 
-<section id="benchmarks">
-  <div class="wrap">
-    <p class="kicker">Benchmarks</p>
-    <h2>Four sites, five rivals, one browser.</h2>
-    <p class="lead">Each tool was driven over its own protocol on the same Chrome at the
-      same viewport. None of them needed an LLM — a page description is made by the browser
-      layer, and that is the layer under test.</p>
-    <div class="shot"><img src="../assets/benchmark.svg" alt="OpenWebHands against four rivals: payload per look on four sites"></div>
-    <div style="height:26px"></div>
-    <table>
-      <thead><tr><th>site</th><th class="num">OpenWebHands</th><th class="num">browser-use</th><th class="num">public-browser</th><th class="num">Chrome DevTools MCP</th><th class="num">Playwright MCP</th></tr></thead>
-      <tbody>
-        <tr><td>google.com</td><td class="num">1,849</td><td class="num">1,140</td><td class="num">2,832</td><td class="num">3,390</td><td class="num">4,095</td></tr>
-        <tr><td>bing.com</td><td class="num">1,701</td><td class="num">2,648</td><td class="num">1,940</td><td class="num">2,434</td><td class="num">5,745</td></tr>
-        <tr><td>wikipedia.org</td><td class="num">2,987</td><td class="num">9,762</td><td class="num">6,912</td><td class="num">108,548</td><td class="num">137,095</td></tr>
-        <tr><td>github.com</td><td class="num">4,769</td><td class="num">3,586</td><td class="num">6,982</td><td class="num">22,280</td><td class="num">48,045</td></tr>
-      </tbody>
-    </table>
-    <p class="tiny" style="margin-top:18px">Payload per look, in characters. Lower is better.
-      One sample per site; live pages move. Every server got one warm-up navigation before
-      measuring, because a cold browser renders nothing on its first navigate.</p>
-  </div>
-</section>
-
-<section id="features">
-  <div class="wrap">
-    <p class="kicker">What it does</p>
-    <h2>Everything a browser needs. Nothing it doesn't.</h2>
-    <p class="lead">It is a browser layer, not an agent. Your agent decides; OpenWebHands
-      perceives and acts.</p>
-    <div class="grid g3">
-      <div class="card"><div class="ico">01</div><h3>Perceives</h3><p>The page in reading order — what each element is, its state, and what it will do, in words rather than syntax.</p></div>
-      <div class="card"><div class="ico">02</div><h3>Acts by name</h3><p><code>click "Sign in"</code>. No ref to carry between calls, and an ambiguous name is refused rather than guessed.</p></div>
-      <div class="card"><div class="ico">03</div><h3>Hover, drag, scroll, type</h3><p>A menu that opens on hover, a slider you drag, the part below the fold, keyboard chords and forms.</p></div>
-      <div class="card"><div class="ico">04</div><h3>Runs the page's own tools</h3><p>WebMCP: what a site exposes to agents through <code>navigator.modelContext</code>.</p></div>
-      <div class="card"><div class="ico">05</div><h3>Clears the common challenges</h3><p>A Cloudflare interstitial, or a reCAPTCHA / hCaptcha / Turnstile checkbox — no solver account needed.</p></div>
-      <div class="card"><div class="ico">06</div><h3>Records and reports</h3><p>Session recording to MP4, signed webhook POSTs on every action, an SSE stream, and a live view.</p></div>
-      <div class="card"><div class="ico">07</div><h3>Emulates the device</h3><p>Viewport, locale, timezone, geolocation, colour scheme, reduced-motion, CPU and network throttling.</p></div>
-      <div class="card"><div class="ico">08</div><h3>Hands off to a person</h3><p>When something needs a human it asks — with a live crop of the QR or code field — rather than pretending.</p></div>
-      <div class="card"><div class="ico">09</div><h3>Self-hosted by default</h3><p>No account, no telemetry, no license check. Nothing reaches out, which is why it works air-gapped.</p></div>
-    </div>
-  </div>
-</section>
-
-<section id="quickstart">
-  <div class="wrap">
-    <p class="kicker">Quickstart</p>
-    <h2>Three doors, one engine.</h2>
-    <div class="grid g3">
-      <div class="card">
-        <h3>MCP server</h3>
-        <p style="margin-bottom:14px">You have an agent that speaks MCP.</p>
-        <pre><span class="c"># write a config and print a paste-ready client config</span>
-<span class="k">openwebhands</span> init
-<span class="k">openwebhands</span> start</pre>
-      </div>
-      <div class="card">
-        <h3>CLI</h3>
-        <p style="margin-bottom:14px">Drive it from a shell or a script.</p>
-        <pre><span class="k">openwebhands</span> demo
-<span class="k">openwebhands</span> open <span class="s">https://example.com</span>
-<span class="k">openwebhands</span> look
-<span class="k">openwebhands</span> click --target <span class="s">"Sign in"</span></pre>
-      </div>
-      <div class="card">
-        <h3>Go SDK</h3>
-        <p style="margin-bottom:14px">Build the engine into something.</p>
-        <pre><span class="k">import</span> <span class="s">"openwebhands/contracts"</span></pre>
+<section id="install"><div class="wrap">
+  <div class="split">
+    <div class="txt">
+      <p class="kicker">Install</p>
+      <h2>One command. No toolchain.</h2>
+      <p class="lead">Downloads the prebuilt binary, verifies the published checksum, and stops
+        if it does not match. It needs Chrome or Chromium on the machine, and that is the whole
+        dependency list.</p>
+      <div class="cta" style="justify-content:flex-start;margin-top:26px">
+        <a class="btn primary" href="resources.html#deploy">Deploy it</a>
+        <a class="btn outline" href="https://github.com/AMRITO-KUNDU/openwebhands">Read the source</a>
       </div>
     </div>
+    <div><pre><span class="c"># Linux, amd64 or arm64. Verifies the checksum.</span>
+curl -fsSL https://raw.githubusercontent.com/AMRITO-KUNDU/openwebhands/master/install.sh | sh</pre></div>
   </div>
-</section>
+</div></section>
 
-<section id="deploy">
-  <div class="wrap">
-    <p class="kicker">Deploy</p>
-    <h2>One binary. It runs where you run things.</h2>
-    <p class="lead">Start with the unauthenticated edition on a free tier, then add the token,
-      then the dashboard. <a class="grad" href="../DEPLOY.md">The step-by-step guide →</a></p>
-    <div class="grid g2">
-      <div class="card"><h3>Free, in five minutes</h3><p>One Docker image with a Chrome sidecar. Railway, Render, Fly and a VPS all work on their free or cheapest tier.</p></div>
-      <div class="card"><h3>Then lock it down</h3><p>Set <code>OPENWEBHANDS_HTTP_TOKEN</code>, and <code>/mcp</code> requires it. <code>/healthz</code> and <code>/readyz</code> stay open for the platform.</p></div>
-    </div>
+<section id="docs"><div class="wrap">
+  <p class="kicker">Documentation</p>
+  <h2>Everything, on one page each.</h2>
+  <div class="grid g3">
+    <a class="card" href="product.html"><h3>Product</h3><p>The engine, perception, actions, recording, and the plugin architecture.</p></a>
+    <a class="card" href="solutions.html"><h3>Solutions</h3><p>Research, forms and checkout, testing, authenticated work, data extraction.</p></a>
+    <a class="card" href="integrations.html"><h3>Integrations</h3><p>MCP server, CLI, Go SDK, WebMCP, and webhooks.</p></a>
+    <a class="card" href="comparisons.html"><h3>Comparisons</h3><p>Against Playwright MCP, Chrome DevTools MCP, browser-use and public-browser.</p></a>
+    <a class="card" href="resources.html"><h3>Resources</h3><p>Guides, deployment, the changelog, and the security policy.</p></a>
+    <a class="card" href="showcase.html"><h3>Showcase</h3><p>The demo, the benchmarks, and what people run.</p></a>
   </div>
-</section>
-
-<section id="faq">
-  <div class="wrap">
-    <p class="kicker">FAQ</p>
-    <h2>Questions people actually ask.</h2>
-    <details><summary>Do I need an API key or a cloud account?</summary><p>No. There is no account, no telemetry and no license check, which is why it works air-gapped. You need Chrome or Chromium on the machine, and that is the entire dependency list.</p></details>
-    <details><summary>Does it own the agent loop?</summary><p>No, and it is enforced by a test rather than by intention. There is no planner, no autonomous task runner, no built-in model. Your agent decides; OpenWebHands perceives and acts.</p></details>
-    <details><summary>How does it handle CAPTCHAs?</summary><p>It clears the two kinds that clear without an account: a Cloudflare interstitial by giving it time, and a reCAPTCHA / hCaptcha / Turnstile checkbox by clicking it with a real pointer. For an image grid, it uses a solver account if you supplied one, and otherwise hands it to a person. No bespoke bypass, and no proxy network.</p></details>
-    <details><summary>Why is the payload smaller, exactly?</summary><p>Because a look after the first reports only the difference. The first look is not small — we describe the whole page once. The saving is that the page is paid for once instead of once per step.</p></details>
-    <details><summary>Is it production-ready?</summary><p>Pre-1.0 and built in the open. The task suite passes 9/9 and the hard-fixture corpus passes 9/9. <code>DEPLOY.md</code> covers the rest.</p></details>
+</div></section>
+<footer><div class="wrap">
+  <div class="wordmark">OpenWebHands</div>
+  <div class="cols"><div><h4>Product</h4><a href="product.html#engine">The engine</a><a href="product.html#perception">Perception</a><a href="product.html#actions">Actions</a><a href="product.html#recording">Recording</a><a href="product.html#plugins">Plugin architecture</a></div><div><h4>Integrations</h4><a href="integrations.html#mcp">MCP server</a><a href="integrations.html#cli">CLI</a><a href="integrations.html#sdk">Go SDK</a><a href="integrations.html#webmcp">WebMCP</a><a href="integrations.html#webhooks">Webhooks</a></div><div><h4>Resources</h4><a href="resources.html#docs">Documentation</a><a href="index.html#benchmarks">Benchmarks</a><a href="resources.html#changelog">Changelog</a><a href="resources.html#deploy">Deployment</a><a href="resources.html#security">Security</a></div><div><h4>Solutions</h4><a href="solutions.html#research">Research</a><a href="solutions.html#forms">Forms and checkout</a><a href="solutions.html#testing">Testing and QA</a><a href="solutions.html#auth">Authenticated work</a><a href="solutions.html#data">Data extraction</a></div><div><h4>Showcase</h4><a href="showcase.html#demo">The demo</a><a href="showcase.html#benchmarks">Benchmarks</a><a href="showcase.html#runs">What people run</a></div><div><h4>Company</h4><a href="company.html">About</a><a href="https://github.com/AMRITO-KUNDU/openwebhands/blob/master/LICENSE">License</a><a href="https://github.com/AMRITO-KUNDU/openwebhands/blob/master/CONTRIBUTING.md">Contributing</a><a href="https://github.com/AMRITO-KUNDU/openwebhands/blob/master/SECURITY.md">Security</a><a href="company.html#contact">Contact</a></div><div><h4>Connect</h4><a href="https://github.com/AMRITO-KUNDU/openwebhands">GitHub</a><a href="https://github.com/AMRITO-KUNDU/openwebhands/issues">Issues</a><a href="https://github.com/AMRITO-KUNDU/openwebhands/discussions">Discussions</a></div><div><h4>Comparisons</h4><a href="comparisons.html#playwright">vs Playwright MCP</a><a href="comparisons.html#devtools">vs Chrome DevTools MCP</a><a href="comparisons.html#browser-use">vs browser-use</a><a href="comparisons.html#public-browser">vs public-browser</a></div></div>
+  <div class="fin">
+    <div>The agent brings the judgement. OpenWebHands brings the hands.</div>
+    <div>Apache-2.0 · © 2026 Amrito Kundu</div>
   </div>
-</section>
-
-<section>
-  <div class="wrap" style="text-align:center">
-    <h2>The open-source browser layer. Apache-2.0.</h2>
-    <p class="lead" style="margin:0 auto 28px">One binary, no runtime, no cloud account, no API key.</p>
-    <div class="hero-cta">
-      <a class="btn primary" href="https://github.com/AMRITO-KUNDU/openwebhands">Get started</a>
-      <a class="btn ghost" href="../README.md">Read the README</a>
-    </div>
-  </div>
-</section>
-
-<footer>
-  <div class="wrap">
-    <div class="cols">
-      <div>
-        <h4>Product</h4>
-        <a href="#why">Why</a><a href="#benchmarks">Benchmarks</a><a href="#features">Features</a><a href="#quickstart">Quickstart</a>
-      </div>
-      <div>
-        <h4>Docs</h4>
-        <a href="../DEPLOY.md">Deploy</a><a href="../PLUGINS.md">Plugins</a><a href="../API.md">API</a><a href="../DEVELOPMENT.md">Development</a>
-      </div>
-      <div>
-        <h4>Project</h4>
-        <a href="https://github.com/AMRITO-KUNDU/openwebhands">GitHub</a><a href="../CONTRIBUTING.md">Contributing</a><a href="../SECURITY.md">Security</a><a href="../LICENSE">License</a>
-      </div>
-      <div>
-        <h4>More</h4>
-        <a href="../RUNBOOK.md">Runbook</a><a href="../RESILIENCE.md">Resilience</a><a href="../AGENTS.md">For coding agents</a><a href="../CHANGELOG.md">Changelog</a>
-      </div>
-    </div>
-    <div class="fin">
-      <div>The agent brings the judgement. OpenWebHands brings the hands.</div>
-      <div>Apache-2.0 · © 2026 Amrito Kundu</div>
-    </div>
-  </div>
-</footer>
-
-</body>
-</html>
+</div></footer>
+</body></html>

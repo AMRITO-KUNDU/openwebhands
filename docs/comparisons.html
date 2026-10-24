@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Comparisons — OpenWebHands</title>
+<meta name="description" content="Against Playwright MCP, Chrome DevTools MCP, browser-use and public-browser.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<nav><div class="wrap">
+  <a class="brand" href="index.html"><span class="mark"></span>OpenWebHands</a>
+  <div class="links"><a href="product.html">Product</a><a href="solutions.html">Solutions</a><a href="showcase.html">Showcase</a><a href="resources.html">Resources</a><a href="pricing.html">Pricing</a><a href="index.html#docs">Docs</a></div>
+  <div class="right">
+    <a class="btn plain" href="https://github.com/AMRITO-KUNDU/openwebhands">GitHub</a>
+    <a class="btn primary" href="index.html#install">Start for free</a>
+  </div>
+</div></nav>
+
+<header style="padding:72px 0 48px;text-align:left"><div class="wrap">
+  <p class="kicker">Comparisons</p>
+  <h1 style="font-size:clamp(32px,4.4vw,52px)">Where we win, and where they do.</h1>
+  <p class="lead">Measured in one sandbox, over each tool's own protocol, with no LLM involved.</p>
+</div></header>
+
+<section class="plain"><div class="wrap">
+  <p class="kicker">Comparisons</p><h2>Against the tools you would otherwise use.</h2>
+  <p class="lead">Every number here was measured in the same sandbox, on the same Chrome, at
+    the same viewport, over each tool's own protocol. None of them needed an LLM.</p>
+</div></section>
+<section id="playwright"><div class="wrap">
+  <div class="split"><div class="txt">
+    <p class="kicker">vs Playwright MCP</p><h2>45.9× smaller on a dense page.</h2>
+    <p class="lead">Playwright MCP returns the full accessibility snapshot on every call, so
+      context grows with the step count. On Wikipedia that is 137,095 characters against our
+      2,987.</p>
+  </div><div class="card"><h3>Where it wins</h3><p>It is faster to return one pre-built snapshot, and it drives Firefox and WebKit as well as Chrome.</p></div></div>
+</div></section>
+<section id="devtools"><div class="wrap">
+  <div class="split rev"><div class="txt">
+    <p class="kicker">vs Chrome DevTools MCP</p><h2>36.3× smaller, and no secrets in the payload.</h2>
+    <p class="lead">Chrome DevTools MCP is debugging-first: performance traces, heap snapshots,
+      Lighthouse. Excellent at that, and it sends the whole page every time.</p>
+  </div><div class="card"><h3>Where it wins</h3><p>It answers in 0.04s where we take 0.11s, because it returns one snapshot and we run the tree, the bounds pass and the delta.</p></div></div>
+</div></section>
+<section id="browser-use"><div class="wrap">
+  <div class="split"><div class="txt">
+    <p class="kicker">vs browser-use</p><h2>It owns the loop. We do not.</h2>
+    <p class="lead">browser-use is an agent: give it a goal and it plans. This is the layer an
+      agent drives. On Wikipedia our payload is 3.3× smaller; on google.com and github.com
+      theirs is smaller than ours.</p>
+  </div><div class="card"><h3>And one real difference</h3><p>Their payload contains a card number in full, in the attribute string. Ours contains no secret at all.</p></div></div>
+</div></section>
+<section id="public-browser"><div class="wrap">
+  <div class="split rev"><div class="txt">
+    <p class="kicker">vs public-browser</p><h2>A summary against the page.</h2>
+    <p class="lead">public-browser returns a downsampled view — 7,157 characters for a page we
+      describe in 36,853. It is a summary, and says so. We describe all of it once, and then
+      stop paying.</p>
+  </div><div class="card"><h3>Where it wins</h3><p>The first look, on a page you only ever visit once. Ours is cheaper from the second look onward.</p></div></div>
+</div></section>
+
+<footer><div class="wrap">
+  <div class="wordmark">OpenWebHands</div>
+  <div class="cols"><div><h4>Product</h4><a href="product.html#engine">The engine</a><a href="product.html#perception">Perception</a><a href="product.html#actions">Actions</a><a href="product.html#recording">Recording</a><a href="product.html#plugins">Plugin architecture</a></div><div><h4>Integrations</h4><a href="integrations.html#mcp">MCP server</a><a href="integrations.html#cli">CLI</a><a href="integrations.html#sdk">Go SDK</a><a href="integrations.html#webmcp">WebMCP</a><a href="integrations.html#webhooks">Webhooks</a></div><div><h4>Resources</h4><a href="resources.html#docs">Documentation</a><a href="index.html#benchmarks">Benchmarks</a><a href="resources.html#changelog">Changelog</a><a href="resources.html#deploy">Deployment</a><a href="resources.html#security">Security</a></div><div><h4>Solutions</h4><a href="solutions.html#research">Research</a><a href="solutions.html#forms">Forms and checkout</a><a href="solutions.html#testing">Testing and QA</a><a href="solutions.html#auth">Authenticated work</a><a href="solutions.html#data">Data extraction</a></div><div><h4>Showcase</h4><a href="showcase.html#demo">The demo</a><a href="showcase.html#benchmarks">Benchmarks</a><a href="showcase.html#runs">What people run</a></div><div><h4>Company</h4><a href="company.html">About</a><a href="https://github.com/AMRITO-KUNDU/openwebhands/blob/master/LICENSE">License</a><a href="https://github.com/AMRITO-KUNDU/openwebhands/blob/master/CONTRIBUTING.md">Contributing</a><a href="https://github.com/AMRITO-KUNDU/openwebhands/blob/master/SECURITY.md">Security</a><a href="company.html#contact">Contact</a></div><div><h4>Connect</h4><a href="https://github.com/AMRITO-KUNDU/openwebhands">GitHub</a><a href="https://github.com/AMRITO-KUNDU/openwebhands/issues">Issues</a><a href="https://github.com/AMRITO-KUNDU/openwebhands/discussions">Discussions</a></div><div><h4>Comparisons</h4><a href="comparisons.html#playwright">vs Playwright MCP</a><a href="comparisons.html#devtools">vs Chrome DevTools MCP</a><a href="comparisons.html#browser-use">vs browser-use</a><a href="comparisons.html#public-browser">vs public-browser</a></div></div>
+  <div class="fin">
+    <div>The agent brings the judgement. OpenWebHands brings the hands.</div>
+    <div>Apache-2.0 · © 2026 Amrito Kundu</div>
+  </div>
+</div></footer>
+</body></html>

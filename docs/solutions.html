@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Solutions — OpenWebHands</title>
+<meta name="description" content="Research, forms, testing, authenticated work and data extraction.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<nav><div class="wrap">
+  <a class="brand" href="index.html"><span class="mark"></span>OpenWebHands</a>
+  <div class="links"><a href="product.html">Product</a><a href="solutions.html" style="color:var(--ink);font-weight:600">Solutions</a><a href="showcase.html">Showcase</a><a href="resources.html">Resources</a><a href="pricing.html">Pricing</a><a href="index.html#docs">Docs</a></div>
+  <div class="right">
+    <a class="btn plain" href="https://github.com/AMRITO-KUNDU/openwebhands">GitHub</a>
+    <a class="btn primary" href="index.html#install">Start for free</a>
+  </div>
+</div></nav>
+
+<header style="padding:72px 0 48px;text-align:left"><div class="wrap">
+  <p class="kicker">Solutions</p>
+  <h1 style="font-size:clamp(32px,4.4vw,52px)">What people run it for.</h1>
+  <p class="lead">Five jobs, and the reason each one is cheaper here than it is elsewhere.</p>
+</div></header>
+
+<section class="plain" id="research"><div class="wrap">
+  <div class="split"><div class="txt">
+    <p class="kicker">Research</p><h2>Multi-page reading without the re-reading.</h2>
+    <p class="lead">A research agent visits the same page twice more often than anyone admits.
+      The second visit costs the difference, which on a dense page is a fraction of the first.</p>
+  </div><div class="card"><h3>What it looks like</h3><p>Wikipedia: 2,987 characters for us, 9,762 for browser-use, 137,095 for Playwright MCP.</p></div></div>
+</div></section>
+<section id="forms"><div class="wrap">
+  <div class="split rev"><div class="txt">
+    <p class="kicker">Forms and checkout</p><h2>Fill it, submit it, prove it landed.</h2>
+    <p class="lead">Every field is addressed by its visible name. A step that fails names the
+      step rather than the whole batch, and <code>assert</code> proves the state instead of
+      assuming it.</p>
+  </div><div class="card"><h3>Covered by the task suite</h3><p>Login, a three-step checkout, and an ambiguous click — all pass, 9/9.</p></div></div>
+</div></section>
+<section id="testing"><div class="wrap">
+  <div class="split"><div class="txt">
+    <p class="kicker">Testing and QA</p><h2>A browser that says what it is throwing.</h2>
+    <p class="lead">Console errors, failed requests and dialogs are surfaced rather than left
+      for the agent to notice. A page that throws will misbehave, and you find out now.</p>
+  </div><div class="card"><h3>Deterministic by construction</h3><p>Elements are addressed by name and role, so a class rename does not turn a passing test into a failing one.</p></div></div>
+</div></section>
+<section id="auth"><div class="wrap">
+  <div class="split rev"><div class="txt">
+    <p class="kicker">Authenticated work</p><h2>Sign in without leaking the secret.</h2>
+    <p class="lead">Values a field holds are redacted out of everything the model sees —
+      including the text child of the field, which is where a card number was still being read
+      from after the field itself had been cleared.</p>
+  </div><div class="card"><h3>And a real finding</h3><p>browser-use's payload contains a card number in full, in the attribute string. Ours contains no secret at all.</p></div></div>
+</div></section>
+<section id="data"><div class="wrap">
+  <div class="split"><div class="txt">
+    <p class="kicker">Data extraction</p><h2>The page as text, not as a DOM dump.</h2>
+    <p class="lead">The readable content a person would take away, or every node as an object
+      with its role, name, value, state, action and depth.</p>
+  </div><div class="card"><h3>Both, on request</h3><p><code>read</code> for the content, <code>objects</code> for the whole tree.</p></div></div>
+</div></section>
+
+<footer><div class="wrap">
+  <div class="wordmark">OpenWebHands</div>
+  <div class="cols"><div><h4>Product</h4><a href="product.html#engine">The engine</a><a href="product.html#perception">Perception</a><a href="product.html#actions">Actions</a><a href="product.html#recording">Recording</a><a href="product.html#plugins">Plugin architecture</a></div><div><h4>Integrations</h4><a href="integrations.html#mcp">MCP server</a><a href="integrations.html#cli">CLI</a><a href="integrations.html#sdk">Go SDK</a><a href="integrations.html#webmcp">WebMCP</a><a href="integrations.html#webhooks">Webhooks</a></div><div><h4>Resources</h4><a href="resources.html#docs">Documentation</a><a href="index.html#benchmarks">Benchmarks</a><a href="resources.html#changelog">Changelog</a><a href="resources.html#deploy">Deployment</a><a href="resources.html#security">Security</a></div><div><h4>Solutions</h4><a href="solutions.html#research">Research</a><a href="solutions.html#forms">Forms and checkout</a><a href="solutions.html#testing">Testing and QA</a><a href="solutions.html#auth">Authenticated work</a><a href="solutions.html#data">Data extraction</a></div><div><h4>Showcase</h4><a href="showcase.html#demo">The demo</a><a href="showcase.html#benchmarks">Benchmarks</a><a href="showcase.html#runs">What people run</a></div><div><h4>Company</h4><a href="company.html">About</a><a href="https://github.com/AMRITO-KUNDU/openwebhands/blob/master/LICENSE">License</a><a href="https://github.com/AMRITO-KUNDU/openwebhands/blob/master/CONTRIBUTING.md">Contributing</a><a href="https://github.com/AMRITO-KUNDU/openwebhands/blob/master/SECURITY.md">Security</a><a href="company.html#contact">Contact</a></div><div><h4>Connect</h4><a href="https://github.com/AMRITO-KUNDU/openwebhands">GitHub</a><a href="https://github.com/AMRITO-KUNDU/openwebhands/issues">Issues</a><a href="https://github.com/AMRITO-KUNDU/openwebhands/discussions">Discussions</a></div><div><h4>Comparisons</h4><a href="comparisons.html#playwright">vs Playwright MCP</a><a href="comparisons.html#devtools">vs Chrome DevTools MCP</a><a href="comparisons.html#browser-use">vs browser-use</a><a href="comparisons.html#public-browser">vs public-browser</a></div></div>
+  <div class="fin">
+    <div>The agent brings the judgement. OpenWebHands brings the hands.</div>
+    <div>Apache-2.0 · © 2026 Amrito Kundu</div>
+  </div>
+</div></footer>
+</body></html>
