@@ -1,284 +1,149 @@
-#!/bin/bash
-# openwebhands One-Click Installer
-# Works on: Linux, macOS, Windows (WSL/WSL2)
-# This script automates the setup of openwebhands
+#!/bin/sh
+# openwebhands installer — one command, no toolchain.
+#
+#   curl -fsSL https://raw.githubusercontent.com/AMRITO-KUNDU/openwebhands/master/install.sh | sh
+#
+# Downloads the prebuilt binary for this platform from the latest release. It does
+# not install Go, clone the repository, or build anything: a stranger's first
+# command should not require a compiler, and the previous version of this script
+# asked for one (it fetched a Go toolchain and built from source), which is a
+# barrier most people close the tab on.
+#
+# Env:
+#   OPENWEBHANDS_VERSION   a tag like v0.1.0. Default: the latest release.
+#   OPENWEBHANDS_BIN_DIR   where to put it. Default: ~/.local/bin, or /usr/local/bin
+#                          when that is not writable and sudo is available.
+#   GITHUB_TOKEN           required while the repository is private, so the release
+#                          asset can be fetched. Not needed once it is public.
+set -eu
 
-set -e
+REPO="AMRITO-KUNDU/openwebhands"
+VERSION="${OPENWEBHANDS_VERSION:-}"
 
-# Colors for output
-RED='\033[0;31m'
-GREEN='\033[0;32m'
-YELLOW='\033[1;33m'
-BLUE='\033[0;34m'
-NC='\033[0m' # No Color
+say()  { printf '%s\n' "$*"; }
+die()  { printf 'error: %s\n' "$*" >&2; exit 1; }
 
-# Detect OS
-OS=""
-case "$(uname -s)" in
-    Linux*)     OS=linux ;;
-    Darwin*)    OS=mac ;;
-    CYGWIN*|MINGW32*|MSYS*|MINGW*) OS=windows ;;
-    *)          OS=unknown ;;
+# ---- what are we on ---------------------------------------------------------
+os=$(uname -s)
+case "$os" in
+  Linux)  goos=linux ;;
+  Darwin) goos=darwin ;;
+  MINGW*|MSYS*|CYGWIN*) goos=windows ;;
+  *) die "unsupported system: $os. Build from source instead: go build ./apps/cli" ;;
 esac
 
-echo -e "${BLUE}========================================${NC}"
-echo -e "${BLUE}  openwebhands One-Click Installer    ${NC}"
-echo -e "${BLUE}========================================${NC}"
-echo ""
+arch=$(uname -m)
+case "$arch" in
+  x86_64|amd64) goarch=amd64 ;;
+  arm64|aarch64) goarch=arm64 ;;
+  *) die "unsupported architecture: $arch" ;;
+esac
 
-# Check if running as root
-if [ "$EUID" -eq 0 ]; then
-    echo -e "${RED}❌ Please do not run as root. Use a regular user.${NC}"
-    exit 1
+# 32-bit ARM is not published; say so rather than downloading the wrong thing.
+asset="openwebhands-${goos}-${goarch}"
+[ "$goos" = windows ] && asset="${asset}.exe"
+
+say "openwebhands — ${goos}/${goarch}"
+
+# ---- auth, while the repository is private ----------------------------------
+auth=""
+if [ -n "${GITHUB_TOKEN:-}" ]; then
+  auth="Authorization: Bearer ${GITHUB_TOKEN}"
 fi
 
-# Function to check if a command exists
-command_exists() {
-    command -v "$1" >/dev/null 2>&1
-}
-
-# Function to install a package
-install_package() {
-    local pkg=$1
-    echo -e "${YELLOW}📦 Installing $pkg...${NC}"
-    
-    if command_exists brew && [ "$OS" = "mac" ]; then
-        brew install "$pkg"
-    elif command_exists apt-get; then
-        sudo apt-get install -y "$pkg"
-    elif command_exists yum; then
-        sudo yum install -y "$pkg"
-    elif command_exists dnf; then
-        sudo dnf install -y "$pkg"
-    elif command_exists zypper; then
-        sudo zypper install -y "$pkg"
-    elif command_exists apk; then
-        sudo apk add "$pkg"
-    elif command_exists pacman; then
-        sudo pacman -Sy --noconfirm "$pkg"
-    else
-        echo -e "${RED}❌ Could not find package manager. Please install $pkg manually.${NC}"
-        exit 1
-    fi
-}
-
-# Function to check Go version
-check_go_version() {
-    local required="1.27.2"
-    if ! command_exists go; then
-        return 1
-    fi
-    
-    local version
-    version=$(go version | awk '{print $3}' | sed 's/go//')
-    
-    if [ "$OS" = "mac" ]; then
-        version=$(go version | awk '{print $3}' | sed 's/go//' | sed 's/arm64//' | sed 's/amd64//')
-    fi
-    
-    if [ "$OS" = "windows" ]; then
-        version=$(go version | awk '{print $3}' | sed 's/go//' | tr -d '[:alpha:]')
-    fi
-    
-    if [ "$(printf '%s\n' "$required" "$version" | sort -V | head -n1)" = "$required" ]; then
-        echo "$version"
-        return 0
-    else
-        return 1
-    fi
-}
-
-# Check for Go
-echo -e "${YELLOW}🔍 Checking Go installation...${NC}"
-if ! check_go_version >/dev/null 2>&1; then
-    echo -e "${RED}❌ Go is not installed or version < 1.27.2${NC}"
-    echo -e "${YELLOW}📥 Downloading Go...${NC}"
-    
-    # Download and install Go
-    if [ "$OS" = "windows" ]; then
-        # Windows - use chocolatey or download directly
-        if command_exists choco; then
-            choco install golang -y --version=1.27.2
-        else
-            echo "Please install Go from https://go.dev/dl/"
-            exit 1
-        fi
-    else
-        # Linux/macOS
-        ARCH=$(uname -m)
-        if [ "$ARCH" = "x86_64" ]; then ARCH="amd64"; fi
-        if [ "$ARCH" = "aarch64" ]; then ARCH="arm64"; fi
-        
-        OS_LOWER=$(uname | tr '[:upper:]' '[:lower:]')
-        wget https://go.dev/dl/go1.27.2.${OS_LOWER}-${ARCH}.tar.gz -O /tmp/go.tar.gz
-        sudo rm -rf /usr/local/go
-        sudo tar -C /usr/local -xzf /tmp/go.tar.gz
-        rm /tmp/go.tar.gz
-        
-        # Add Go to PATH
-        echo 'export PATH=$PATH:/usr/local/go/bin' >> ~/.bashrc
-        echo 'export PATH=$PATH:/usr/local/go/bin' >> ~/.zshrc
-        export PATH=$PATH:/usr/local/go/bin
-    fi
-    
-    # Verify installation
-    if ! check_go_version >/dev/null 2>&1; then
-        echo -e "${RED}❌ Go installation failed. Please install manually from https://go.dev/dl/${NC}"
-        exit 1
-    fi
-    
-    echo -e "${GREEN}✅ Go installed successfully${NC}"
+api="https://api.github.com/repos/${REPO}/releases"
+if [ -n "$VERSION" ]; then
+  api="${api}/tags/${VERSION}"
 else
-    version=$(check_go_version)
-    echo -e "${GREEN}✅ Go $version is installed${NC}"
+  api="${api}/latest"
 fi
 
-# Check for Git
-echo -e "${YELLOW}🔍 Checking Git installation...${NC}"
-if ! command_exists git; then
-    echo -e "${YELLOW}📥 Installing Git...${NC}"
-    install_package git
-    
-    if ! command_exists git; then
-        echo -e "${RED}❌ Git installation failed. Please install manually.${NC}"
-        exit 1
-    fi
-    
-    echo -e "${GREEN}✅ Git installed successfully${NC}"
+if command -v curl >/dev/null 2>&1; then
+  fetch() { if [ -n "$auth" ]; then curl -fsSL -H "$auth" "$1"; else curl -fsSL "$1"; fi; }
+  fetch_to() { if [ -n "$auth" ]; then curl -fsSL -H "$auth" -o "$2" "$1"; else curl -fsSL -o "$2" "$1"; fi; }
+elif command -v wget >/dev/null 2>&1; then
+  fetch() { if [ -n "$auth" ]; then wget -qO- --header="$auth" "$1"; else wget -qO- "$1"; fi; }
+  fetch_to() { if [ -n "$auth" ]; then wget -qO "$2" --header="$auth" "$1"; else wget -qO "$2" "$1"; fi; }
 else
-    echo -e "${GREEN}✅ Git is already installed${NC}"
+  die "neither curl nor wget is available"
 fi
 
-# Check for Python (optional but recommended)
-echo -e "${YELLOW}🔍 Checking Python installation...${NC}"
-if ! command_exists python3; then
-    echo -e "${YELLOW}📥 Installing Python...${NC}"
-    install_package python3
-    
-    if ! command_exists python3; then
-        echo -e "${YELLOW}⚠️  Python installation failed. Python SDK will not be available.${NC}"
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+
+say "resolving release..."
+meta=$(fetch "$api") || die "no release found. If the repository is private, set GITHUB_TOKEN."
+tag=$(printf '%s' "$meta" | tr ',' '\n' | sed -n 's/.*"tag_name" *: *"\([^"]*\)".*/\1/p' | head -1)
+[ -n "$tag" ] || die "could not read a tag from the release metadata"
+say "  ${tag}"
+
+base="https://github.com/${REPO}/releases/download/${tag}"
+
+say "downloading ${asset}..."
+fetch_to "${base}/${asset}" "${tmp}/${asset}" || die "could not download ${asset} for ${goos}/${goarch}"
+
+# ---- verify, when a checksum was published ----------------------------------
+sumfile="checksums-${goos}-${goarch}.txt"
+if fetch_to "${base}/${sumfile}" "${tmp}/${sumfile}" 2>/dev/null; then
+  want=$(sed -n "s/^\([0-9a-f]\{64\}\) .*${asset}$/\1/p" "${tmp}/${sumfile}" | head -1)
+  if [ -n "$want" ]; then
+    if command -v sha256sum >/dev/null 2>&1; then
+      got=$(sha256sum "${tmp}/${asset}" | cut -d' ' -f1)
+    elif command -v shasum >/dev/null 2>&1; then
+      got=$(shasum -a 256 "${tmp}/${asset}" | cut -d' ' -f1)
     else
-        echo -e "${GREEN}✅ Python installed successfully${NC}"
+      got=""
     fi
-else
-    python_version=$(python3 --version 2>&1 | awk '{print $2}')
-    echo -e "${GREEN}✅ Python $python_version is installed${NC}"
-    
-    # Check pip
-    if ! command_exists pip3; then
-        echo -e "${YELLOW}📥 Installing pip...${NC}"
-        python3 -m ensurepip --upgrade
-        echo -e "${GREEN}✅ pip installed successfully${NC}"
+    if [ -n "$got" ]; then
+      # A mismatch stops the install. A checksum that is printed and ignored is
+      # decoration, not verification.
+      [ "$got" = "$want" ] || die "checksum mismatch for ${asset}: expected ${want}, got ${got}"
+      say "  checksum ok"
     fi
-fi
-
-# Clone or update the repository
-echo ""
-echo -e "${YELLOW}📥 Setting up openwebhands...${NC}"
-
-REPO_DIR="$HOME/openwebhands"
-
-if [ -d "$REPO_DIR" ]; then
-    echo -e "${YELLOW}⚠️  openwebhands directory already exists. Pulling latest changes...${NC}"
-    cd "$REPO_DIR"
-    git pull origin master
+  fi
 else
-    echo -e "${YELLOW}📤 Cloning repository...${NC}"
-    git clone https://github.com/AMRITO-KUNDU/openwebhands.git "$REPO_DIR"
-    cd "$REPO_DIR"
+  say "  no checksum published for this platform — skipping verification"
 fi
 
-# Build the project
-echo ""
-echo -e "${YELLOW}🔨 Building openwebhands...${NC}"
-
-# Set GOPATH if not set
-export GOPATH="$HOME/go"
-export PATH="$PATH:$GOPATH/bin"
-
-# Initialize Go workspace
-if [ ! -f go.work ]; then
-    go work init ./kernel ./contracts ./plugins/* ./apps/cli
+# ---- install ----------------------------------------------------------------
+dir="${OPENWEBHANDS_BIN_DIR:-}"
+if [ -z "$dir" ]; then
+  if [ -w "${HOME}/.local/bin" ] || mkdir -p "${HOME}/.local/bin" 2>/dev/null; then
+    dir="${HOME}/.local/bin"
+  elif [ -w /usr/local/bin ]; then
+    dir=/usr/local/bin
+  elif command -v sudo >/dev/null 2>&1; then
+    dir=/usr/local/bin
+  else
+    die "no writable bin directory — set OPENWEBHANDS_BIN_DIR"
+  fi
 fi
+mkdir -p "$dir"
 
-# Sync dependencies
-go work sync
+dest="${dir}/openwebhands"
+[ "$goos" = windows ] && dest="${dest}.exe"
 
-# Build the binary
-echo -e "${YELLOW}   Compiling...${NC}"
-go build -o openwebhands ./apps/cli
-
-if [ -f openwebhands ]; then
-    echo -e "${GREEN}✅ openwebhands built successfully!${NC}"
+if [ -w "$dir" ]; then
+  cp "${tmp}/${asset}" "$dest"
 else
-    echo -e "${RED}❌ Build failed. Check the error messages above.${NC}"
-    exit 1
+  say "installing to ${dir} (needs sudo)"
+  sudo cp "${tmp}/${asset}" "$dest"
 fi
+chmod +x "$dest" 2>/dev/null || true
 
-# Install Python SDK (if Python is available)
-if command_exists python3; then
-    echo ""
-    echo -e "${YELLOW}🐍 Installing Python SDK...${NC}"
-    
-    cd sdk/python
-    pip3 install -e .
-    cd ../..
-    
-    if python3 -c "import sys; sys.path.insert(0, 'sdk/python'); from openwebhands import BrowserClient; print('OK')" 2>/dev/null; then
-        echo -e "${GREEN}✅ Python SDK installed successfully!${NC}"
-    else
-        echo -e "${YELLOW}⚠️  Python SDK installation may have failed. You can install it manually later.${NC}"
-    fi
-fi
+say ""
+say "installed ${tag} to ${dest}"
 
-# Create desktop shortcut (Linux/macOS)
-if [ "$OS" != "windows" ]; then
-    echo ""
-    echo -e "${YELLOW}🖥️  Creating desktop shortcut...${NC}"
-    
-    DESKTOP_DIR="$HOME/Desktop"
-    SHORTCUT="$DESKTOP_DIR/openwebhands.desktop"
-    
-    cat > "$SHORTCUT" << 'EOF'
-[Desktop Entry]
-Version=1.0
-Type=Application
-Name=openwebhands
-Comment=Browser Automation Framework for AI Agents
-Exec=/bin/bash -c "cd $REPO_DIR && ./openwebhands"
-Icon=$REPO_DIR/docs/logo.png
-Terminal=true
-Categories=Development;Utility;
-EOF
-    
-    chmod +x "$SHORTCUT"
-    echo -e "${GREEN}✅ Desktop shortcut created at $SHORTCUT${NC}"
-fi
+case ":${PATH}:" in
+  *":${dir}:"*) ;;
+  *) say ""
+     say "note: ${dir} is not on your PATH. Add it:"
+     say "  export PATH=\"${dir}:\$PATH\"" ;;
+esac
 
-# Final instructions
-echo ""
-echo -e "${BLUE}========================================${NC}"
-echo -e "${GREEN}✅ Installation Complete!${NC}"
-echo -e "${BLUE}========================================${NC}"
-echo ""
-echo -e "${YELLOW}To start openwebhands:${NC}"
-echo "  cd $REPO_DIR"
-echo "  ./openwebhands"
-echo ""
-echo -e "${YELLOW}To run the example:${NC}"
-echo "  cd $REPO_DIR"
-echo "  python examples/login.py"
-echo ""
-echo -e "${YELLOW}Documentation:${NC}"
-echo "  Full documentation: file://$REPO_DIR/README.md"
-echo "  Design: file://$REPO_DIR/docs/DESIGN.md"
-echo "  Deployment: file://$REPO_DIR/docs/DEPLOYMENT.md"
-echo "  API Reference: file://$REPO_DIR/docs/API.md"
-echo ""
-echo -e "${YELLOW}Next Steps:${NC}"
-echo "  1. Test MCP connection (see README)"
-echo "  2. Try the Python SDK example"
-echo "  3. Explore the architecture documentation"
-echo "  4. Review production deployment guide"
-echo ""
-echo -e "${BLUE}========================================${NC}"
+say ""
+say "next:"
+say "  openwebhands init     write a config and print a paste-ready MCP client config"
+say "  openwebhands demo     see what this is, in one command"
+say ""
+say "openwebhands needs Chrome or Chromium on the machine. That is the whole dependency list."
