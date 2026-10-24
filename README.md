@@ -69,7 +69,7 @@ know. It is the one cost the entire field pays and nobody has removed.
 
 ## Benchmarks
 
-<img src="assets/benchmark.png" alt="OpenWebHands vs browser-use: payload per look, time to describe a page, and tool surface size" width="100%">
+<img src="assets/benchmark.svg" alt="OpenWebHands against four rivals: payload per look on google.com, bing.com, wikipedia.org and github.com, plus the tool surface each one puts in front of a model" width="100%">
 
 **Five rivals, four sites, one browser.** Each tool was driven over its own protocol, in
 the same sandbox, on the same Chrome, at the same 1280×900 viewport: browser-use through

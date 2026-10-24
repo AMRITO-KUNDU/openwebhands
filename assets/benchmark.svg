@@ -1,0 +1,108 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1240 812" width="1240" height="812" role="img" aria-label="OpenWebHands against four rivals: payload per look on four sites">
+<defs>
+<linearGradient id="ink" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#0B1220"/><stop offset="55%" stop-color="#101B2E"/><stop offset="100%" stop-color="#0B1220"/></linearGradient>
+<linearGradient id="teal" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#2DD4BF"/><stop offset="100%" stop-color="#38BDF8"/></linearGradient>
+</defs>
+<rect x="0" y="0" width="1240.0" height="812" rx="0" fill="url(#ink)"/>
+<text x="44" y="62" font-size="28" fill="#E6EDF3" font-weight="700" letter-spacing="-0.6">OpenWebHands vs the field</text>
+<text x="44" y="92" font-size="12.5" fill="#8B98A5">Payload handed to the model to describe a page, in characters. Lower is better. Bars are scaled within each site, so the shape of every row is comparable and the numbers are exact.</text>
+<rect x="44" y="108" width="116.0" height="4" rx="2" fill="url(#teal)"/>
+<rect x="44" y="138" width="566.0" height="262" rx="14" fill="#0E1726" stroke="#233049" stroke-width="1"/>
+<rect x="44" y="138" width="4.0" height="262" rx="2" fill="#2DD4BF" opacity="0.55"/>
+<text x="66" y="168" font-size="15" fill="#E6EDF3" font-weight="700">google.com</text>
+<text x="182" y="211" font-size="11" fill="#2DD4BF" text-anchor="end">OpenWebHands</text>
+<rect x="196" y="200" width="140.0" height="15" rx="4" fill="#2DD4BF" opacity="0.92"/>
+<text x="344.97313797313797" y="212" font-size="10.5" fill="#E6EDF3" font-weight="600" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace">1,849</text>
+<text x="182" y="248" font-size="11" fill="#8B98A5" text-anchor="end">browser-use</text>
+<rect x="196" y="237" width="86.3" height="15" rx="4" fill="#F59E0B" opacity="0.78"/>
+<text x="291.3003663003663" y="249" font-size="10.5" fill="#8B98A5" font-weight="600" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace">1,140</text>
+<text x="182" y="285" font-size="11" fill="#8B98A5" text-anchor="end">public-browser</text>
+<rect x="196" y="274" width="214.4" height="15" rx="4" fill="#60A5FA" opacity="0.78"/>
+<text x="419.3882783882784" y="286" font-size="10.5" fill="#8B98A5" font-weight="600" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace">2,832</text>
+<text x="182" y="322" font-size="11" fill="#8B98A5" text-anchor="end">Chrome DevTools MCP</text>
+<rect x="196" y="311" width="256.6" height="15" rx="4" fill="#A78BFA" opacity="0.78"/>
+<text x="461.6300366300366" y="323" font-size="10.5" fill="#8B98A5" font-weight="600" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace">3,390</text>
+<text x="182" y="359" font-size="11" fill="#8B98A5" text-anchor="end">Playwright MCP</text>
+<rect x="196" y="348" width="310.0" height="15" rx="4" fill="#F472B6" opacity="0.78"/>
+<text x="515.0" y="360" font-size="10.5" fill="#8B98A5" font-weight="600" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace">4,095</text>
+<text x="515.0" y="360" font-size="10.5" fill="#8B98A5" font-weight="600" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace">4,095</text>
+<text x="570.0" y="360" font-size="9.5" fill="#2DD4BF" font-weight="700">2.2× ours</text>
+<rect x="630" y="138" width="566.0" height="262" rx="14" fill="#0E1726" stroke="#233049" stroke-width="1"/>
+<rect x="630" y="138" width="4.0" height="262" rx="2" fill="#2DD4BF" opacity="0.55"/>
+<text x="652" y="168" font-size="15" fill="#E6EDF3" font-weight="700">bing.com</text>
+<text x="768" y="211" font-size="11" fill="#2DD4BF" text-anchor="end">OpenWebHands</text>
+<rect x="782" y="200" width="91.8" height="15" rx="4" fill="#2DD4BF" opacity="0.92"/>
+<text x="882.7859007832898" y="212" font-size="10.5" fill="#E6EDF3" font-weight="600" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace">1,701</text>
+<text x="768" y="248" font-size="11" fill="#8B98A5" text-anchor="end">browser-use</text>
+<rect x="782" y="237" width="142.9" height="15" rx="4" fill="#F59E0B" opacity="0.78"/>
+<text x="933.8859878154917" y="249" font-size="10.5" fill="#8B98A5" font-weight="600" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace">2,648</text>
+<text x="768" y="285" font-size="11" fill="#8B98A5" text-anchor="end">public-browser</text>
+<rect x="782" y="274" width="104.7" height="15" rx="4" fill="#60A5FA" opacity="0.78"/>
+<text x="895.6823324630113" y="286" font-size="10.5" fill="#8B98A5" font-weight="600" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace">1,940</text>
+<text x="768" y="322" font-size="11" fill="#8B98A5" text-anchor="end">Chrome DevTools MCP</text>
+<rect x="782" y="311" width="131.3" height="15" rx="4" fill="#A78BFA" opacity="0.78"/>
+<text x="922.3385552654482" y="323" font-size="10.5" fill="#8B98A5" font-weight="600" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace">2,434</text>
+<text x="768" y="359" font-size="11" fill="#8B98A5" text-anchor="end">Playwright MCP</text>
+<rect x="782" y="348" width="310.0" height="15" rx="4" fill="#F472B6" opacity="0.78"/>
+<text x="1101.0" y="360" font-size="10.5" fill="#8B98A5" font-weight="600" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace">5,745</text>
+<text x="1101.0" y="360" font-size="10.5" fill="#8B98A5" font-weight="600" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace">5,745</text>
+<text x="1156.0" y="360" font-size="9.5" fill="#2DD4BF" font-weight="700">3.4× ours</text>
+<rect x="44" y="420" width="566.0" height="262" rx="14" fill="#0E1726" stroke="#233049" stroke-width="1"/>
+<rect x="44" y="420" width="4.0" height="262" rx="2" fill="#2DD4BF" opacity="0.55"/>
+<text x="66" y="450" font-size="15" fill="#E6EDF3" font-weight="700">wikipedia.org</text>
+<text x="182" y="493" font-size="11" fill="#2DD4BF" text-anchor="end">OpenWebHands</text>
+<rect x="196" y="482" width="6.8" height="15" rx="4" fill="#2DD4BF" opacity="0.92"/>
+<text x="211.75422152521975" y="494" font-size="10.5" fill="#E6EDF3" font-weight="600" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace">2,987</text>
+<text x="182" y="530" font-size="11" fill="#8B98A5" text-anchor="end">browser-use</text>
+<rect x="196" y="519" width="22.1" height="15" rx="4" fill="#F59E0B" opacity="0.78"/>
+<text x="227.073890367993" y="531" font-size="10.5" fill="#8B98A5" font-weight="600" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace">9,762</text>
+<text x="182" y="567" font-size="11" fill="#8B98A5" text-anchor="end">public-browser</text>
+<rect x="196" y="556" width="15.6" height="15" rx="4" fill="#60A5FA" opacity="0.78"/>
+<text x="220.6294540282286" y="568" font-size="10.5" fill="#8B98A5" font-weight="600" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace">6,912</text>
+<text x="182" y="604" font-size="11" fill="#8B98A5" text-anchor="end">Chrome DevTools MCP</text>
+<rect x="196" y="593" width="245.4" height="15" rx="4" fill="#A78BFA" opacity="0.78"/>
+<text x="450.44935993289323" y="605" font-size="10.5" fill="#8B98A5" font-weight="600" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace">108,548</text>
+<text x="182" y="641" font-size="11" fill="#8B98A5" text-anchor="end">Playwright MCP</text>
+<rect x="196" y="630" width="310.0" height="15" rx="4" fill="#F472B6" opacity="0.78"/>
+<text x="515.0" y="642" font-size="10.5" fill="#8B98A5" font-weight="600" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace">137,095</text>
+<text x="515.0" y="642" font-size="10.5" fill="#8B98A5" font-weight="600" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace">137,095</text>
+<text x="570.0" y="642" font-size="9.5" fill="#2DD4BF" font-weight="700">45.9× ours</text>
+<rect x="630" y="420" width="566.0" height="262" rx="14" fill="#0E1726" stroke="#233049" stroke-width="1"/>
+<rect x="630" y="420" width="4.0" height="262" rx="2" fill="#2DD4BF" opacity="0.55"/>
+<text x="652" y="450" font-size="15" fill="#E6EDF3" font-weight="700">github.com</text>
+<text x="768" y="493" font-size="11" fill="#2DD4BF" text-anchor="end">OpenWebHands</text>
+<rect x="782" y="482" width="30.8" height="15" rx="4" fill="#2DD4BF" opacity="0.92"/>
+<text x="821.770943906754" y="494" font-size="10.5" fill="#E6EDF3" font-weight="600" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace">4,769</text>
+<text x="768" y="530" font-size="11" fill="#8B98A5" text-anchor="end">browser-use</text>
+<rect x="782" y="519" width="23.1" height="15" rx="4" fill="#F59E0B" opacity="0.78"/>
+<text x="814.1378915599959" y="531" font-size="10.5" fill="#8B98A5" font-weight="600" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace">3,586</text>
+<text x="768" y="567" font-size="11" fill="#8B98A5" text-anchor="end">public-browser</text>
+<rect x="782" y="556" width="45.0" height="15" rx="4" fill="#60A5FA" opacity="0.78"/>
+<text x="836.0498490998023" y="568" font-size="10.5" fill="#8B98A5" font-weight="600" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace">6,982</text>
+<text x="768" y="604" font-size="11" fill="#8B98A5" text-anchor="end">Chrome DevTools MCP</text>
+<rect x="782" y="593" width="143.8" height="15" rx="4" fill="#A78BFA" opacity="0.78"/>
+<text x="934.7568945779998" y="605" font-size="10.5" fill="#8B98A5" font-weight="600" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace">22,280</text>
+<text x="768" y="641" font-size="11" fill="#8B98A5" text-anchor="end">Playwright MCP</text>
+<rect x="782" y="630" width="310.0" height="15" rx="4" fill="#F472B6" opacity="0.78"/>
+<text x="1101.0" y="642" font-size="10.5" fill="#8B98A5" font-weight="600" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace">48,045</text>
+<text x="1101.0" y="642" font-size="10.5" fill="#8B98A5" font-weight="600" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace">48,045</text>
+<text x="1156.0" y="642" font-size="9.5" fill="#2DD4BF" font-weight="700">10.1× ours</text>
+<rect x="44" y="706" width="1152.0" height="72" rx="12" fill="#0E1726" stroke="#233049" stroke-width="1"/>
+<text x="64" y="731" font-size="12.5" fill="#E6EDF3" font-weight="700">Tool surface read before anything at all</text>
+<rect x="64" y="736" width="24.2" height="11" rx="3" fill="#2DD4BF" opacity="0.85"/>
+<text x="64" y="759" font-size="9" fill="#8B98A5" font-weight="600">OpenWebHands</text>
+<text x="220" y="745" font-size="9.5" fill="#E6EDF3" font-weight="600" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace">5,022</text>
+<rect x="286" y="736" width="29.0" height="11" rx="3" fill="#F59E0B" opacity="0.7"/>
+<text x="286" y="759" font-size="9" fill="#8B98A5" font-weight="600">browser-use</text>
+<text x="442" y="745" font-size="9.5" fill="#8B98A5" font-weight="600" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace">6,008</text>
+<rect x="508" y="736" width="98.2" height="11" rx="3" fill="#60A5FA" opacity="0.7"/>
+<text x="508" y="759" font-size="9" fill="#8B98A5" font-weight="600">public-browser</text>
+<text x="664" y="745" font-size="9.5" fill="#8B98A5" font-weight="600" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace">20,355</text>
+<rect x="730" y="736" width="102.9" height="11" rx="3" fill="#F472B6" opacity="0.7"/>
+<text x="730" y="759" font-size="9" fill="#8B98A5" font-weight="600">Playwright MCP</text>
+<text x="886" y="745" font-size="9.5" fill="#8B98A5" font-weight="600" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace">21,343</text>
+<rect x="952" y="736" width="150.0" height="11" rx="3" fill="#A78BFA" opacity="0.7"/>
+<text x="952" y="759" font-size="9" fill="#8B98A5" font-weight="600">Chrome DevTools MCP</text>
+<text x="1108" y="745" font-size="9.5" fill="#8B98A5" font-weight="600" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace">31,107</text>
+<text x="44" y="796" font-size="10.5" fill="#5B6B86">One sample per site; live pages move — bing.com measured 803 to 1,701 characters across runs of the same build. Every server got one warm-up navigation before measuring.</text>
+</svg>
