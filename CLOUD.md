@@ -189,3 +189,58 @@ a cloud that owns it becomes a different, harder product.
 **Do not charge yet.** A free tier with a verified email and a kill switch is worth more to you
 right now than ₹500 a month from four people, because it is the only thing that tells you whether
 anyone wants this at all.
+
+---
+
+## Appendix: x402, which may delete half of this document
+
+I wrote the signup flow, the dashboard and the kill switch above. Then I read Browserbase's
+documentation and found **x402**, and it is worth a hard look before you build any of it.
+
+The flow, from their docs:
+
+```
+POST /browser/session/create
+{ "estimatedMinutes": 30 }
+
+→ 402 Payment Required
+→ pay in USDC on Base, from a wallet
+→ session
+```
+
+**An agent pays for a browser with a stablecoin and gets one.** No account, no API key, no signup
+form, no token table, no billing system, no dashboard — because there is nothing to show: the agent
+paid and the session is running.
+
+### Why this fits us better than it fits them
+
+Browserbase sells a platform. Their business is accounts, tiers, invoices and a dashboard, and x402
+is an extra payment rail bolted onto it.
+
+**Our entire pitch is *no account, no key, nothing to sign up for.*** A hosted tier that needs a
+signup form breaks that promise at the door. **x402 keeps it.** The agent arrives, pays a rupee for
+five minutes of browser, and leaves. Same relationship as the self-hosted version, with money in it.
+
+### What it does not solve
+
+**Abuse.** A wallet is not an identity. x402 makes you *paid*, not *safe*, and the free-proxy
+problem is unchanged — arguably worse, because a wallet is cheaper to obtain in bulk than an email.
+
+**The guardrails are still week 3.** Per-tenant limits, a destination blocklist, private-IP
+blocking, logs, and a kill switch. x402 removes the *signup* work, not the *trust-and-safety* work.
+
+### So: a smaller cloud
+
+| | with a signup flow | with x402 |
+|---|---|---|
+| Signup page | build it | **nothing** |
+| Token table | build it | **nothing** |
+| Token rotation | build it | **nothing** |
+| Billing system | build it | **nothing** — payment is the request |
+| Usage dashboard | build it | **nothing to bill against** |
+| Rate limiting | per token | **per wallet**, plus per IP |
+| Kill switch | revoke a token | **refuse a wallet** |
+| Abuse defence | verified email | **unchanged, and weaker** |
+
+**Two of the four weeks disappear.** What is left is the endpoint, the limits, and the guardrails —
+which was never the optional part.

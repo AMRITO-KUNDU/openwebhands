@@ -202,3 +202,77 @@ should show the product and a benchmark is evidence for later in the page.
 **The one thing we cannot copy is the logo row.** Both of them lead with named customers.
 We have none, and inventing them would be the single most damaging thing we could put on that
 page.
+
+---
+
+## Appendix 2: from their actual documentation
+
+*Scraped with Firecrawl: 247 documentation URLs mapped, eight read in full. Everything below is
+from their published docs.*
+
+### "Verified" is a browser, not a partnership
+
+I had this wrong in the first version. I described Agent Identity as partnerships — Cloudflare,
+Stytch, Fingerprint — and left it there. It is also a **product**:
+
+> *Verified sessions use a purpose-built Chromium browser with real browser fingerprints that
+> Browserbase's bot protection partners recognize.*
+
+**Real fingerprints, not randomised ones.** That is a different engineering bet from everyone else
+in the category, who generate a plausible-looking fingerprint and hope. Theirs is a Chromium they
+build, with fingerprints their partners have agreed to recognise. Scale plan only, and **Verified
+sessions default to Windows while non-Verified always use Linux** — which tells you how much of
+"looking real" is the operating system.
+
+### Web Bot Auth: agents that sign their own traffic
+
+> *Identify your browser traffic with cryptographic signatures so participating websites can
+> recognize it.*
+
+This is the thing to watch. Not a disguise — **a signature**. An agent arrives saying who it is,
+verifiably, and a participating site lets it in. That is the whole "sneaky to credential-first"
+argument in one feature, and it is an open standard rather than a product.
+
+**If Web Bot Auth becomes how sites accept agents, a self-hosted layer with no identity story has a
+ceiling.** Not today. But it is the direction, and it is the one thing here I would watch monthly.
+
+### The rest, briefly
+
+| | |
+|---|---|
+| **CAPTCHA** | on **by default for every session**, up to 30 seconds, pairs with proxies, custom selectors for non-standard ones. Their own docs carry a compliance line: use it only for workflows users and site owners authorise |
+| **Proxies** | managed residential, `proxies: true`, **200+ countries**, geolocation by country / US state / city, and routing is *best effort* — the closest proxy is used if none exists locally |
+| **Session replay** | **HLS per tab** for embedded playback, **MP4** download, and an inspector in the dashboard beside the network log |
+| **Concurrency** | two limits, not one: **max concurrent browsers**, and a **session creation rate per 60 seconds**. Both return 429 |
+| **x402** | see below — this one matters most |
+
+### x402 is the interesting one
+
+```
+POST /browser/session/create
+{ "estimatedMinutes": 30 }
+
+→ 402 Payment Required
+→ pay in USDC on Base, from a wallet
+→ session
+```
+
+**An agent pays for a browser with a stablecoin and gets one. No account. No API key. No signup.**
+
+That is not a gimmick. It is a different answer to "who is this and how do they pay", and for a
+product whose entire pitch is *no account, no key*, it is the only hosted tier that keeps that
+promise.
+
+---
+
+## What this changes for us
+
+**1. `max_workspaces` is half a limit.** They rate-limit **session creation** as well as concurrency,
+and we only cap concurrency. Someone can create and drop sessions in a tight loop, and the
+concurrency cap never fires because nothing is ever concurrent. **That is a real hole in the cloud
+plan**, and it is a small fix.
+
+**2. Web Bot Auth is the strategic risk.** Not this year. But if sites start accepting signed agent
+traffic, "we run on your machine and sign nothing" stops being a virtue.
+
+**3. x402 may delete the entire signup flow.** See `CLOUD.md`.
