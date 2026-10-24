@@ -108,7 +108,3 @@ commands are the most useful things you can give.
 
 Security problems go through [`SECURITY.md`](SECURITY.md), never a public issue.
 
-## Code of conduct
-
-Participation is covered by the [Code of Conduct](CODE_OF_CONDUCT.md). Be decent
-to each other.

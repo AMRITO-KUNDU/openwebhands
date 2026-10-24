@@ -106,8 +106,8 @@ A capability is a module behind a `contracts` interface. The checklist:
    `plugins/protocol-socket` (an op), `apps/cli/client.go` (a verb), and the SDK
    in `sdk/client.go` if it is user-facing.
 5. **Document it**: README tool list, `docs/API.md`, the Constitution capability
-   map, and **`skills/openwebhands/SKILL.md`** (a test fails if a command is
-   missing there).
+   map, and **`skills/openwebhands/SKILL.md`** — `apps/cli/skill_test.go` fails the
+   build if a command is missing from it.
 6. **Test it.** Prefer a test that runs without a browser.
 
 ## Conventions

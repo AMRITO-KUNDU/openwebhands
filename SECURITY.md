@@ -6,8 +6,7 @@
 
 Report it privately through GitHub's [private vulnerability
 reporting](https://docs.github.com/en/code-security/security-advisories/guidance-on-reporting-and-writing-information-about-vulnerabilities/privately-reporting-a-security-vulnerability)
-(the **Security** tab → *Report a vulnerability*). If you cannot use that, email
-the maintainer listed in [`GOVERNANCE.md`](GOVERNANCE.md).
+(the **Security** tab → *Report a vulnerability*).
 
 Please include: what you found, how to reproduce it, the version
 (`openwebhands version`), and the impact you believe it has.

@@ -6,7 +6,7 @@
 
 **The open-source browser layer for AI agents.**
 
-[Website](https://openwebhands-docs.vercel.app/) · [Install](#install) · [Quickstart](#quickstart) · [Benchmarks](#benchmarks) · [FAQ](#faq) · [Docs](docs/) · [Cloud](cloud/ARCHITECTURE.md) · [Deploy](DEPLOY.md) · [Contributing](CONTRIBUTING.md)
+[Website](https://openwebhands-docs.vercel.app/) · [Install](#install) · [Quickstart](#quickstart) · [Benchmarks](#benchmarks) · [FAQ](#faq) · [Docs](docs/) · [Cloud](cloud/ARCHITECTURE.md) · [Deploy](docs/DEPLOYMENT.md) · [Contributing](CONTRIBUTING.md)
 
 [![License](https://img.shields.io/badge/license-Apache--2.0-2DD4BF?style=flat-square)](LICENSE)
 [![Go](https://img.shields.io/badge/go-1.25-38BDF8?style=flat-square)](https://go.dev)
@@ -164,7 +164,7 @@ fixed in our own mapper.
 ## Documentation
 
 - **[docs/](docs/)** — the guides
-- **[DEPLOY.md](DEPLOY.md)** — run it in the cloud, free tier first, step by step
+- **[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)** — the deployment shapes, and the order to do them in
 - **[PLUGINS.md](PLUGINS.md)** — the plugin architecture
 - **[API.md](API.md)** — the tool surface, in full
 - **[DEVELOPMENT.md](DEVELOPMENT.md)** — building and testing
