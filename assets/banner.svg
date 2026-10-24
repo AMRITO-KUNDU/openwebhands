@@ -1,35 +1,19 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 340" width="1200" height="340" role="img" aria-label="OpenWebHands — the web, in your agent's hands">
-  <defs>
-    <linearGradient id="ink" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#0B1220"/>
-      <stop offset="55%" stop-color="#101B2E"/>
-      <stop offset="100%" stop-color="#0B1220"/>
-    </linearGradient>
-    <linearGradient id="teal" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0%" stop-color="#2DD4BF"/>
-      <stop offset="100%" stop-color="#38BDF8"/>
-    </linearGradient>
-    <linearGradient id="fade" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#2DD4BF" stop-opacity="0.20"/>
-      <stop offset="100%" stop-color="#2DD4BF" stop-opacity="0"/>
-    </linearGradient>
-  </defs>
-
-  <rect width="1200" height="340" fill="url(#ink)"/>
-  <rect x="0" y="338" width="1200" height="2" fill="url(#teal)" opacity="0.5"/>
-
   <!--
-    The mark is the product, not a logo: a page, and the part of it that changed.
-    Every browser tool in the field re-sends the whole page on every step. This one
-    sends the difference, so the difference is what the mark shows — one line lit,
-    the rest settled.
+    Same palette as docs/style.css: white ground, black text, one orange accent.
+    The mark is the product rather than a decoration — a page with the part that
+    changed lit, and a cursor on it. Every browser tool in the field re-sends the
+    whole page on every step; this one sends the difference, so the difference is
+    what the mark shows.
   -->
+  <rect width="1200" height="340" fill="#ffffff"/>
+  <rect x="0" y="338" width="1200" height="2" fill="#ED4304"/>
+
   <g transform="translate(78,58)">
-    <rect x="0" y="0" width="196" height="224" rx="24" fill="#0E1726" stroke="#233049" stroke-width="2"/>
-    <rect x="0" y="0" width="196" height="224" rx="24" fill="none" stroke="url(#teal)" stroke-width="1" opacity="0.35"/>
+    <rect x="0" y="0" width="196" height="224" rx="24" fill="#ffffff" stroke="#e8e8e8" stroke-width="2"/>
 
     <!-- what the page already was: settled, faint, read once -->
-    <g fill="#1E2C44">
+    <g fill="#eaeaea">
       <rect x="26" y="34" width="86" height="9" rx="4.5"/>
       <rect x="26" y="60" width="144" height="9" rx="4.5"/>
       <rect x="26" y="86" width="118" height="9" rx="4.5"/>
@@ -39,31 +23,31 @@
     </g>
 
     <!-- what changed: one line, lit -->
-    <rect x="26" y="112" width="86" height="9" rx="4.5" fill="url(#teal)"/>
-    <rect x="26" y="106" width="100" height="21" rx="10" fill="url(#fade)"/>
+    <rect x="26" y="106" width="100" height="21" rx="10" fill="#ED4304" opacity="0.14"/>
+    <rect x="26" y="112" width="86" height="9" rx="4.5" fill="#ED4304"/>
 
     <!-- the hand, at the line that changed -->
     <g transform="translate(122,104)">
       <path d="M0 0 L0 20 L6 14 L10 23 L15 21 L11 12 L19 12 Z"
-            fill="#E6EDF3" stroke="#0B1220" stroke-width="2.5" stroke-linejoin="round"/>
+            fill="#000000" stroke="#ffffff" stroke-width="2.5" stroke-linejoin="round"/>
     </g>
   </g>
 
   <text x="330" y="140" font-family="ui-sans-serif,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif"
-        font-size="62" font-weight="700" fill="#E6EDF3" letter-spacing="-1.6">OpenWebHands</text>
+        font-size="62" font-weight="800" fill="#000000" letter-spacing="-1.8">OpenWebHands</text>
   <text x="330" y="184" font-family="ui-sans-serif,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif"
-        font-size="26" fill="#9FB0C3">The web, in your agent&#8217;s hands.</text>
+        font-size="26" fill="#3f3f3f">The web, in your agent&#8217;s hands.</text>
 
   <text x="330" y="222" font-family="ui-sans-serif,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif"
-        font-size="18" fill="#5B6B86">Describe a page once. Every look after that reports only what changed.</text>
+        font-size="18" fill="#8a8a8a">Describe a page once. Every look after that reports only what changed.</text>
 
-  <g font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="17" fill="#7D8FA6">
+  <g font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="17" fill="#3f3f3f">
     <text x="330" y="268">one binary</text>
-    <text x="456" y="268" fill="#2E4059">&#183;</text>
+    <text x="456" y="268" fill="#c4c4c4">&#183;</text>
     <text x="480" y="268">no runtime</text>
-    <text x="608" y="268" fill="#2E4059">&#183;</text>
+    <text x="608" y="268" fill="#c4c4c4">&#183;</text>
     <text x="632" y="268">no cloud account</text>
-    <text x="820" y="268" fill="#2E4059">&#183;</text>
+    <text x="820" y="268" fill="#c4c4c4">&#183;</text>
     <text x="844" y="268">no API key</text>
   </g>
 </svg>

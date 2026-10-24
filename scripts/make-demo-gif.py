@@ -17,16 +17,16 @@ import os
 from PIL import Image, ImageDraw, ImageFont
 
 W, H = 1000, 664
-BG = (11, 18, 32)
-CARD = (14, 23, 38)
-BORDER = (35, 48, 73)
-BAR = (17, 27, 45)
-TXT = (201, 214, 228)
-MUT = (139, 152, 165)
-DIM = (91, 107, 134)
-TEAL = (45, 212, 191)
-BLUE = (56, 189, 248)
-WHITE = (230, 237, 243)
+BG = (255, 255, 255)
+CARD = (255, 255, 255)
+BORDER = (232, 232, 232)
+BAR = (248, 248, 248)
+TXT = (0, 0, 0)
+MUT = (63, 63, 63)
+DIM = (138, 138, 138)
+TEAL = (237, 67, 4)      # the accent, named TEAL only because the first version was
+BLUE = (138, 138, 138)   # teal and renaming it everywhere was not worth the diff
+WHITE = (0, 0, 0)
 
 MONO = "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf"
 MONO_B = "/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf"
@@ -38,7 +38,7 @@ L = [
     ([],),
     ([("openwebhands dev — the web, in your agent's hands", WHITE)],),
     ([("One binary, no runtime, no cloud account, no API key.", MUT)],),
-    ([("─" * 62, (30, 42, 64))],),
+    ([("─" * 62, (232, 232, 232))],),
     ([],),
     ([("1. open a page", TEAL)],),
     ([("   https://github.com/torvalds/linux", MUT)],),
@@ -69,12 +69,12 @@ def frame(visible, cursor_on):
     img = Image.new("RGB", (W, H), BG)
     d = ImageDraw.Draw(img)
     # terminal card
-    d.rounded_rectangle([40, 40, W - 40, H - 40], radius=14, fill=CARD, outline=BORDER, width=1)
+    d.rounded_rectangle([40, 40, W - 40, H - 40], radius=14, fill=CARD, outline=BORDER, width=2)
     # title bar with the three dots every terminal screenshot has
     d.rounded_rectangle([40, 40, W - 40, 82], radius=14, fill=BAR)
     d.rectangle([40, 70, W - 40, 82], fill=BAR)
     d.line([40, 82, W - 40, 82], fill=BORDER)
-    for i, c in enumerate([(255, 95, 86), (255, 189, 46), (39, 201, 63)]):
+    for i, c in enumerate([(232, 232, 232), (232, 232, 232), (237, 67, 4)]):
         d.ellipse([62 + i * 22, 55, 74 + i * 22, 67], fill=c)
     d.text((W // 2, 61), "openwebhands demo", font=f_small, fill=MUT, anchor="mm")
 

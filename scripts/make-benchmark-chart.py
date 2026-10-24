@@ -1,160 +1,142 @@
 #!/usr/bin/env python3
-"""Draw assets/benchmark.svg from the measured numbers.
+"""Draw assets/benchmark.svg in the site's palette.
 
     python3 scripts/make-benchmark-chart.py
 
-Hand-written SVG, no plotting library. Every README chart worth copying does the
-same thing, for the same reason: a committed SVG made of rects and text nodes
-renders everywhere and needs no build step, while a plotting library drags in a
-rasteriser and produces something that looks like a plotting library.
+White ground, black text, one orange accent — the same palette as docs/style.css. The
+first version was dark teal because that was the site's palette at the time; when the
+site moved to white and orange, the chart was the last thing still wearing the old
+colours, which made the README and the site look like two different products.
 
-One card, everything inside it. The first version stacked a title band, four
-panels, a strip and a footnote as four separate pieces with the title floating
-above the artwork — so the graphic read as three things rather than one. There is
-no header band now: the title, the legend, the panels, the tool strip and the note
-all sit on the same surface, which is what makes it look like a chart instead of a
-screenshot of a page.
+Hand-written SVG, no plotting library: a committed SVG made of rects and text nodes
+renders everywhere and needs no build step. GitHub's sanitiser strips <script>,
+<animate>, <foreignObject> and <filter> from an embedded SVG, so there are none.
 
-What GitHub's sanitiser strips from an embedded SVG, and therefore what is not in
-this file: <script>, <animate>, <foreignObject>, <filter>, onload, javascript:.
-Gradients, rects and text are safe. The file carries its own dark background so it
-reads the same on GitHub's light and dark themes.
+The numbers are pasted from the benchmark, not recomputed — a chart that quietly
+regenerates its own inputs can drift from the run it describes.
 """
-import html, os
+import os
 
-W, H = 1240, 732
-INK = "#0B1220"
-PANEL = "#0E1726"
-LINE = "#233049"
-TXT = "#E6EDF3"
-MUT = "#8B98A5"
-FAINT = "#5B6B86"
-OWH = "#2DD4BF"
+W, H = 1240, 726
+BG = "#ffffff"
+CARD = "#ffffff"
+BORDER = "#e8e8e8"
+INK = "#000000"
+MUTED = "#3f3f3f"
+FAINT = "#8a8a8a"
+ACCENT = "#ED4304"
+GRID = "#f0f0f0"
 
-SITES = ["google.com", "bing.com", "wikipedia.org", "github.com"]
-SERIES = [
-    ("OpenWebHands", OWH),
-    ("browser-use", "#F59E0B"),
-    ("public-browser", "#60A5FA"),
-    ("Chrome DevTools MCP", "#A78BFA"),
-    ("Playwright MCP", "#F472B6"),
-]
-DATA = {
-    "google.com":    {"OpenWebHands": 1849, "browser-use": 1140, "public-browser": 2832, "Chrome DevTools MCP": 3390, "Playwright MCP": 4095},
-    "bing.com":      {"OpenWebHands": 1701, "browser-use": 2648, "public-browser": 1940, "Chrome DevTools MCP": 2434, "Playwright MCP": 5745},
-    "wikipedia.org": {"OpenWebHands": 2987, "browser-use": 9762, "public-browser": 6912, "Chrome DevTools MCP": 108548, "Playwright MCP": 137095},
-    "github.com":    {"OpenWebHands": 4769, "browser-use": 3586, "public-browser": 6982, "Chrome DevTools MCP": 22280, "Playwright MCP": 48045},
-}
-SURFACE = [("OpenWebHands", 5022, OWH), ("browser-use", 6008, "#F59E0B"),
-           ("public-browser", 20355, "#60A5FA"), ("Playwright MCP", 21343, "#F472B6"),
-           ("Chrome DevTools MCP", 31107, "#A78BFA")]
-
-FONT = "ui-sans-serif,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif"
+SANS = "ui-sans-serif,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif"
 MONO = "ui-monospace,SFMono-Regular,Menlo,Consolas,monospace"
 
+# A greyscale ramp plus the one accent. Five series have to be told apart in a
+# two-colour design, so the ramp does the work and the accent marks ours.
+SERIES = [
+    ("OpenWebHands", ACCENT),
+    ("browser-use", "#1a1a1a"),
+    ("public-browser", "#6b6b6b"),
+    ("Chrome DevTools MCP", "#9a9a9a"),
+    ("Playwright MCP", "#c4c4c4"),
+]
+
+SITES = [
+    ("google.com", [1849, 1140, 2832, 3390, 4095]),
+    ("bing.com", [1701, 2648, 1940, 2434, 5745]),
+    ("wikipedia.org", [2987, 9762, 6912, 108548, 137095]),
+    ("github.com", [4769, 3586, 6982, 22280, 48045]),
+]
+
+SURFACE = [("OpenWebHands", 5022, ACCENT), ("browser-use", 6008, "#1a1a1a"),
+           ("public-browser", 20355, "#6b6b6b"), ("Playwright MCP", 21343, "#9a9a9a"),
+           ("Chrome DevTools MCP", 31107, "#c4c4c4")]
+
 out = []
-def add(s): out.append(s)
-def esc(s): return html.escape(str(s))
+add = out.append
 
 
-def text(x, y, s, size=12, fill=TXT, weight="400", anchor="start", family=FONT, spacing=None, opacity=None):
+def esc(s):
+    return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+
+def text(x, y, s, size, fill, weight="400", family=SANS, anchor="start"):
     a = f' text-anchor="{anchor}"' if anchor != "start" else ""
-    w = f' font-weight="{weight}"' if weight != "400" else ""
-    f = f' font-family="{family}"' if family != FONT else ""
-    sp = f' letter-spacing="{spacing}"' if spacing else ""
-    op = f' opacity="{opacity}"' if opacity else ""
-    add(f'<text x="{x:.0f}" y="{y:.0f}" font-size="{size}" fill="{fill}"{w}{a}{f}{sp}{op}>{esc(s)}</text>')
+    add(f'<text x="{x:.1f}" y="{y:.1f}" font-family="{family}" font-size="{size}" '
+        f'font-weight="{weight}" fill="{fill}"{a}>{esc(s)}</text>')
 
 
-def rect(x, y, w, h, fill, rx=0, stroke=None, sw=1, opacity=None):
-    s = f' stroke="{stroke}" stroke-width="{sw}"' if stroke else ""
-    o = f' opacity="{opacity}"' if opacity else ""
-    add(f'<rect x="{x:.0f}" y="{y:.0f}" width="{max(w, 0):.1f}" height="{h}" rx="{rx}" fill="{fill}"{s}{o}/>')
+def rect(x, y, w, h, fill, rx=0, stroke=None, sw=1):
+    st = f' stroke="{stroke}" stroke-width="{sw}"' if stroke else ""
+    add(f'<rect x="{x:.1f}" y="{y:.1f}" width="{max(w,0):.1f}" height="{h:.1f}" rx="{rx}" fill="{fill}"{st}/>')
 
 
-def fmt(n): return f"{n:,}"
+def fmt(n):
+    return f"{n:,}"
 
 
 add(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}" role="img" '
-    f'aria-label="OpenWebHands against four rivals: payload per look on four sites, and the tool surface each one exposes">')
-add('<defs>')
-add('<linearGradient id="ink" x1="0" y1="0" x2="1" y2="1">'
-    '<stop offset="0%" stop-color="#0B1220"/><stop offset="55%" stop-color="#101B2E"/>'
-    '<stop offset="100%" stop-color="#0B1220"/></linearGradient>')
-add('<linearGradient id="teal" x1="0" y1="0" x2="1" y2="0">'
-    '<stop offset="0%" stop-color="#2DD4BF"/><stop offset="100%" stop-color="#38BDF8"/></linearGradient>')
-add('</defs>')
+    f'aria-label="OpenWebHands against four rivals: payload per look on four sites, and the tool surface each one reads first">')
+rect(0, 0, W, H, BG)
 
-rect(0, 0, W, H, "url(#ink)")
+# ---- header, inside the card rather than floating above it -------------------
+text(44, 44, "Payload per look", 25, INK, "700")
+text(44, 66, "Characters handed to the model to describe a page. Lower is better. "
+             "Each panel is scaled to its own site.", 12.5, MUTED)
 
-# ---- inside the card, top: title on the left, legend on the right ----------
-text(40, 40, "OpenWebHands vs the field", 22, TXT, "700", spacing="-0.4")
-text(40, 60, "Payload per look, in characters. Lower is better. Each panel is scaled to its own site, so rows compare within a site and the numbers are exact.",
-     10.5, MUT)
+lx = W - 44
+for name, colour in reversed(SERIES):
+    wpx = 11 + 7 + len(name) * 6.6
+    lx -= wpx
+    rect(lx, 32, 11, 11, colour, rx=2.5)
+    text(lx + 18, 42, name, 11.5, MUTED, "600")
+    lx -= 30
 
-# legend, laid out from the right edge so it never collides with the title
-legend_w = sum(12 + 7 + len(n) * 5.7 + 20 for n, _ in SERIES)
-lx = W - 40 - legend_w
-for name, colour in SERIES:
-    rect(lx, 31, 11, 11, colour, rx=3, opacity="0.95" if name == "OpenWebHands" else "0.8")
-    text(lx + 19, 40, name, 10.5, TXT if name == "OpenWebHands" else MUT, "600" if name == "OpenWebHands" else "400")
-    lx += 12 + 7 + len(name) * 5.7 + 20
-
-
-def panel(x, y, pw, ph, site):
-    rect(x, y, pw, ph, PANEL, rx=14, stroke=LINE)
-    rect(x, y, 4, ph, OWH, rx=2, opacity="0.55")
-    text(x + 22, y + 30, site, 15, TXT, "700")
-    vals = DATA[site]
-    vmax = max(vals.values())
-    bar_x = x + 152
-    bar_max = pw - 152 - 104
-    row_y = y + 60
-    step = 37
-    for i, (name, colour) in enumerate(SERIES):
-        v = vals[name]
-        yy = row_y + i * step
-        text(x + 138, yy + 13, name, 11, OWH if name == "OpenWebHands" else MUT,
-             "600" if name == "OpenWebHands" else "400", anchor="end")
-        w = max(4.0, bar_max * v / vmax)
-        rect(bar_x, yy + 2, w, 15, colour, rx=4, opacity="0.92" if name == "OpenWebHands" else "0.78")
-        text(bar_x + w + 9, yy + 14, fmt(v), 10.5, TXT if name == "OpenWebHands" else MUT, "600", family=MONO)
-        # The margin goes on the bar it is a margin against. Putting it on ours
-        # read as a comparison with the row below, which on google.com and
-        # github.com would have been wrong — browser-use is smaller than us there.
-        if v == vmax and v != vals["OpenWebHands"]:
-            text(bar_x + w + 64, yy + 14, f"{v / vals['OpenWebHands']:.1f}\u00d7 ours", 9.5, OWH, "700")
-
-
+# ---- four panels, 2x2 --------------------------------------------------------
 PW, PH = 566, 258
-panel(40, 84, PW, PH, SITES[0])
-panel(634, 84, PW, PH, SITES[1])
-panel(40, 356, PW, PH, SITES[2])
-panel(634, 356, PW, PH, SITES[3])
+PX = [44, 630]
+PY = [88, 358]
 
-# ---- the tool surface, inside the same card --------------------------------
-sy = 624
-rect(40, sy, W - 80, 72, PANEL, rx=12, stroke=LINE)
-rect(40, sy, 4, 72, OWH, rx=2, opacity="0.55")
-text(60, sy + 24, "Tool surface a model must read first", 12.5, TXT, "700")
-bx = 60
-bmax = 150
-step_x = 226
-smax = max(v for _, v, _ in SURFACE)
+for i, (site, vals) in enumerate(SITES):
+    x0 = PX[i % 2]
+    y0 = PY[i // 2]
+    rect(x0, y0, PW, PH, CARD, rx=14, stroke=BORDER)
+    vmax = max(vals)
+    text(x0 + 24, y0 + 34, site, 16, INK, "700")
+    # the margin against the largest rival, on the largest rival's bar
+    ratio = vmax / vals[0]
+    if ratio >= 1.2:
+        text(x0 + PW - 24, y0 + 34, f"{ratio:.1f}x ours", 12.5, ACCENT, "700", anchor="end")
+
+    bmax = PW - 24 - 120 - 118
+    rowy = y0 + 62
+    for j, ((name, colour), v) in enumerate(zip(SERIES, vals)):
+        w = max(3.0, bmax * v / vmax)
+        rect(x0 + 120, rowy, w, 15, colour, rx=3.5)
+        text(x0 + 112, rowy + 12, name, 11.5, MUTED, "600" if j == 0 else "400", anchor="end")
+        text(x0 + 120 + w + 9, rowy + 12, fmt(v), 11, INK if j == 0 else MUTED,
+             "600" if j == 0 else "400", family=MONO)
+        rowy += 36
+
+# ---- the tool surface strip --------------------------------------------------
+sy = 628
+text(44, sy + 6, "Tool surface", 13.5, INK, "700")
+text(140, sy + 6, "what a model reads before it does anything at all, in characters",
+     11.5, FAINT)
+bx, bmax, smax = 44, 128, 31107
 for name, v, colour in SURFACE:
     w = max(3.0, bmax * v / smax)
-    text(bx, sy + 44, name, 9.5, TXT if name == "OpenWebHands" else MUT,
-         "600" if name == "OpenWebHands" else "400")
-    rect(bx, sy + 51, w, 9, colour, rx=3, opacity="0.85" if name == "OpenWebHands" else "0.7")
-    # The value sits at the end of ITS bar, not at a fixed column. A fixed column
-    # left "6,008" floating a hundred pixels from a bar it did not belong to.
-    text(bx + w + 7, sy + 59, fmt(v), 9.5, TXT if name == "OpenWebHands" else MUT, "600", family=MONO)
-    bx += step_x
+    text(bx, sy + 28, name, 10, MUTED, "700" if colour == ACCENT else "400")
+    rect(bx, sy + 36, w, 12, colour, rx=3)
+    text(bx + w + 9, sy + 46, fmt(v), 10.5, INK if colour == ACCENT else MUTED,
+         "600" if colour == ACCENT else "400", family=MONO)
+    bx += 236
 
-text(40, H - 12, "One sample per site; live pages move \u2014 bing.com measured 803 to 1,701 characters across runs of the same build. "
-                 "Every server got one warm-up navigation before measuring.", 10, FAINT)
 add('</svg>')
 
+svg = "\n".join(out)
+for bad in ("<script", "<animate", "<foreignObject", "<filter", "onload", "javascript:"):
+    assert bad.lower() not in svg.lower(), f"GitHub strips {bad}"
+
 os.makedirs("assets", exist_ok=True)
-open("assets/benchmark.svg", "w", encoding="utf-8").write("\n".join(out) + "\n")
-print("assets/benchmark.svg written")
+open("assets/benchmark.svg", "w", encoding="utf-8").write(svg)
+print(f"assets/benchmark.svg written — {len(svg)} bytes, palette matched to docs/style.css")

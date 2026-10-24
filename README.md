@@ -8,11 +8,11 @@
 
 [Website](docs/index.html) · [Install](#install) · [Quickstart](#quickstart) · [Benchmarks](#benchmarks) · [FAQ](#faq) · [Docs](docs/) · [Deploy](DEPLOY.md) · [Contributing](CONTRIBUTING.md)
 
-[![License](https://img.shields.io/badge/license-Apache--2.0-2DD4BF?style=flat-square)](LICENSE)
-[![Go](https://img.shields.io/badge/go-1.25-38BDF8?style=flat-square)](https://go.dev)
-[![MCP tools](https://img.shields.io/badge/MCP_tools-13-2DD4BF?style=flat-square)](#quickstart)
-[![No account](https://img.shields.io/badge/account-not_required-2DD4BF?style=flat-square)](#faq)
-[![Platform](https://img.shields.io/badge/platform-linux-38BDF8?style=flat-square)](#install)
+[![License](https://img.shields.io/badge/license-Apache--2.0-ED4304?style=flat-square)](LICENSE)
+[![Go](https://img.shields.io/badge/go-1.25-000000?style=flat-square)](https://go.dev)
+[![MCP tools](https://img.shields.io/badge/MCP_tools-13-ED4304?style=flat-square)](#quickstart)
+[![No account](https://img.shields.io/badge/account-not_required-ED4304?style=flat-square)](#faq)
+[![Platform](https://img.shields.io/badge/platform-linux-000000?style=flat-square)](#install)
 
 <img src="assets/demo.gif" alt="openwebhands demo — open a page, describe it, describe it again for 605 characters instead of 36,853, then act on it by name" width="86%">
 
