@@ -144,3 +144,61 @@ substituted.
 
 **The palette and the layout pattern are fair to follow** — colours and section order are not
 protectable. Their source files are.
+
+---
+
+## Appendix: what the pages actually look like, rendered
+
+*I could not reach these sites from the sandbox, and Browserbase and Firecrawl are not
+connected to this agent. What I do have is Cloudflare's browser rendering, so both pages were
+rendered with a real browser at 1366×900 and captured full-page — browserbase.com at
+1366×7986 and browser-use.com at 1366×5531 — along with their markdown.*
+
+### Both use the same orange
+
+Browserbase: `#ED4304` on a periwinkle halftone ground. Browser-use: a near-identical orange
+on black. **Two of the loudest products in this category independently arrived at the same
+accent**, which is worth knowing if we ever pick a different one.
+
+### Browserbase's most identifiable device is a highlight box
+
+The headline is not orange text. It is **black text inside a solid orange rectangle** —
+"Give your agents access to the whole web", with the box breaking across two lines. The same
+treatment repeats in section headings, where only the operative words sit in orange
+("See what *agents can do* on the web"). It is the thing you would recognise from a thumbnail.
+
+The rest of the hero is a **halftone-dithered mountain** — a deliberate art direction, not a
+screenshot, and the same treatment runs through the whole page.
+
+### Browser-use puts the product inside the hero
+
+Their hero is an illustrated scene with the headline on the left and, on the right, **a
+browser mockup of the agent solving a CAPTCHA** — "Select every square with a bridge" with
+the correct squares ticked. The product is demonstrated before it is described.
+
+Underneath: an orange primary button and a dark secondary one, then "$1 free credit for
+eligible signups. No card." Then a logo row — Amazon, Anthropic, Apple, Datadog, DeepMind,
+DHL, FedEx, Flexport.
+
+### The shared skeleton
+
+Both, in this order:
+
+1. Nav with a primary pill on the right
+2. Hero: big headline, one sub-line, **two CTAs**, a visual that shows the product
+3. **Logo row** — proof before features
+4. A section heading where the operative words are accented
+5. Feature blocks, each with its own call to action
+6. Templates or use cases
+7. Footer
+
+### What we changed as a result
+
+Our hero was plain black text on white with a benchmark chart under it. It now uses **the
+highlight box on the last word** ("the page. *Once.*") and shows **the demo running in the
+hero** instead of a scoreboard. The chart moved down into its own section, because a hero
+should show the product and a benchmark is evidence for later in the page.
+
+**The one thing we cannot copy is the logo row.** Both of them lead with named customers.
+We have none, and inventing them would be the single most damaging thing we could put on that
+page.

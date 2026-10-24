@@ -56,6 +56,8 @@ header .sub{font-size:clamp(16px,2vw,19px);color:var(--muted);max-width:660px;ma
 /* sections */
 section{padding:84px 0;border-top:1px solid var(--line)}
 section.plain{border-top:0}
+.hl{background:var(--accent);color:#fff;padding:.06em .18em;border-radius:.12em;
+    box-decoration-break:clone;-webkit-box-decoration-break:clone}
 .kicker{font-family:var(--mono);font-size:12px;letter-spacing:1.6px;text-transform:uppercase;
         color:var(--accent);margin-bottom:14px}
 .lead{color:var(--muted);font-size:17.5px;max-width:720px;margin-top:18px}

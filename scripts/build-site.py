@@ -143,6 +143,8 @@ header .sub{font-size:clamp(16px,2vw,19px);color:var(--muted);max-width:660px;ma
 /* sections */
 section{padding:84px 0;border-top:1px solid var(--line)}
 section.plain{border-top:0}
+.hl{background:var(--accent);color:#fff;padding:.06em .18em;border-radius:.12em;
+    box-decoration-break:clone;-webkit-box-decoration-break:clone}
 .kicker{font-family:var(--mono);font-size:12px;letter-spacing:1.6px;text-transform:uppercase;
         color:var(--accent);margin-bottom:14px}
 .lead{color:var(--muted);font-size:17.5px;max-width:720px;margin-top:18px}
@@ -273,7 +275,7 @@ curl -fsSL https://raw.githubusercontent.com/AMRITO-KUNDU/openwebhands/master/in
 # --------------------------------------------------------------------- content
 INDEX = f"""
 <header><div class="wrap">
-  <h1>Your agent reads the page.<br>Once.</h1>
+  <h1>Your agent reads<br>the page. <span class="hl">Once.</span></h1>
   <p class="sub">Every browser tool re-sends the whole page on every step.
      {BRAND} describes it once, then reports only what changed — so context stops
      growing with the square of the steps.</p>
@@ -284,7 +286,8 @@ INDEX = f"""
   <p class="tiny" style="margin-top:18px">Apache-2.0 · one binary · no runtime · no cloud account · no API key</p>
 </div></header>
 
-<div class="wrap"><div class="shot"><img src="assets/benchmark.svg" alt="{BRAND} against four rivals: payload per look on four sites"></div></div>
+<div class="wrap"><div class="shot"><img src="assets/demo.gif" alt="The demo: open a page, describe it, describe it again for 605 characters"></div>
+<p class="tiny" style="text-align:center;margin-top:14px">The whole idea in one command. <code>openwebhands demo</code>.</p></div>
 
 <div class="wrap"><div class="names">
   <span>Works with</span><span>Claude Code</span><span>Codex</span><span>Cursor</span>
@@ -292,6 +295,9 @@ INDEX = f"""
 </div></div>
 
 <section id="why"><div class="wrap">
+  <p class="kicker">The one idea</p>
+  <h2 style="margin-bottom:34px">The page is paid for once, not once per step.</h2>
+  <div class="shot" style="margin-bottom:44px"><img src="assets/benchmark.svg" alt="{BRAND} against four rivals: payload per look on four sites"></div>
   <div class="split">
     <div class="txt">
       <p class="kicker">The one idea</p>
