@@ -80,6 +80,11 @@ jobs:
     needs: [binaries]
     runs-on: ubuntu-latest
     steps:
+      # gh release create shells out to git to resolve the tag, and without a
+      # checkout there is no repository here: the run failed with "fatal: not a
+      # git repository (or any of the parent directories): .git". The download
+      # step does not need this; the publish step does.
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           # dist-* only. With no pattern this downloads EVERY artifact in the run,
