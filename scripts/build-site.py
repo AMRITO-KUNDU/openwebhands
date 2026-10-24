@@ -67,15 +67,15 @@ FOOTER = [
     ]),
     ("Company", [
         ("About", "company.html"),
-        ("License", f"{REPO}/blob/master/LICENSE"),
-        ("Contributing", f"{REPO}/blob/master/CONTRIBUTING.md"),
-        ("Security", f"{REPO}/blob/master/SECURITY.md"),
+        ("License", "license.html"),
+        ("Contributing", "contributing.html"),
+        ("Security", "security.html"),
         ("Contact", "company.html#contact"),
     ]),
     ("Connect", [
         ("GitHub", REPO),
-        ("Issues", f"{REPO}/issues"),
-        ("Discussions", f"{REPO}/discussions"),
+        ("Issues", "company.html#contact"),
+        ("Discussions", "company.html#contact"),
     ]),
     ("Comparisons", [
         ("vs Playwright MCP", "comparisons.html#playwright"),
@@ -713,6 +713,47 @@ COMPARISONS = f"""
 """
 
 
+LICENSE_PAGE = """
+<section class="plain"><div class="wrap">
+  <p class="kicker">License</p><h2>Apache-2.0.</h2>
+  <p class="lead">Use it, fork it, ship it, sell what you build with it. The full text ships in
+    the repository as <code>LICENSE</code>: the standard Apache License 2.0, with no additions
+    and no exceptions.</p>
+  <div class="grid g2" style="margin-top:36px">
+    <div class="card"><h3>What you may do</h3><p>Use it commercially, modify it, distribute it, and use it privately — with no account, no key and no fee.</p></div>
+    <div class="card"><h3>What it asks</h3><p>Keep the copyright notice and the license text with any distribution, and state what you changed. There is no warranty.</p></div>
+  </div>
+</div></section>
+"""
+
+CONTRIBUTING_PAGE = """
+<section class="plain"><div class="wrap">
+  <p class="kicker">Contributing</p><h2>Send a patch.</h2>
+  <p class="lead">Issues and pull requests are welcome. The one house rule worth knowing before
+    you write anything: <strong>a commit message explains the cause, not the diff</strong>.
+    Several of the messages in this repository describe a bug that was only visible after the
+    one before it was fixed, and that is the part worth writing down.</p>
+  <div class="grid g3" style="margin-top:36px">
+    <div class="card"><h3>Before you start</h3><p>Read <code>AGENTS.md</code> — the working notes for contributors and coding agents, including the invariants the tests enforce.</p></div>
+    <div class="card"><h3>Tests</h3><p><code>scripts/live-test.py</code> drives a real Chrome end to end; <code>scripts/corpus-test.py</code> runs the hard fixtures. Both should be green.</p></div>
+    <div class="card"><h3>Security</h3><p>Report a vulnerability through the security policy, never in a public issue.</p></div>
+  </div>
+</div></section>
+"""
+
+SECURITY_PAGE = """
+<section class="plain"><div class="wrap">
+  <p class="kicker">Security</p><h2>Report it privately.</h2>
+  <p class="lead">Security problems go through the policy rather than a public issue, so there
+    is a window to fix it before it is a headline.</p>
+  <div class="grid g2" style="margin-top:36px">
+    <div class="card"><h3>What is already true</h3><p>Values a sensitive field holds are redacted out of everything the model sees — including the text child of the field, which is where a secret was still being read from after the field itself had been cleared. Every token is compared in constant time with no early exit.</p></div>
+    <div class="card"><h3>What it does not claim</h3><p>It does not bypass any site's security, and it ships no proxy network. Where a page asks for a human it hands the check over rather than pretending to be one.</p></div>
+  </div>
+</div></section>
+"""
+
+
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
     (OUT / "style.css").write_text(CSS, encoding="utf-8")
@@ -752,6 +793,18 @@ def main():
                        "Integrations", "Three doors, one engine.",
                        "MCP for an agent, the CLI for a shell, the SDK for a program. Nothing to sign up for.",
                        INTEGRATIONS))
+    made.append(simple("license.html", f"License — {BRAND}",
+                       "Apache-2.0, with no additions and no exceptions.",
+                       "License", "Apache-2.0.", "Use it, fork it, ship it, sell what you build with it.",
+                       LICENSE_PAGE))
+    made.append(simple("contributing.html", f"Contributing — {BRAND}",
+                       "How to send a patch, and the one house rule.",
+                       "Contributing", "Send a patch.", "Issues and pull requests are welcome.",
+                       CONTRIBUTING_PAGE))
+    made.append(simple("security.html", f"Security — {BRAND}",
+                       "Report a vulnerability privately.",
+                       "Security", "Report it privately.", "Through the policy, not a public issue.",
+                       SECURITY_PAGE))
     made.append(simple("comparisons.html", f"Comparisons — {BRAND}",
                        "Against Playwright MCP, Chrome DevTools MCP, browser-use and public-browser.",
                        "Comparisons", "Where we win, and where they do.",
