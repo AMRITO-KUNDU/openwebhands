@@ -1265,24 +1265,14 @@ func (t *CDPTab) waitActionable(el *rod.Element) error {
 	if err := el.WaitStable(50 * time.Millisecond); err != nil {
 		return err
 	}
-	deadline := time.Now().Add(3 * time.Second)
-	for {
-		kind, _, _, occ, err := t.clickPoint(el)
-		if err != nil || kind != "o" {
-			return nil
-		}
-		// The guard and the click must agree. This used to refuse anything covered,
-		// which meant ClickAt never got the chance to act on the element — the fix
-		// inside it could not be reached. Only a cover that leads somewhere else is
-		// a reason to stop.
-		if coverOf(occ) != "2" {
-			return nil
-		}
-		if time.Now().After(deadline) {
-			return &coveredError{what: stripCover(occ)}
-		}
-		time.Sleep(150 * time.Millisecond)
+	// Anything over the element is a reason to stop and say so, whether it is a
+	// dialog or a transparent sheet. Reporting success for a click that landed on
+	// an overlay is worse than refusing: the caller then acts on a page state that
+	// never happened.
+	if kind, _, _, occ, err := t.clickPoint(el); err == nil && kind == "o" {
+		return &coveredError{what: stripCover(occ)}
 	}
+	return nil
 }
 
 // retry runs fn up to attempts times with linear backoff, returning the last
@@ -2201,30 +2191,45 @@ func (t *CDPTab) clickPoint(el *rod.Element) (kind string, x, y float64, occlude
 // ClickAt clicks the element at a point a click would actually land on. It
 // prefers the centre and falls back to an interior point, so a link whose centre
 // happens to sit under a sibling image still works.
+// ClickPoint clicks at an absolute viewport coordinate with a real mouse event.
+//
+// A synthetic el.click() is not enough for a challenge widget: the site is
+// checking for a real pointer, so the event has to be dispatched through the
+// input domain the way a person's click is.
+func (t *CDPTab) ClickPoint(ctx context.Context, x, y float64) error {
+	if err := t.Ensure(ctx); err != nil {
+		return err
+	}
+	pg := t.Page.Context(ctx)
+	one, zero := 1, 0
+	if err := (proto.InputDispatchMouseEvent{
+		Type: proto.InputDispatchMouseEventTypeMouseMoved, X: x, Y: y,
+	}).Call(pg); err != nil {
+		return err
+	}
+	time.Sleep(40 * time.Millisecond)
+	if err := (proto.InputDispatchMouseEvent{
+		Type: proto.InputDispatchMouseEventTypeMousePressed, X: x, Y: y,
+		Button: proto.InputMouseButtonLeft, Buttons: &one, ClickCount: 1,
+	}).Call(pg); err != nil {
+		return err
+	}
+	time.Sleep(60 * time.Millisecond)
+	return proto.InputDispatchMouseEvent{
+		Type: proto.InputDispatchMouseEventTypeMouseReleased, X: x, Y: y,
+		Button: proto.InputMouseButtonLeft, Buttons: &zero, ClickCount: 1,
+	}.Call(pg)
+}
+
 func (t *CDPTab) ClickAt(ctx context.Context, el *rod.Element) error {
 	kind, x, y, occ, err := t.clickPoint(el)
 	if err != nil {
 		return err
 	}
 	if kind == "o" {
-		// If the thing on top is not something anyone can act on, it cannot be what
-		// the caller meant — it is paint. Refusing here treated an agent as a person
-		// with a mouse, whose click would land on the overlay and do nothing. An
-		// agent acts on the element, so activate the element itself; the cover then
-		// stops mattering and a whole class of card layouts stops being a dead end.
-		what, cover := stripCover(occ), coverOf(occ)
-		// Refuse only when the cover leads somewhere else. When it is paint, or when
-		// it leads to the same place this element does, the caller's intent is not in
-		// doubt — so act on the element rather than give up.
-		if cover != "2" {
-			if _, err := el.Eval(`() => {
-				if (typeof this.click === 'function') { this.click(); return true; }
-				return false;
-			}`); err == nil {
-				return nil
-			}
-		}
-		return &coveredError{what: what}
+		// Something is over the element, so the click is refused and the caller is
+		// told what is in the way.
+		return &coveredError{what: stripCover(occ)}
 	}
 	if kind == "c" {
 		return el.Click(proto.InputMouseButtonLeft, 1)

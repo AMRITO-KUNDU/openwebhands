@@ -92,6 +92,33 @@ const detectJS = `() => {
   return JSON.stringify(out);
 }`
 
+// widgetBoxJS finds the challenge widget's checkbox and where it sits on screen.
+// The widget is inside a cross-origin iframe, so its position is the only thing
+// this side can read — no element handle reaches into it.
+const widgetBoxJS = `() => {
+  const pick = (frag) => [...document.querySelectorAll('iframe')]
+    .find(f => (f.src || '').includes(frag) && f.offsetWidth > 0 && f.offsetHeight > 0);
+  const f = pick('recaptcha/api2/anchor') || pick('hcaptcha.com') || pick('challenges.cloudflare.com');
+  if (!f) return '';
+  const r = f.getBoundingClientRect();
+  return JSON.stringify({x: r.x, y: r.y, w: r.width, h: r.height});
+}`
+
+// tokenJS reads the hidden field a cleared widget fills in.
+const tokenJS = `() => {
+  const t = document.querySelector(
+    '#g-recaptcha-response,textarea[name="g-recaptcha-response"],' +
+    'textarea[name="h-captcha-response"],input[name="cf-turnstile-response"]');
+  return t ? String(t.value || '') : '';
+}`
+
+// clearedJS reports whether a Cloudflare interstitial has gone.
+const clearedJS = `() => {
+  if (document.querySelector('#challenge-running,#challenge-stage')) return 'no';
+  if (/just a moment|attention required|checking your browser/i.test(document.title)) return 'no';
+  return 'yes';
+}`
+
 type challenge struct {
 	Kind    string `json:"kind"`
 	Sitekey string `json:"sitekey"`
@@ -128,13 +155,23 @@ func (s *Solver) Solve(ctx context.Context, tab contracts.Tab) (string, error) {
 	if c.Kind == "" {
 		return "no challenge on this page", nil
 	}
-	if !s.Configured() {
-		return "", fmt.Errorf("this page has a %s challenge and no solver is configured; "+
-			"set OPENWEBHANDS_CAPTCHA_KEY, or use browser_ask to hand it to a person", c.Kind)
-	}
+
+	// The free paths first, because they are what a person does and they need no
+	// account. A Cloudflare interstitial clears itself for a real browser if you
+	// give it a moment, and a checkbox widget usually passes on the click alone.
 	if c.Kind == "cloudflare" {
-		return "", fmt.Errorf("this is a Cloudflare interstitial, which is not solvable by a token; " +
-			"use browser_ask to let a person clear it")
+		if msg, ok := s.waitOut(ctx, tab, 30*time.Second); ok {
+			return msg, nil
+		}
+		return "", fmt.Errorf("the Cloudflare check is still up after 30s — use browser_ask to let a person clear it")
+	}
+	if msg, ok := s.clickWidget(ctx, tab, c.Kind); ok {
+		return msg, nil
+	}
+
+	if !s.Configured() {
+		return "", fmt.Errorf("this page has a %s challenge; clicking the widget did not clear it and no "+
+			"solver account is configured — set OPENWEBHANDS_CAPTCHA_KEY, or use browser_ask to hand it to a person", c.Kind)
 	}
 	if c.Sitekey == "" {
 		return "", fmt.Errorf("found a %s challenge but could not read its sitekey", c.Kind)
@@ -148,6 +185,67 @@ func (s *Solver) Solve(ctx context.Context, tab contracts.Tab) (string, error) {
 		return "", err
 	}
 	return fmt.Sprintf("solved a %s challenge and injected the token", c.Kind), nil
+}
+
+// clickWidget clicks the challenge checkbox with a real mouse event and waits for
+// the token the page expects to appear. It is the free path: no account, and for a
+// real browser with a clean profile it is usually the whole answer, because the
+// widget hands a token to a click it believes came from a person.
+func (s *Solver) clickWidget(ctx context.Context, tab contracts.Tab, kind string) (string, bool) {
+	raw, err := tab.Eval(ctx, widgetBoxJS)
+	if err != nil || raw == "" {
+		return "", false
+	}
+	var box struct {
+		X float64 `json:"x"`
+		Y float64 `json:"y"`
+		W float64 `json:"w"`
+		H float64 `json:"h"`
+	}
+	if err := json.Unmarshal([]byte(raw), &box); err != nil {
+		return "", false
+	}
+	if box.W < 4 || box.H < 4 {
+		return "", false
+	}
+	// The checkbox sits at the left edge of the widget, vertically centred.
+	px, py := box.X+28, box.Y+box.H/2
+	if err := tab.ClickPoint(ctx, px, py); err != nil {
+		return "", false
+	}
+
+	deadline := time.Now().Add(25 * time.Second)
+	for time.Now().Before(deadline) {
+		select {
+		case <-ctx.Done():
+			return "", false
+		case <-time.After(500 * time.Millisecond):
+		}
+		out, err := tab.Eval(ctx, tokenJS)
+		if err == nil && strings.TrimSpace(out) != "" {
+			return fmt.Sprintf("cleared a %s challenge by clicking the widget — no solver account needed", kind), true
+		}
+	}
+	return "", false
+}
+
+// waitOut gives a Cloudflare interstitial the time it needs. These checks are
+// designed to pass on their own for a real browser; they need patience, not a
+// token, and patience costs nothing.
+func (s *Solver) waitOut(ctx context.Context, tab contracts.Tab, within time.Duration) (string, bool) {
+	deadline := time.Now().Add(within)
+	for time.Now().Before(deadline) {
+		select {
+		case <-ctx.Done():
+			return "", false
+		case <-time.After(time.Second):
+		}
+		out, err := tab.Eval(ctx, clearedJS)
+		if err == nil && strings.TrimSpace(out) == "yes" {
+			return "the Cloudflare check cleared on its own — no solver account needed", true
+		}
+	}
+	return "", false
 }
 
 // request submits the challenge to the solver and polls until it answers.

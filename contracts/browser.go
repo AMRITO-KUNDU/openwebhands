@@ -117,6 +117,11 @@ type Tab interface {
 	// Emulate overrides device metrics, locale, geolocation, colour scheme and
 	// network state. Zero values leave that override untouched.
 	Emulate(ctx context.Context, e Emulation) error
+	// ClickPoint clicks at an absolute viewport coordinate. It exists for the
+	// human-verification widget, which lives inside a cross-origin iframe: no
+	// element handle can reach into it, so the only way in is a real mouse event
+	// at the widget's position.
+	ClickPoint(ctx context.Context, x, y float64) error
 	// WebMCPTools lists the tools the page exposes to agents through
 	// navigator.modelContext, and WebMCPCall invokes one.
 	WebMCPTools(ctx context.Context) ([]WebMCPTool, error)
