@@ -1,33 +1,3 @@
-# Go
-/go/
-*.exe
-*.so
-debug
-
-# Binary
-/openwebhands
-
-# IDE
-.idea/
-.vscode/
-*.swp
-*.swo
-
-# OS
-.DS_Store
-Thumbs.db
-
-# Logs
-*.log
-logs/
-
-# Temporary files
-tmp/
-temp/
-*.tmp
-
-# Rod browser cache
-.rod/
-
-# Go work
-.go.work
+node_modules
+dist
+.vercel
