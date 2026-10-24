@@ -53,6 +53,68 @@ type Browser interface {
 // reading state, evaluating script, waiting for conditions, and capturing a
 // screenshot — the primitives a "browser for LLMs" needs to move across multiple
 // pages, not just scrape one.
+// Actable is one element on a page, with only the operations an action needs.
+//
+// It exists so a plugin can act on a page without knowing which driver is underneath.
+// Before this, every action plugin imported the browser-cdp plugin and type-asserted
+// the interface back to its concrete type to reach the driver's own element — which
+// made the interface a formality and the driver impossible to swap. The driver's
+// element type stays inside the driver; this is what crosses the boundary.
+//
+// It is called Actable and not Element because contracts already has an Element:
+// the data struct that describes a node in the page outline (handle, role, name,
+// state). That one is what a page IS. This one is what you can DO to it, and
+// naming them the same would have been the kind of collision that reads fine and
+// breaks on contact.
+type Actable interface {
+	// ScrollIntoView brings the element into the viewport before anything else is
+	// attempted, because a click on something below the fold is a click on nothing.
+	ScrollIntoView(ctx context.Context) error
+
+	// Focus gives the element keyboard focus, so a subsequent Input lands in it.
+	Focus(ctx context.Context) error
+
+	// Input types text into the element, replacing what it holds.
+	Input(ctx context.Context, text string) error
+
+	// Select chooses one or more options of a select element, matched by the given
+	// strategy. Which strategy a page needs is the page's business, not the
+	// driver's, which is why the caller passes it.
+	Select(ctx context.Context, values []string, by SelectorType) error
+
+	// Click activates the element. It is a plain left click, because a plugin that
+	// needed a specific mouse button would be describing a gesture rather than an
+	// intent, and none of them do.
+	Click(ctx context.Context) error
+
+	// Checked reports whether a checkbox or radio is currently set. It is a bool
+	// rather than the driver's JSON value, so the caller does not learn that the
+	// driver has a JSON value.
+	Checked(ctx context.Context) (bool, error)
+
+	// SetFiles points a file input at paths on the machine running the browser.
+	SetFiles(ctx context.Context, paths []string) error
+
+	// EvalBool runs a JavaScript expression and reports its truthiness, for the
+	// cases where an element's own verb is not the one the page listens for.
+	EvalBool(ctx context.Context, js string) (bool, error)
+
+	// WaitVisible and WaitEnabled block until the element is in a state where an
+	// action on it would do something, rather than firing into a disabled control.
+	WaitVisible(ctx context.Context) error
+	WaitEnabled(ctx context.Context) error
+}
+
+// SelectorType says how a value in a Select should be matched.
+type SelectorType int
+
+const (
+	// SelectorText matches the option's visible text — what a person would pick.
+	SelectorText SelectorType = iota
+	// SelectorCSS matches an attribute selector, for options with no useful text.
+	SelectorCSS
+)
+
 // Grounding names one element to be drawn over a page image. Identifier is any
 // locator the tab can resolve — in practice the same ax:role:name:nth handle the
 // text outline uses — and Label is what gets printed on the box.
@@ -136,6 +198,56 @@ type Tab interface {
 	// inside iframes (cross-origin included) and open shadow roots, each with a
 	// path that can be re-resolved.
 	DeepScan(ctx context.Context) ([]DeepElement, error)
+
+	// ---- acting -------------------------------------------------------------
+	//
+	// ResolveElement turns a name into an Element. Act resolves it, waits until it
+	// is actionable, and runs fn on it, retrying the whole attempt a bounded number
+	// of times; ActLight skips the actionable check for the cases where it would
+	// block a legitimate action. A plugin describes what to do to an element; the
+	// driver decides how, and that is the whole reason these are here.
+
+	ResolveElement(ctx context.Context, identifier string) (Actable, error)
+	Act(ctx context.Context, identifier string, fn func(Actable) error) error
+	ActLight(ctx context.Context, identifier string, fn func(Actable) error) error
+
+	// ClickAt, Hover and Drag take the element itself rather than a name, because
+	// the caller has already resolved it and acting on it twice by name would let
+	// the page move between the resolve and the act.
+	ClickAt(ctx context.Context, el Actable) error
+	Hover(ctx context.Context, el Actable) error
+	Drag(ctx context.Context, el Actable, dx, dy float64) error
+
+	// WaitLoad blocks until the page has finished loading, or the timeout elapses.
+	// It returns nil on timeout when the document arrived, because a page that
+	// keeps loading is not a page that failed.
+	WaitLoad(ctx context.Context, timeout time.Duration) error
+
+	// Keys sends a key or chord to the page ("Enter", "Control+A").
+	Keys(ctx context.Context, spec string) error
+
+	// Scroll moves the viewport by a pixel delta.
+	Scroll(ctx context.Context, dx, dy float64) error
+
+	// Ensure blocks until the tab is ready to be acted on.
+	Ensure(ctx context.Context) error
+
+	// WaitIdle blocks until the page has stopped loading and settled.
+	WaitIdle(ctx context.Context) error
+
+	// ---- following a flow across pages --------------------------------------
+
+	// LastURL and NoteNavigation carry the URL across a navigation that the driver
+	// could not observe directly, so a caller can tell where it ended up.
+	LastURL() string
+	NoteNavigation(url string)
+
+	// FollowNewPage reports a page that a click opened, given the page ids that
+	// existed before it. A click that opens a tab is followed rather than lost.
+	FollowNewPage(ctx context.Context, before []string) (string, bool)
+
+	// PageIDs lists the open page ids, which is what FollowNewPage compares against.
+	PageIDs(ctx context.Context) []string
 }
 
 // Emulation overrides how the page presents itself. Zero values leave the

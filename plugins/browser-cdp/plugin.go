@@ -483,6 +483,21 @@ func (b *CDPBrowser) Close(ctx context.Context) error {
 // ---- Tab ----
 
 // Ensure connects (if needed) and opens the page on first use.
+// WaitIdle blocks until the page has stopped loading and settled, and WaitLoad until
+// it has finished loading. Both exist so a caller can wait for a page without holding
+// the driver's page type, and both treat a timeout as settled rather than failed: a
+// real page keeps loading forever, and the document arriving is what was wanted.
+func (t *CDPTab) WaitIdle(ctx context.Context) error {
+	return t.Page.Context(ctx).WaitIdle(defaultActionTimeout)
+}
+
+func (t *CDPTab) WaitLoad(ctx context.Context, timeout time.Duration) error {
+	lctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	_ = t.Page.Context(lctx).WaitLoad()
+	return nil
+}
+
 func (t *CDPTab) Ensure(ctx context.Context) error {
 	if t.Page != nil {
 		return nil
@@ -736,7 +751,7 @@ func (t *CDPTab) See(ctx context.Context, marks []contracts.Grounding, fullPage 
 	}
 
 	for _, m := range marks {
-		el, err := t.ResolveElement(ctx, m.Identifier)
+		el, err := t.resolveRod(ctx, m.Identifier)
 		if err != nil {
 			continue // a mark that cannot be placed is simply not drawn
 		}
@@ -1201,7 +1216,53 @@ const (
 // runs fn. On failure it re-resolves and retries: a page that re-renders between
 // Map and Click is the common failure, and re-resolution is the fix. Carrying
 // this is the framework's job, not the caller's (Articles VII and XIII).
-func (t *CDPTab) Act(ctx context.Context, identifier string, fn func(*rod.Element) error) error {
+// actable wraps the driver's element so a plugin can act on a page without importing
+// the driver. It is the only place rod.Element crosses into an action callback, and
+// it is one line per method on purpose - anything clever here would be somewhere for
+// a driver detail to leak.
+type actable struct{ el *rod.Element }
+
+func (a actable) ScrollIntoView(ctx context.Context) error {
+	return a.el.Context(ctx).ScrollIntoView()
+}
+func (a actable) Focus(ctx context.Context) error { return a.el.Context(ctx).Focus() }
+func (a actable) Input(ctx context.Context, text string) error {
+	return a.el.Context(ctx).Input(text)
+}
+func (a actable) Select(ctx context.Context, values []string, by contracts.SelectorType) error {
+	rodBy := rod.SelectorTypeText
+	if by == contracts.SelectorCSS {
+		rodBy = rod.SelectorTypeCSSSector
+	}
+	return a.el.Context(ctx).Select(values, true, rodBy)
+}
+func (a actable) Click(ctx context.Context) error {
+	return a.el.Context(ctx).Click(proto.InputMouseButtonLeft, 1)
+}
+func (a actable) Checked(ctx context.Context) (bool, error) {
+	v, err := a.el.Context(ctx).Property("checked")
+	if err != nil {
+		return false, err
+	}
+	return v.Bool(), nil
+}
+func (a actable) SetFiles(ctx context.Context, paths []string) error {
+	return a.el.Context(ctx).SetFiles(paths)
+}
+func (a actable) EvalBool(ctx context.Context, js string) (bool, error) {
+	res, err := a.el.Context(ctx).Eval(js)
+	if err != nil {
+		return false, err
+	}
+	if res == nil {
+		return false, nil
+	}
+	return res.Value.Bool(), nil
+}
+func (a actable) WaitVisible(ctx context.Context) error { return a.el.Context(ctx).WaitVisible() }
+func (a actable) WaitEnabled(ctx context.Context) error { return a.el.Context(ctx).WaitEnabled() }
+
+func (t *CDPTab) Act(ctx context.Context, identifier string, fn func(contracts.Actable) error) error {
 	return retry(ctx, actionAttempts, func() error {
 		// Bound each attempt hard, at the one place every action passes through.
 		// An element resolved through the deep path comes from a context-bound
@@ -1214,7 +1275,7 @@ func (t *CDPTab) Act(ctx context.Context, identifier string, fn func(*rod.Elemen
 		if err := t.Ensure(actx); err != nil {
 			return err
 		}
-		el, err := t.ResolveElement(actx, identifier)
+		el, err := t.resolveRod(actx, identifier)
 		if err != nil {
 			return err
 		}
@@ -1222,7 +1283,7 @@ func (t *CDPTab) Act(ctx context.Context, identifier string, fn func(*rod.Elemen
 		if err := t.waitActionable(el); err != nil {
 			return err
 		}
-		return fn(el)
+		return fn(actable{el: el})
 	})
 }
 
@@ -1231,18 +1292,18 @@ func (t *CDPTab) Act(ctx context.Context, identifier string, fn func(*rod.Elemen
 // it to be enabled, settled and uncovered the way a click does. Waiting for all
 // of that before moving a pointer is latency bought with nothing — and hover was
 // paying it on every call.
-func (t *CDPTab) ActLight(ctx context.Context, identifier string, fn func(*rod.Element) error) error {
+func (t *CDPTab) ActLight(ctx context.Context, identifier string, fn func(contracts.Actable) error) error {
 	return retry(ctx, actionAttempts, func() error {
 		actx, cancel := context.WithTimeout(ctx, defaultActionTimeout)
 		defer cancel()
 		if err := t.Ensure(actx); err != nil {
 			return err
 		}
-		el, err := t.ResolveElement(actx, identifier)
+		el, err := t.resolveRod(actx, identifier)
 		if err != nil {
 			return err
 		}
-		return fn(el.Timeout(defaultActionTimeout))
+		return fn(actable{el: el.Timeout(defaultActionTimeout)})
 	})
 }
 
@@ -1317,7 +1378,20 @@ func retry(ctx context.Context, attempts int, fn func() error) error {
 //	                  a re-render, so it survives DOM churn)
 //	"deep:[...]"   → walk into iframes / shadow roots to the element
 //	otherwise      → PinchTab ref (data-pinchtab-ref attribute)
-func (t *CDPTab) ResolveElement(ctx context.Context, identifier string) (*rod.Element, error) {
+//
+// ResolveElement returns the element in the contract's vocabulary, which is what a
+// plugin may hold. resolveRod is the same lookup, unexported, for the driver's own
+// use: Act and ActLight need the rod element because they call driver methods on it
+// that a plugin has no business seeing.
+func (t *CDPTab) ResolveElement(ctx context.Context, identifier string) (contracts.Actable, error) {
+	el, err := t.resolveRod(ctx, identifier)
+	if err != nil {
+		return nil, err
+	}
+	return actable{el: el}, nil
+}
+
+func (t *CDPTab) resolveRod(ctx context.Context, identifier string) (*rod.Element, error) {
 	switch {
 	case strings.HasPrefix(identifier, "/"):
 		return t.Page.ElementX(identifier)
@@ -1801,11 +1875,15 @@ func stripCover(occ string) string {
 // The pointer arrives in two small moves rather than one jump, because many menus
 // open on a mouseover that a single teleport does not produce, and a short pause
 // is left after each so the page can react before the caller looks again.
-func (t *CDPTab) Hover(ctx context.Context, el *rod.Element) error {
-	if err := el.ScrollIntoView(); err != nil {
+func (t *CDPTab) Hover(ctx context.Context, el contracts.Actable) error {
+	a, ok := el.(actable)
+	if !ok {
+		return fmt.Errorf("element is not one this driver produced")
+	}
+	if err := a.el.ScrollIntoView(); err != nil {
 		return err
 	}
-	res, err := el.Eval(`() => {
+	res, err := a.el.Eval(`() => {
 		const r = this.getBoundingClientRect();
 		return (r.width && r.height) ? [r.left + r.width / 2, r.top + r.height / 2] : null;
 	}`)
@@ -1820,7 +1898,7 @@ func (t *CDPTab) Hover(ctx context.Context, el *rod.Element) error {
 		return fmt.Errorf("nothing to hover: the element has no box")
 	}
 	x, y := pt[0].Num(), pt[1].Num()
-	page := el.Page()
+	page := a.el.Page()
 	move := func(px, py float64) error {
 		return proto.InputDispatchMouseEvent{Type: "mouseMoved", X: px, Y: py}.Call(page)
 	}
@@ -2030,11 +2108,15 @@ func (t *CDPTab) Keys(ctx context.Context, spec string) error {
 // The move is dispatched in steps with a short pause between them, because a page
 // watching for a drag reads the intermediate points: one jump from start to end
 // is often discarded as a stray move rather than accepted as a drag.
-func (t *CDPTab) Drag(ctx context.Context, el *rod.Element, dx, dy float64) error {
-	if err := el.ScrollIntoView(); err != nil {
+func (t *CDPTab) Drag(ctx context.Context, el contracts.Actable, dx, dy float64) error {
+	a, ok := el.(actable)
+	if !ok {
+		return fmt.Errorf("element is not one this driver produced")
+	}
+	if err := a.el.ScrollIntoView(); err != nil {
 		return err
 	}
-	res, err := el.Eval(`() => {
+	res, err := a.el.Eval(`() => {
 		const r = this.getBoundingClientRect();
 		return (r.width && r.height) ? [r.left + r.width / 2, r.top + r.height / 2] : null;
 	}`)
@@ -2050,7 +2132,7 @@ func (t *CDPTab) Drag(ctx context.Context, el *rod.Element, dx, dy float64) erro
 	}
 	x0, y0 := pt[0].Num(), pt[1].Num()
 
-	page := el.Page()
+	page := a.el.Page()
 	send := func(kind proto.InputDispatchMouseEventType, x, y float64, buttons int) error {
 		b := buttons
 		return proto.InputDispatchMouseEvent{
@@ -2221,8 +2303,12 @@ func (t *CDPTab) ClickPoint(ctx context.Context, x, y float64) error {
 	}.Call(pg)
 }
 
-func (t *CDPTab) ClickAt(ctx context.Context, el *rod.Element) error {
-	kind, x, y, occ, err := t.clickPoint(el)
+func (t *CDPTab) ClickAt(ctx context.Context, el contracts.Actable) error {
+	a, ok := el.(actable)
+	if !ok {
+		return fmt.Errorf("element is not one this driver produced")
+	}
+	kind, x, y, occ, err := t.clickPoint(a.el)
 	if err != nil {
 		return err
 	}
@@ -2232,9 +2318,9 @@ func (t *CDPTab) ClickAt(ctx context.Context, el *rod.Element) error {
 		return &coveredError{what: stripCover(occ)}
 	}
 	if kind == "c" {
-		return el.Click(proto.InputMouseButtonLeft, 1)
+		return a.el.Click(proto.InputMouseButtonLeft, 1)
 	}
-	pg := el.Page().Context(ctx)
+	pg := a.el.Page().Context(ctx)
 	if err := pg.Mouse.MoveTo(proto.NewPoint(x, y)); err != nil {
 		return err
 	}

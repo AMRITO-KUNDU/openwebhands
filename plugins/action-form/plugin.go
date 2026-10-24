@@ -6,10 +6,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/go-rod/rod"
-	"github.com/go-rod/rod/lib/proto"
 	"openwebhands/contracts"
-	browser "openwebhands/plugins/browser-cdp"
 )
 
 // FormAction implements the form-control actions using go-rod.
@@ -17,27 +14,23 @@ type FormAction struct {
 	HandleMap map[string]string // handle -> XPath / "ax:role|name" / PinchTab ref
 }
 
-func (a *FormAction) resolve(ctx context.Context, tab contracts.Tab, handle string) (*rod.Element, error) {
-	lt, ok := tab.(*browser.CDPTab)
-	if !ok {
-		return nil, fmt.Errorf("tab is not a CDPTab")
-	}
+func (a *FormAction) resolve(ctx context.Context, tab contracts.Tab, handle string) (contracts.Actable, error) {
 	identifier, ok := a.HandleMap[handle]
 	if !ok {
 		return nil, fmt.Errorf("handle not found")
 	}
-	if err := lt.Ensure(ctx); err != nil {
+	if err := tab.Ensure(ctx); err != nil {
 		return nil, err
 	}
-	el, err := lt.ResolveElement(ctx, identifier)
+	el, err := tab.ResolveElement(ctx, identifier)
 	if err != nil {
 		return nil, err
 	}
 	// Wait for actionability: a not-yet-ready control should not fail the action.
-	if err := el.WaitVisible(); err != nil {
+	if err := el.WaitVisible(ctx); err != nil {
 		return nil, err
 	}
-	if err := el.WaitEnabled(); err != nil {
+	if err := el.WaitEnabled(ctx); err != nil {
 		return nil, err
 	}
 	return el, nil
@@ -49,10 +42,10 @@ func (a *FormAction) Select(ctx context.Context, tab contracts.Tab, handle strin
 	if err != nil {
 		return contracts.ActionResult{OK: false, Message: err.Error()}, nil
 	}
-	if err := el.Select([]string{value}, true, rod.SelectorTypeText); err == nil {
+	if err := el.Select(ctx, []string{value}, contracts.SelectorText); err == nil {
 		return contracts.ActionResult{OK: true, Message: "selected " + value}, nil
 	}
-	if err := el.Select([]string{fmt.Sprintf(`[value=%q]`, value)}, true, rod.SelectorTypeCSSSector); err == nil {
+	if err := el.Select(ctx, []string{fmt.Sprintf(`[value=%q]`, value)}, contracts.SelectorCSS); err == nil {
 		return contracts.ActionResult{OK: true, Message: "selected " + value}, nil
 	}
 	return contracts.ActionResult{OK: false, Message: "option not found: " + value}, nil
@@ -64,10 +57,10 @@ func (a *FormAction) Check(ctx context.Context, tab contracts.Tab, handle string
 	if err != nil {
 		return contracts.ActionResult{OK: false, Message: err.Error()}, nil
 	}
-	if cur, err := el.Property("checked"); err == nil && cur.Bool() == checked {
+	if cur, err := el.Checked(ctx); err == nil && cur == checked {
 		return contracts.ActionResult{OK: true, Message: "already set"}, nil
 	}
-	if err := el.Click(proto.InputMouseButtonLeft, 1); err != nil {
+	if err := el.Click(ctx); err != nil {
 		return contracts.ActionResult{OK: false, Message: err.Error()}, nil
 	}
 	state := "checked"
@@ -83,7 +76,7 @@ func (a *FormAction) Upload(ctx context.Context, tab contracts.Tab, handle strin
 	if err != nil {
 		return contracts.ActionResult{OK: false, Message: err.Error()}, nil
 	}
-	if err := el.SetFiles([]string{path}); err != nil {
+	if err := el.SetFiles(ctx, []string{path}); err != nil {
 		return contracts.ActionResult{OK: false, Message: err.Error()}, nil
 	}
 	return contracts.ActionResult{OK: true, Message: "uploaded " + path}, nil
@@ -95,11 +88,11 @@ func (a *FormAction) Submit(ctx context.Context, tab contracts.Tab, handle strin
 	if err != nil {
 		return contracts.ActionResult{OK: false, Message: err.Error()}, nil
 	}
-	res, err := el.Eval("() => { if (this.form) { this.form.requestSubmit(); return true; } return false; }")
+	ok, err := el.EvalBool(ctx, "() => { if (this.form) { this.form.requestSubmit(); return true; } return false; }")
 	if err != nil {
 		return contracts.ActionResult{OK: false, Message: err.Error()}, nil
 	}
-	if res == nil || !res.Value.Bool() {
+	if !ok {
 		return contracts.ActionResult{OK: false, Message: "no form to submit"}, nil
 	}
 	return contracts.ActionResult{OK: true, Message: "submitted"}, nil
