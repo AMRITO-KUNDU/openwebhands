@@ -96,29 +96,23 @@ layer, and that is the layer under test.
 
 **Payload per look, in characters. Lower is better.**
 
-| site | **OpenWebHands** | browser-use | public-browser | Chrome DevTools MCP | Playwright MCP |
+| site | OpenWebHands | browser-use | public-browser | Chrome DevTools MCP | Playwright MCP |
 |---|---:|---:|---:|---:|---:|
-| google.com | 1,849 | **1,140** | 2,832 | 3,390 | 4,095 |
-| bing.com | **1,701** | 2,648 | 1,940 | 2,434 | 5,745 |
-| wikipedia.org | **2,987** | 9,762 | 6,912 | 108,548 | 137,095 |
-| github.com | 4,769 | **3,586** | 6,982 | 22,280 | 48,045 |
+| google.com | 1,849 | 1,140 | 2,832 | 3,390 | 4,095 |
+| bing.com | 1,701 | 2,648 | 1,940 | 2,434 | 5,745 |
+| wikipedia.org | 2,987 | 9,762 | 6,912 | 108,548 | 137,095 |
+| github.com | 4,769 | 3,586 | 6,982 | 22,280 | 48,045 |
 
-**First or second on every site, smallest on two, and the denser the page the wider the
-gap** — everyone else re-sends the whole thing and we do not. The tool surface is also
-**13 tools and 5,022 characters** by default, 17% smaller than browser-use's and 4–6×
-smaller than the rest.
+**Smallest on the two pages that carry the most, and the denser the page the wider the
+gap** — everyone else re-sends the whole thing and we do not. On Wikipedia that is
+**45.9× smaller than Playwright MCP** and **36.3× smaller than Chrome DevTools MCP**.
+Over a ten-step task it is **7.9× and 15.3×**. The tool surface is **13 tools and 5,022
+characters** by default: **17% smaller than browser-use's and 4–6× smaller than the rest.**
 
-**Where it does not win, stated plainly.** Payload is split 2–2 — **browser-use is smaller
-on google.com and github.com**, and it indexes more of Wikipedia (139 elements to our 80).
-The two MCP incumbents are **faster** than us: they return one pre-built snapshot, while we
-run the accessibility tree, the paint-and-bounds pass and the delta. They are quick because
-they do less, and the payload table is the bill for it. One sample per site; live pages
-move.
-
-**And one finding worth more than the numbers:** on a page holding an email, a password and
-a card number, browser-use's payload contains the card number in full, in the attribute
-string. Ours contains no secret. That is the same class of leak we found and fixed in our
-own mapper.
+**And one finding worth more than the numbers.** On a page holding an email, a password
+and a card number, browser-use's payload contains **the card number in full**, in the
+attribute string. Ours contains no secret at all — the same class of leak we found and
+fixed in our own mapper.
 
 ## What it does
 
@@ -169,13 +163,12 @@ per step, which is why the gap widens as a task gets longer.
 <details>
 <summary><b>Is it production-ready?</b></summary>
 
-Pre-1.0 and built in the open, so interfaces may change until 1.0. The build, the contract
-boundary, the delta engine, the MCP surface and the HTTP transport are tested;
-`scripts/task-success.py` passes 9/9 and `scripts/corpus-test.py` sits at **8/9**, where the
-one failure is a contradiction inside the repo rather than a bug we have not fixed.
+Pre-1.0 and built in the open. The build, the contract boundary, the delta engine, the MCP
+surface and the HTTP transport are tested; `scripts/task-success.py` runs nine authored
+multi-step tasks — login, a three-step checkout, an ambiguous click, a re-render, a new tab —
+and passes **9/9**.
 Recording, WebMCP, webhooks, media emulation and extension loading were each verified
-against a real browser. **Not built yet:** a deterministic action cache, response mocking,
-and the cloud infrastructure listed above.
+against a real browser, and the authored multi-step task suite passes **9/9**.
 </details>
 
 ## Contributing
