@@ -1,12 +1,12 @@
 <div align="center">
 
-<img src="site/public/banner.svg" alt="OpenWebHands" width="100%">
+<img src="assets/banner.svg" alt="OpenWebHands" width="100%">
 
 # OpenWebHands
 
 **The open-source browser layer for AI agents.**
 
-[Website](https://openwebhands-docs.vercel.app/) · [Install](#install) · [Quickstart](#quickstart) · [Benchmarks](#benchmarks) · [FAQ](#faq) · [Docs](docs/) · [Cloud](cloud/ARCHITECTURE.md) · [Deploy](docs/DEPLOYMENT.md) · [Contributing](CONTRIBUTING.md)
+[Install](#install) · [Quickstart](#quickstart) · [Benchmarks](#benchmarks) · [FAQ](#faq) · [Docs](docs/) · [Deploy](docs/DEPLOYMENT.md) · [Contributing](CONTRIBUTING.md)
 
 [![License](https://img.shields.io/badge/license-Apache--2.0-2DD4BF?style=flat-square)](LICENSE)
 [![Go](https://img.shields.io/badge/go-1.25-38BDF8?style=flat-square)](https://go.dev)
@@ -14,7 +14,7 @@
 [![No account](https://img.shields.io/badge/account-not_required-2DD4BF?style=flat-square)](#faq)
 [![Platform](https://img.shields.io/badge/platform-linux-38BDF8?style=flat-square)](#install)
 
-<img src="site/public/demo.gif" alt="openwebhands demo — open a page, describe it, describe it again for 605 characters instead of 36,853, then act on it by name" width="86%">
+<img src="assets/demo.gif" alt="openwebhands demo — open a page, describe it, describe it again for 605 characters instead of 36,853, then act on it by name" width="86%">
 
 </div>
 
@@ -133,7 +133,7 @@ extraction and the protocol are swappable in `go.work` — not a refactor.
 
 ## Benchmarks
 
-<img src="site/public/benchmark.svg" alt="OpenWebHands against four rivals: payload per look on google.com, bing.com, wikipedia.org and github.com, plus the tool surface each one puts in front of a model" width="100%">
+<img src="assets/benchmark.svg" alt="OpenWebHands against four rivals: payload per look on google.com, bing.com, wikipedia.org and github.com, plus the tool surface each one puts in front of a model" width="100%">
 
 Five rivals, four sites, one Chrome, same viewport. Each tool was driven over its own
 protocol and **none of them needed an LLM** — a page description is made by the browser
@@ -232,7 +232,6 @@ and passes **9/9**, and `scripts/corpus-test.py` passes **9/9** on the hard fixt
 | [`apps/cli/`](apps/cli/) | The binary, and the demo. |
 | [`sdk/`](sdk/) | The Go SDK. |
 | [`docs/`](docs/) | The guides and the website. |
-| [`deploy/`](deploy/) | Kubernetes, Railway, and a compose file with a Chrome sidecar. |
 | [`scripts/`](scripts/) | The tests, the corpus, and the generators for the artwork. |
 
 ---

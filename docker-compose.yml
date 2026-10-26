@@ -1,6 +1,5 @@
 # A single-host deployment: the openwebhands daemon plus a Chrome sidecar it
 # attaches to over CDP. Good for a team or a pilot; for production use the
-# Kubernetes manifests in deploy/k8s.
 #
 #   export OPENWEBHANDS_HTTP_TOKEN="$(openssl rand -hex 32)"
 #   docker compose up -d

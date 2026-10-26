@@ -132,7 +132,6 @@ Chrome is the cost, not the daemon. Rules of thumb:
   spreads a session's requests across replicas, refs resolve against the wrong
   tab. Pin by `Mcp-Session-Id` (or by client IP) with session affinity.
 - **Don't autoscale aggressively.** Starting Chrome is expensive; the HPA in
-  `deploy/k8s` scales down slowly on purpose.
 - **Vertical.** Raising `OPENWEBHANDS_MAX_WORKSPACES` and the Chrome memory limit
   serves more clients on one replica and avoids the stickiness problem entirely.
 

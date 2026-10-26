@@ -115,7 +115,6 @@ openwebhands/
 │       │   └── client.py   # Python client
 │       └── pyproject.toml   # Python project configuration
 │
-├── examples/                 # Example usage
 │   ├── login.py             # Login example
 │   └── ...                 # More examples
 │
@@ -912,7 +911,7 @@ openwebhands uses Semantic Versioning (SemVer 2.0.0):
 1. **Update version**
    ```bash
    # Update version in all relevant files
-   sed -i 's/0.1.0/0.2.0/g' README.md docs/* examples/*
+   sed -i 's/0.1.0/0.2.0/g' README.md docs/*
    
    # Update go.mod files
    sed -i 's/module openwebhands.*//' contracts/go.mod kernel/go.mod plugins/*/go.mod
