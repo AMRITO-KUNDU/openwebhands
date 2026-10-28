@@ -108,7 +108,7 @@ func (d *Dispatcher) withHeal(ctx context.Context, tab contracts.Tab, handle str
 		return res, err
 	}
 	healed, ok := d.Mapper.Heal(ctx, tab, handle)
-	if !ok || healed == handle {
+	if !ok || healed == "" {
 		return res, err
 	}
 	again, againErr := run(healed)
@@ -264,17 +264,97 @@ func (d *Dispatcher) Assert(ctx context.Context, tab contracts.Tab, condition st
 	return contracts.ActionResult{OK: false, Message: "FAIL"}, nil
 }
 
-// Act runs a sequence of actions in one call and reports what each did.
+// stepTarget accepts either a handle already returned by the mapper or a name a
+// person could read on the page. Name resolution happens at the moment each step
+// runs, so a later step can target a control revealed by an earlier one.
+func (d *Dispatcher) stepTarget(ctx context.Context, tab contracts.Tab, target string) (string, error) {
+	target = strings.TrimSpace(target)
+	if target == "" {
+		return "", fmt.Errorf("step target is required")
+	}
+	if d.Mapper == nil {
+		return target, nil
+	}
+	// Keep existing recipes that put a ref in Target working. If it is not a known
+	// ref, treat it as the visible/accessibility name supplied by the caller.
+	if _, ok := d.Mapper.Locator(target); ok {
+		return target, nil
+	}
+	matches, err := d.Mapper.Resolve(ctx, tab, target)
+	if err != nil {
+		return "", err
+	}
+	switch len(matches) {
+	case 0:
+		return "", fmt.Errorf("nothing on the page matches %q; inspect the page with browser_look", target)
+	case 1:
+		return matches[0].Handle, nil
+	default:
+		var sb strings.Builder
+		fmt.Fprintf(&sb, "%q matches %d elements, so I did not act. Choose one by handle:", target, len(matches))
+		for _, match := range matches {
+			line := fmt.Sprintf("\n  [%s] %s %q", match.Handle, match.Role, match.Name)
+			if contextName := match.Attrs["context"]; contextName != "" {
+				line += " — in " + contextName
+			}
+			sb.WriteString(line)
+		}
+		return "", fmt.Errorf("%s", sb.String())
+	}
+}
+
+func stepNeedsTarget(action string) bool {
+	switch action {
+	case "click", "fill", "select", "check", "uncheck", "submit", "upload":
+		return true
+	default:
+		return false
+	}
+}
+
+func batchPageState(ctx context.Context, mapper contracts.PageMapper, tab contracts.Tab) (contracts.PageState, error) {
+	view, err := mapper.Look(ctx, tab)
+	if err != nil {
+		return contracts.PageState{}, err
+	}
+	return contracts.PageState{URL: view.URL, Title: view.Title, Elements: view.Targets}, nil
+}
+
+// Act runs a sequence of actions in one call and reports what each did, including
+// the page delta after every action that changes the rendered state.
 func (d *Dispatcher) Act(ctx context.Context, tab contracts.Tab, steps []contracts.Step) ([]contracts.StepResult, error) {
 	if len(steps) == 0 {
 		return nil, fmt.Errorf("no steps given")
 	}
+	// A batch needs a known before-state, and it needs to report what changed
+	// after each action. The ordinary action fast path can skip a scan when the
+	// DOM mutation counter is unchanged, but assigning input.value often changes
+	// live state without a DOM mutation. Batch readback therefore brackets each
+	// successful action with a mapper state capture.
+	var batchState *contracts.PageState
+	if d.Mapper != nil {
+		state, err := batchPageState(ctx, d.Mapper, tab)
+		if err != nil {
+			return nil, fmt.Errorf("read page before batch: %w", err)
+		}
+		batchState = &state
+	}
 	out := make([]contracts.StepResult, 0, len(steps))
 	for i, st := range steps {
 		res := contracts.StepResult{Index: i, Action: st.Action}
+		action := strings.ToLower(strings.TrimSpace(st.Action))
+		if stepNeedsTarget(action) {
+			target, err := d.stepTarget(ctx, tab, st.Target)
+			if err != nil {
+				res.Detail = err.Error()
+				out = append(out, res)
+				return out, nil
+			}
+			st.Target = target
+		}
 		var err error
 		var ar contracts.ActionResult
-		switch strings.ToLower(strings.TrimSpace(st.Action)) {
+		switch action {
 		case "click":
 			ar, err = d.Click(ctx, tab, st.Target)
 		case "fill":
@@ -303,8 +383,20 @@ func (d *Dispatcher) Act(ctx context.Context, tab contracts.Tab, steps []contrac
 		default:
 			err = fmt.Errorf("unknown action %q", st.Action)
 		}
+		if err == nil && ar.OK && d.Mapper != nil && action != "eval" && action != "wait" {
+			after, mapErr := batchPageState(ctx, d.Mapper, tab)
+			if mapErr != nil {
+				ar.OK = false
+				ar.Message = "action succeeded, but page readback failed: " + mapErr.Error()
+			} else {
+				delta := d.Mapper.Diff(*batchState, after)
+				ar.Delta = &delta
+				batchState = &after
+			}
+		}
 		if st.Action != "eval" && st.Action != "wait" {
 			res.OK, res.Detail = ar.OK, ar.Message
+			res.Delta = ar.Delta
 		}
 		if err != nil {
 			res.OK, res.Detail = false, err.Error()

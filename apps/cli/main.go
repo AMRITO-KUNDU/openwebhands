@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -97,8 +98,10 @@ func defaults() Config {
 		Mode:        "launch",
 		Stealth:     true,
 
-		MaxWorkspaces:        0,
+		MaxWorkspaces:        50,
 		WorkspaceIdleMinutes: 30,
+		MaxRequestsPerMinute: 600,
+		MaxConcurrent:        20,
 	}
 }
 
@@ -290,26 +293,26 @@ func runInit(args []string) {
 
 	if _, err := os.Stat("config.yaml"); err == nil && !*force {
 		fmt.Println("config.yaml already exists — left alone (use --force to overwrite)")
-	} else {
-		starter := "# " + contracts.ProductName + " configuration.\n" +
-			"# Environment variables override this file.\n\n" +
-			"browser_mode: chrome\n" +
-			"mode: launch            # own the browser; no debug port to open\n" +
-			"headless: true\n" +
-			"\n# Leave http_token empty for local use; a deployment must set one.\n" +
-			"http_token: \"\"\n" +
-			"\n# Per-tenant quotas. 0 turns a limit off.\n" +
-			"max_requests_per_minute: 600\n" +
-			"max_concurrent: 20\n"
-		if err := os.WriteFile("config.yaml", []byte(starter), 0o600); err != nil {
-			log.Fatalf("writing config.yaml: %v", err)
-		}
-		fmt.Println("wrote config.yaml")
+		fmt.Println("No token was generated. If this config has no HTTP token, run init --force or set OPENWEBHANDS_HTTP_TOKEN.")
+		return
 	}
-
 	token := randomToken()
-	fmt.Printf("\nA token for this deployment:\n\n  %s\n\n", token)
-	fmt.Println("Put it in config.yaml as `http_token: <token>`, or export OPENWEBHANDS_HTTP_TOKEN.")
+	starter := "# " + contracts.ProductName + " configuration.\n" +
+		"# Environment variables override this file. Keep this file private.\n\n" +
+		"browser_mode: chrome\n" +
+		"mode: launch            # own the browser; no debug port to open\n" +
+		"headless: true\n" +
+		"\n# Required bearer token for the HTTP transport.\n" +
+		"http_token: \"" + token + "\"\n" +
+		"\n# Per-tenant quotas. 0 turns a limit off.\n" +
+		"max_requests_per_minute: 600\n" +
+		"max_concurrent: 20\n"
+	if err := os.WriteFile("config.yaml", []byte(starter), 0o600); err != nil {
+		log.Fatalf("writing config.yaml: %v", err)
+	}
+	fmt.Println("wrote config.yaml with a new HTTP bearer token (file mode 0600)")
+	fmt.Printf("\nBearer token:\n\n  %s\n\n", token)
+	fmt.Println("The token is stored in config.yaml; keep it private or export OPENWEBHANDS_HTTP_TOKEN to override it.")
 	fmt.Println("Then run:  " + contracts.ProductName + " start")
 }
 
@@ -322,26 +325,42 @@ func randomToken() string {
 	return hex.EncodeToString(b)
 }
 
+func httpEndpoint(scheme, addr string) string {
+	host, port, err := net.SplitHostPort(addr)
+	if err != nil {
+		return scheme + "://" + addr
+	}
+	if host == "" {
+		host = "127.0.0.1"
+	}
+	return scheme + "://" + net.JoinHostPort(host, port)
+}
+
 // runStart brings the stack up and prints what a caller needs to connect.
 func runStart(args []string) {
 	fs := flag.NewFlagSet("start", flag.ExitOnError)
-	addr := fs.String("addr", ":8080", "listen address")
+	addr := fs.String("addr", "127.0.0.1:8080", "listen address (loopback by default)")
 	_ = fs.Parse(args)
 
 	cfg := loadConfig("")
 	token := cfg.HTTPToken
-	note := "any token (no token configured — local use)"
+	note := "not configured (run init or set OPENWEBHANDS_HTTP_TOKEN; startup will fail)"
 	switch {
-	case token != "":
-		note = "the token below"
 	case len(cfg.Tokens) > 0:
 		note = "one of the configured tokens"
 		token = ""
+	case token != "":
+		note = "the token below"
 	}
 
 	fmt.Printf("%s %s\n\n", contracts.ProductName, Version)
-	fmt.Printf("  MCP endpoint   http://127.0.0.1%s/mcp\n", *addr)
-	fmt.Printf("  Health         http://127.0.0.1%s/healthz\n", *addr)
+	scheme := "http"
+	if cfg.TLSCert != "" && cfg.TLSKey != "" {
+		scheme = "https"
+	}
+	endpoint := httpEndpoint(scheme, *addr)
+	fmt.Printf("  MCP endpoint   %s/mcp\n", endpoint)
+	fmt.Printf("  Health         %s/healthz\n", endpoint)
 	fmt.Printf("  Metrics        http://127.0.0.1:%d/metrics\n", cfg.MetricsPort)
 	fmt.Printf("  Browser        %s (%s)\n", cfg.BrowserMode, cfg.Mode)
 	fmt.Printf("  Auth           %s\n", note)
@@ -349,8 +368,8 @@ func runStart(args []string) {
 		fmt.Printf("  Token          %s\n", token)
 		fmt.Printf("\n  MCP config for your agent:\n"+
 			"    {\"mcpServers\":{\""+contracts.ProductName+"\":{\"type\":\"http\",\n"+
-			"      \"url\":\"http://127.0.0.1%s/mcp\",\n"+
-			"      \"headers\":{\"Authorization\":\"Bearer %s\"}}}}\n", *addr, token)
+			"      \"url\":\"%s/mcp\",\n"+
+			"      \"headers\":{\"Authorization\":\"Bearer %s\"}}}}\n", endpoint, token)
 	}
 	fmt.Println("\n  Running in the foreground. Ctrl-C to stop.")
 	fmt.Println()
@@ -455,6 +474,9 @@ func main() {
 			runClient(args)
 			return
 		}
+		fmt.Fprintf(os.Stderr, "unknown command %q\n", args[0])
+		printHelp()
+		os.Exit(2)
 	}
 	runMCP()
 }
@@ -477,8 +499,8 @@ func (w *workspace) SetTab(t contracts.Tab)                 { w.tab = t }
 func (w *workspace) Mapper() contracts.PageMapper           { return w.mapper }
 func (w *workspace) Dispatcher() contracts.ActionDispatcher { return w.dispatcher }
 
-// workspacePool builds one workspace per client id, so clients sharing a daemon
-// keep their own page and their own refs.
+// workspacePool builds one workspace per client id. HTTP tenant keys receive
+// isolated browser contexts; local MCP sessions keep default-profile tabs.
 type workspacePool struct {
 	browser     *browser.CDPBrowser
 	pinchTabURL string
@@ -505,7 +527,13 @@ func (p *workspacePool) For(clientID string) (contracts.Workspace, error) {
 	if p.max > 0 && len(p.byClient) >= p.max {
 		return nil, fmt.Errorf("workspace limit reached (%d) — release clients or raise OPENWEBHANDS_MAX_WORKSPACES", p.max)
 	}
-	tab, err := p.browser.NewTab(context.Background())
+	var tab contracts.Tab
+	var err error
+	if contracts.IsTenantWorkspaceKey(clientID) {
+		tab, err = p.browser.NewIsolatedTab(context.Background())
+	} else {
+		tab, err = p.browser.NewTab(context.Background())
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -731,7 +759,7 @@ func runHealthcheck(args []string) {
 func runMCPHTTP(args []string) {
 	fs := flag.NewFlagSet("mcp-http", flag.ExitOnError)
 	configPath := fs.String("config", "", "path to config file")
-	addr := fs.String("addr", ":8080", "listen address")
+	addr := fs.String("addr", "127.0.0.1:8080", "listen address (loopback by default)")
 	_ = fs.Parse(args)
 
 	ctx := context.Background()
@@ -759,9 +787,6 @@ func runMCPHTTP(args []string) {
 	scheme := "http"
 	if cfg.TLSCert != "" {
 		scheme = "https"
-	}
-	if cfg.HTTPToken == "" && len(cfg.Tokens) == 0 {
-		log.Printf("WARNING: no OPENWEBHANDS_HTTP_TOKEN or OPENWEBHANDS_TOKENS set — %s://%s/mcp is unauthenticated", scheme, proto.Addr())
 	}
 	log.Printf("MCP over %s listening on %s/mcp — the browser connects lazily on first call", scheme, proto.Addr())
 
@@ -807,7 +832,7 @@ func printHelp() {
 Start the daemon once, then drive the web with simple commands:
 
   openwebhands serve                 start the daemon (owns the browser session)
-  openwebhands mcp-http [--addr :8080]   serve MCP over Streamable HTTP (shared)
+	  openwebhands mcp-http [--addr 127.0.0.1:8080]   serve MCP over HTTP (loopback by default)
   openwebhands healthcheck           probe the local /healthz (for containers)
 
 Then, from your agent or shell:
@@ -818,13 +843,17 @@ Then, from your agent or shell:
   openwebhands download --target \"Download receipt\"  save the file a click produces
   openwebhands look                      see the page the way a person would
   openwebhands map                   interactive elements with refs
-  openwebhands click <ref> | --target "visible name"
-  openwebhands fill <ref> <value>
-  openwebhands select <ref> <value>
-  openwebhands check <ref> [--uncheck]
-  openwebhands upload <ref> <path>
-  openwebhands submit <ref>
-  openwebhands wait <js-condition> [--timeout-ms N]
+	  openwebhands click <ref> | --target "visible name"
+	  openwebhands fill <ref> <value>
+	  openwebhands select <ref> <value>
+	  openwebhands check <ref> [--uncheck]
+	  openwebhands hover <ref>             move the pointer over an element
+	  openwebhands drag <ref> <dx> <dy>    drag an element
+	  openwebhands keys "Enter"            press a key or chord
+	  openwebhands scroll <pixels>         move the page by a pixel delta
+	  openwebhands upload <ref> <path>
+	  openwebhands submit <ref>
+	  openwebhands wait <js-condition> [--timeout-ms N]
   openwebhands eval <js>             run JS, print its value
   openwebhands extract '<json>'      named fields by CSS selector -> JSON
   openwebhands assert <js-condition> PASS or FAIL

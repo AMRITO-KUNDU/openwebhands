@@ -49,7 +49,7 @@ for m in $(go work edit -json | jq -r '.Use[].DiskPath'); do (cd "$m" && go test
 # Build the binary and smoke-test the MCP surface
 go build -ldflags "-X main.Version=dev" -o openwebhands ./apps/cli
 ./openwebhands --version
-printf '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"t","version":"1"}}}\n{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}\n' | ./openwebhands
+python3 scripts/mcp-smoke.py ./openwebhands
 ```
 
 `make help` lists the wrapped targets. `make check` runs the whole gate.
@@ -65,7 +65,7 @@ one. For the live test:
 
 ```bash
 go build -o openwebhands ./apps/cli
-python3 scripts/live-test.py          # brings up Chrome + the daemon, 39 checks
+python3 scripts/live-test.py          # brings up Chrome + the daemon, 41 checks
 ```
 
 It found three bugs the compiler could not, so run it after touching the browser

@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 
 	mcp "github.com/modelcontextprotocol/go-sdk/mcp"
 	"openwebhands/contracts"
@@ -137,8 +138,38 @@ func argFloat(req *mcp.CallToolRequest, k string) float64 {
 	return 0
 }
 
+// stepsOf accepts the structured array exposed by the current MCP schema and
+// the JSON-encoded string accepted by older clients.
+func stepsOf(req *mcp.CallToolRequest) ([]contracts.Step, error) {
+	raw, ok := argsOf(req)["steps"]
+	if !ok || raw == nil {
+		return nil, fmt.Errorf("steps are required")
+	}
+	return decodeSteps(raw)
+}
+
+func decodeSteps(raw any) ([]contracts.Step, error) {
+	var data []byte
+	if encoded, ok := raw.(string); ok {
+		data = []byte(encoded)
+	} else {
+		var err error
+		data, err = json.Marshal(raw)
+		if err != nil {
+			return nil, fmt.Errorf("steps must be an array of action objects: %w", err)
+		}
+	}
+	var steps []contracts.Step
+	if err := json.Unmarshal(data, &steps); err != nil {
+		return nil, fmt.Errorf("steps must be an array of {action,target,value}: %w", err)
+	}
+	return steps, nil
+}
+
 // sessionCtxKey names the context value carrying the MCP session id.
 type sessionCtxKey struct{}
+
+type workspaceContextKey struct{}
 
 func sessionID(ctx context.Context) string {
 	if v, ok := ctx.Value(sessionCtxKey{}).(string); ok {
@@ -153,9 +184,36 @@ func sessionID(ctx context.Context) string {
 // HTTP transport puts a tenant.
 func (p *MCPProtocol) contextMiddleware(next mcp.MethodHandler) mcp.MethodHandler {
 	return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
-		if s := req.GetSession(); s != nil {
-			if id := s.ID(); id != "" {
-				ctx = context.WithValue(ctx, sessionCtxKey{}, id)
+		if req != nil {
+			if s := req.GetSession(); s != nil {
+				if id := s.ID(); id != "" {
+					ctx = context.WithValue(ctx, sessionCtxKey{}, id)
+				}
+			}
+		}
+		if method == "tools/call" {
+			tenant := contracts.ClientID(ctx)
+			if tenant != "" && p.workspaces == nil {
+				return nil, fmt.Errorf("workspace unavailable: tenant workspace pool is not configured")
+			}
+			if p.workspaces == nil {
+				return next(ctx, method, req)
+			}
+			id := ""
+			if tenant != "" {
+				id = contracts.TenantWorkspaceKey(tenant)
+			} else {
+				id = sessionID(ctx)
+			}
+			if id != "" {
+				workspace, err := p.workspaces.For(id)
+				if err != nil {
+					return nil, fmt.Errorf("workspace unavailable: %w", err)
+				}
+				if workspace == nil {
+					return nil, fmt.Errorf("workspace unavailable: workspace pool returned nil")
+				}
+				ctx = context.WithValue(ctx, workspaceContextKey{}, workspace)
 			}
 		}
 		return next(ctx, method, req)

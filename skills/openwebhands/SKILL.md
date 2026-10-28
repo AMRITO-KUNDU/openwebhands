@@ -130,6 +130,8 @@ Seeing the page
 ```bash
 openwebhands look                  # the page as a person would describe it — start here
 openwebhands look --mode compact   # only the things you can act on, cheapest — no structure
+openwebhands snapshot              # full accessibility outline
+openwebhands map                   # interactive elements with stable refs
 openwebhands read [--max-chars N] [--offset N] [--selector CSS]
 openwebhands find "<text>" [--by role|regex]
 ```

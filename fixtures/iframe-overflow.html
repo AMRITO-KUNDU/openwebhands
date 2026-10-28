@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>OpenWebHands iframe scan fixture</title>
+</head>
+<body>
+  <h1>Iframe scan fixture</h1>
+  <nav id="many-links" aria-label="Top-level navigation"></nav>
+  <iframe title="Practice frame" src="iframe-child.html" width="320" height="120"></iframe>
+  <script>
+    const nav = document.getElementById("many-links");
+    for (let i = 0; i < 100; i += 1) {
+      const link = document.createElement("a");
+      link.href = `#section-${i}`;
+      link.textContent = `Top-level link ${i}`;
+      nav.appendChild(link);
+      nav.appendChild(document.createTextNode(" "));
+    }
+  </script>
+</body>
+</html>

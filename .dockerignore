@@ -7,5 +7,10 @@ openwebhands
 coverage.out
 coverage.html
 dist/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
 tmp/
 temp/

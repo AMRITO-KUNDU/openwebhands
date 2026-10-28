@@ -486,19 +486,20 @@ func (m *ZeroDOMMapper) Look(ctx context.Context, tab contracts.Tab) (contracts.
 	if err := lt.Ensure(ctx); err != nil {
 		return contracts.PageView{}, err
 	}
-	// A page that is still arriving reports no URL at all. Wait for the browser to
-	// say the document is complete, and only then read the URL — so the page we
-	// sync against is the real one, and the look after this one is a delta rather
-	// than a second full description.
+	// A fresh navigation can expose its final URL before its document and
+	// accessibility tree are ready. Wait boundedly for the document to finish so
+	// the first observation does not mistake a partial page for an empty one.
 	//
-	// Reading the URL first was a real bug twice over: the first look saw "", took
-	// a tree with nothing in it, and recorded "" as the page — which made the next
-	// look think the page had changed and send the whole thing again.
-	if u, _ := lt.URL(ctx); u == "" {
+	// A blank initial tab needs the same wait because its URL may arrive later.
+	initialURL, _ := lt.URL(ctx)
+	freshPage := initialURL == "" || initialURL != m.lastURL
+	ready := false
+	if freshPage {
 		deadline := time.Now().Add(5 * time.Second)
 		for time.Now().Before(deadline) {
 			if st, err := lt.Eval(ctx, "document.readyState"); err == nil &&
 				strings.Contains(st, "complete") {
+				ready = true
 				break
 			}
 			select {
@@ -509,7 +510,7 @@ func (m *ZeroDOMMapper) Look(ctx context.Context, tab contracts.Tab) (contracts.
 		}
 	}
 	pageURL, _ := lt.URL(ctx)
-	freshPage := m.syncPage(pageURL)
+	freshPage = m.syncPage(pageURL) || freshPage
 
 	var resp axFullResponse
 	settle := time.Now().Add(3 * time.Second)
@@ -522,9 +523,10 @@ func (m *ZeroDOMMapper) Look(ctx context.Context, tab contracts.Tab) (contracts.
 		if err := json.Unmarshal(raw, &resp); err != nil {
 			return contracts.PageView{}, fmt.Errorf("parsing accessibility tree: %w", err)
 		}
-		// One more safety net for a page that renders itself after the document is
-		// complete: an empty tree on a fresh page is not an answer, so ask again.
-		if !freshPage || len(resp.Nodes) >= 3 || time.Now().After(settle) {
+		// One more safety net for pages that keep the document loading while
+		// rendering useful content: prefer a complete document, but return the
+		// best bounded snapshot instead of rejecting a streaming page.
+		if !freshPage || len(resp.Nodes) >= 3 && ready || time.Now().After(settle) {
 			break
 		}
 		select {
@@ -576,14 +578,23 @@ func (m *ZeroDOMMapper) Look(ctx context.Context, tab contracts.Tab) (contracts.
 	// while losing nothing findable — `find` still reaches every element.
 	const maxSiblings = 12
 
-	var walk func(id string, depth int, ctxName, parentName string) bool
-	walk = func(id string, depth int, ctxName, parentName string) bool {
+	var walk func(id string, depth int, ctxName, parentName string, outline bool) bool
+	walk = func(id string, depth int, ctxName, parentName string, outline bool) bool {
 		n, ok := byID[id]
 		if !ok {
 			return false
 		}
 		role := asString(n.Role.Value)
 		name := asString(n.Name.Value)
+		if role == "link" {
+			// Card links often expose the heading plus summary, URL and metadata as
+			// one huge name. Use the visible child heading as the concise target label
+			// when it is clearly part of that link; the underlying locator remains the
+			// same link and the full text remains available in the page reading flow.
+			if heading := linkHeadingLabel(n, byID); heading != "" {
+				name = heading
+			}
+		}
 		value := asString(n.Value.Value)
 
 		// A script can put text in a field without the tree noticing. The
@@ -665,15 +676,15 @@ func (m *ZeroDOMMapper) Look(ctx context.Context, tab contracts.Tab) (contracts.
 		}
 
 		printed := false
+		hasContent := false
 		if !skip {
-			printed = true
-			indent := strings.Repeat(" ", depth)
+			hasContent = true
 			interactive := interactiveRoles[role] || clickable
 			// Something is painted on top of it: a person cannot reach it, so it is
 			// not offered. This is the modal case — the page beneath a dialog is
 			// still in the tree and still looks actionable.
 			if interactive && ls.occluded(n.BackendDOMNodeId) {
-				return true
+				return outline
 			}
 
 			// Build the object first, then print it. The two must not drift: a
@@ -694,7 +705,6 @@ func (m *ZeroDOMMapper) Look(ctx context.Context, tab contracts.Tab) (contracts.
 				node.State = strings.Split(state, ", ")
 			}
 
-			var lb strings.Builder
 			if interactive {
 				ident := m.axIdent(role, name)
 				h := m.refFor(ident)
@@ -702,22 +712,32 @@ func (m *ZeroDOMMapper) Look(ctx context.Context, tab contracts.Tab) (contracts.
 				m.PinchtabRefs[h] = true
 				node.Handle = h
 				targets = append(targets, node)
-				fmt.Fprintf(&lb, "%s[%s] %s", indent, h, describe(role, name, value))
-			} else {
-				lb.WriteString(indent + describe(role, name, value))
 			}
-			nodes = append(nodes, node)
-			if state != "" {
-				lb.WriteString(" (" + state + ")")
+			// The outline deliberately compresses long sibling lists, but the native
+			// target index must not inherit that presentation limit. Walk omitted
+			// siblings with outline=false so their controls still appear in Targets.
+			if outline {
+				printed = true
+				indent := strings.Repeat(" ", depth)
+				var lb strings.Builder
+				if interactive {
+					fmt.Fprintf(&lb, "%s[%s] %s", indent, node.Handle, describe(role, name, value))
+				} else {
+					lb.WriteString(indent + describe(role, name, value))
+				}
+				nodes = append(nodes, node)
+				if state != "" {
+					lb.WriteString(" (" + state + ")")
+				}
+				if action != "" {
+					lb.WriteString("  -> " + action)
+				}
+				lb.WriteString("\n")
+				sb.WriteString(lb.String())
+				// Kept beside the text so a page too large to send whole can be cut
+				// down to its spine rather than truncated at an arbitrary line.
+				lines = append(lines, outlineLine{text: lb.String(), important: interactive || spineRoles[role]})
 			}
-			if action != "" {
-				lb.WriteString("  -> " + action)
-			}
-			lb.WriteString("\n")
-			sb.WriteString(lb.String())
-			// Kept beside the text so a page too large to send whole can be cut
-			// down to its spine rather than truncated at an arbitrary line.
-			lines = append(lines, outlineLine{text: lb.String(), important: interactive || spineRoles[role]})
 		}
 
 		// Children always walk, even under a skipped box, so nothing is lost.
@@ -751,20 +771,23 @@ func (m *ZeroDOMMapper) Look(ctx context.Context, tab contracts.Tab) (contracts.
 		}
 		shown, hidden := 0, 0
 		for _, c := range n.ChildIds {
-			if shown >= maxSiblings {
-				hidden++
-				continue
-			}
-			if walk(c, nextDepth, ctxName, childName) {
-				shown++
+			childOutline := outline && shown < maxSiblings
+			childHasContent := walk(c, nextDepth, ctxName, childName, childOutline)
+			if childHasContent {
+				hasContent = true
+				if childOutline {
+					shown++
+				} else if outline {
+					hidden++
+				}
 			}
 		}
 		if hidden > 0 {
 			fmt.Fprintf(&sb, "%s… %d more here (use `find` to locate one)\n", strings.Repeat(" ", nextDepth), hidden)
 		}
-		return printed
+		return printed || hasContent
 	}
-	walk(root, 0, "", "")
+	walk(root, 0, "", "", true)
 
 	var out strings.Builder
 	if wall := botWall(title, sb.String()); wall != "" {
@@ -1237,3 +1260,42 @@ func significantWords(q string) []string {
 // inside an error message — where a line break turns one candidate into two lines
 // and makes the list hard to read, or to parse.
 func squeeze(s string) string { return strings.Join(strings.Fields(s), " ") }
+
+// linkHeadingLabel returns a concise, visible heading only when an oversized
+// link's AX name contains that descendant heading. This avoids losing the actual
+// destination while making a card target addressable by the title a person sees.
+func linkHeadingLabel(n axFullNode, byID map[string]axFullNode) string {
+	if asString(n.Role.Value) != "link" {
+		return ""
+	}
+	fullName := squeeze(asString(n.Name.Value))
+	if fullName == "" {
+		return ""
+	}
+	var findHeading func([]string, int) string
+	findHeading = func(ids []string, depth int) string {
+		if depth > 6 {
+			return ""
+		}
+		for _, id := range ids {
+			child, ok := byID[id]
+			if !ok {
+				continue
+			}
+			if asString(child.Role.Value) == "heading" {
+				if name := squeeze(asString(child.Name.Value)); name != "" {
+					return name
+				}
+			}
+			if name := findHeading(child.ChildIds, depth+1); name != "" {
+				return name
+			}
+		}
+		return ""
+	}
+	heading := findHeading(n.ChildIds, 0)
+	if heading == "" || len(fullName) <= len(heading)+32 || !strings.Contains(strings.ToLower(fullName), strings.ToLower(heading)) {
+		return ""
+	}
+	return heading
+}

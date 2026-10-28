@@ -277,6 +277,31 @@ func (p *Protocol) dispatch(ctx context.Context, req Request) Response {
 		}
 		return Response{OK: true, Text: text}
 
+	case "map":
+		state, err := p.wsFor(ctx).Mapper().Map(ctx, p.wsFor(ctx).Tab())
+		if err != nil {
+			return Response{Err: err.Error()}
+		}
+		var sb strings.Builder
+		fmt.Fprintf(&sb, "Page: %q — %s\n", state.Title, state.URL)
+		for _, el := range state.Elements {
+			fmt.Fprintf(&sb, "[%s] %s", el.Handle, el.Role)
+			if el.Name != "" {
+				fmt.Fprintf(&sb, " %q", el.Name)
+			}
+			if len(el.State) > 0 {
+				fmt.Fprintf(&sb, " (%s)", strings.Join(el.State, ", "))
+			}
+			sb.WriteByte('\n')
+		}
+		return Response{OK: true, Text: strings.TrimRight(sb.String(), "\n")}
+	case "snapshot":
+		view, err := p.wsFor(ctx).Mapper().Look(ctx, p.wsFor(ctx).Tab())
+		if err != nil {
+			return Response{Err: err.Error()}
+		}
+		return Response{OK: true, Text: view.Outline}
+
 	case "download":
 		ref, err := p.elementRef(ctx, req)
 		if err != nil {
@@ -295,15 +320,15 @@ func (p *Protocol) dispatch(ctx context.Context, req Request) Response {
 		if err != nil {
 			return Response{Err: err.Error()}
 		}
-		// The lean list is the default here too, so the CLI, the socket and MCP
-		// all answer the same question the same way.
+		// The CLI starts with the full delta-first outline. A caller that only
+		// needs actionable targets can opt into the lean list with --mode compact.
 		if q, _ := req.Args["query"].(string); strings.TrimSpace(q) != "" {
 			return Response{OK: true, Text: view.CompactMatching(q)}
 		}
-		if m, _ := req.Args["mode"].(string); strings.EqualFold(strings.TrimSpace(m), "full") {
-			return Response{OK: true, Text: view.Outline}
+		if m, _ := req.Args["mode"].(string); strings.EqualFold(strings.TrimSpace(m), "compact") {
+			return Response{OK: true, Text: view.Compact()}
 		}
-		return Response{OK: true, Text: view.Compact()}
+		return Response{OK: true, Text: view.Outline}
 	case "captcha":
 		if p.captcha == nil {
 			return Response{OK: true, Text: "no captcha solver is configured"}
@@ -427,8 +452,8 @@ func (p *Protocol) dispatch(ctx context.Context, req Request) Response {
 		if err != nil {
 			return Response{Err: err.Error()}
 		}
-		dx, _ := req.Args["dx"].(float64)
-		dy, _ := req.Args["dy"].(float64)
+		dx := argFloat(req, "dx", 0)
+		dy := argFloat(req, "dy", 0)
 		res, err := p.wsFor(ctx).Dispatcher().Drag(ctx, p.wsFor(ctx).Tab(), ref, dx, dy)
 		return p.action(res, err, "dragged")
 	case "fill":

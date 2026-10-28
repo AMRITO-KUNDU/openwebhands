@@ -3,6 +3,8 @@ package click
 import (
 	"context"
 	"fmt"
+	"strings"
+	"time"
 
 	"openwebhands/contracts"
 )
@@ -22,6 +24,7 @@ func (a *ClickAction) Click(ctx context.Context, tab contracts.Tab, handle strin
 	if err := tab.Ensure(ctx); err != nil {
 		return contracts.ActionResult{OK: false, Message: err.Error()}, err
 	}
+	beforeURL, _ := tab.URL(ctx)
 	// Remember what was open, so a page this click produces can be noticed.
 	before := tab.PageIDs(ctx)
 
@@ -41,9 +44,36 @@ func (a *ClickAction) Click(ctx context.Context, tab contracts.Tab, handle strin
 	// A click that opened a window leaves the caller on the old page otherwise —
 	// the new one exists, but nothing points at it.
 	if url, ok := tab.FollowNewPage(ctx, before); ok {
+		waitForDocumentNavigation(ctx, tab, beforeURL, url)
 		return contracts.ActionResult{OK: true, Message: "clicked — followed a new tab to " + url}, nil
 	}
+	afterURL, _ := tab.URL(ctx)
+	waitForDocumentNavigation(ctx, tab, beforeURL, afterURL)
 	return contracts.ActionResult{OK: true, Message: "clicked"}, nil
+}
+
+type loadWaiter interface {
+	WaitLoad(context.Context, time.Duration) error
+}
+
+func withoutFragment(u string) string {
+	if i := strings.IndexByte(u, '#'); i >= 0 {
+		return u[:i]
+	}
+	return u
+}
+
+func waitForDocumentNavigation(ctx context.Context, tab contracts.Tab, before, after string) {
+	// A same-document anchor does not produce a new load event. Waiting for one
+	// there stalls indefinitely on pages that never reach readyState=complete.
+	// For a real document URL change, wait briefly for the load event so the next
+	// strict checkpoint observes the destination rather than the departing page.
+	if before == "" || after == "" || withoutFragment(before) == withoutFragment(after) {
+		return
+	}
+	if w, ok := tab.(loadWaiter); ok {
+		_ = w.WaitLoad(ctx, 6*time.Second)
+	}
 }
 
 // Drag drags an element by (dx, dy) pixels — for a slider, a drag handle, a
@@ -87,8 +117,22 @@ func (a *ClickAction) Keys(ctx context.Context, tab contracts.Tab, spec string) 
 	if err := tab.Ensure(ctx); err != nil {
 		return contracts.ActionResult{OK: false, Message: err.Error()}, err
 	}
+	beforeURL, _ := tab.URL(ctx)
 	if err := tab.Keys(ctx, spec); err != nil {
 		return contracts.ActionResult{OK: false, Message: err.Error()}, nil
+	}
+	afterURL, _ := tab.URL(ctx)
+	if beforeURL != "" && afterURL != "" && withoutFragment(beforeURL) != withoutFragment(afterURL) {
+		waitForDocumentNavigation(ctx, tab, beforeURL, afterURL)
+	} else if strings.EqualFold(strings.TrimSpace(spec), "enter") {
+		// Enter is commonly the submit action for a search form or combobox. Some
+		// sites update the URL before their results arrive; wait briefly for network
+		// activity to settle, but never hold a caller beyond this bounded window.
+		if w, ok := tab.(interface{ WaitIdle(context.Context) error }); ok {
+			idleCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+			_ = w.WaitIdle(idleCtx)
+			cancel()
+		}
 	}
 	return contracts.ActionResult{OK: true, Message: "pressed " + spec}, nil
 }

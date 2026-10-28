@@ -20,7 +20,7 @@ import (
 var interactiveRoles = map[string]bool{
 	"button": true, "link": true, "textbox": true, "checkbox": true,
 	"radio": true, "combobox": true, "menuitem": true, "tab": true,
-	"switch": true, "slider": true, "searchbox": true,
+	"switch": true, "slider": true, "searchbox": true, "draggable": true,
 	"a": true, "input": true, "textarea": true, "select": true,
 }
 
@@ -135,21 +135,32 @@ func (m *ZeroDOMMapper) Heal(ctx context.Context, tab contracts.Tab, handle stri
 	if err != nil || len(els) == 0 {
 		return "", false
 	}
-	// Prefer the same role when several elements share the name — two buttons
-	// called "Submit" are not interchangeable.
+	// A re-find is useful only when it identifies one target. Role and landmark
+	// context narrow a repeated name; if it is still ambiguous, refusing is safer
+	// than silently acting on whichever match happened to be scanned first.
+	contextName := meta.Attrs["context"]
+	var matches []contracts.Element
 	for _, e := range els {
-		if e.Role == meta.Role && e.Handle != "" && e.Handle != handle {
-			m.refMeta[e.Handle] = e
-			return e.Handle, true
+		if e.Handle == "" || e.Role != meta.Role || !sameAccessibleName(e.Name, meta.Name) {
+			continue
 		}
-	}
-	for _, e := range els {
-		if e.Handle != "" && e.Handle != handle {
-			m.refMeta[e.Handle] = e
-			return e.Handle, true
+		if contextName != "" && e.Attrs["context"] != contextName {
+			continue
 		}
+		matches = append(matches, e)
 	}
-	return "", false
+	if len(matches) != 1 {
+		return "", false
+	}
+	// The stable public ref can remain the same while its path is refreshed in
+	// HandleMap. The dispatcher must still retry that locator.
+	match := matches[0]
+	m.remember(matches)
+	return match.Handle, true
+}
+
+func sameAccessibleName(a, b string) bool {
+	return strings.EqualFold(strings.Join(strings.Fields(a), " "), strings.Join(strings.Fields(b), " "))
 }
 
 // Locator returns the identifier behind a handle. Refs are allocated in scan
@@ -196,6 +207,7 @@ func (m *ZeroDOMMapper) syncPage(url string) bool {
 	for k := range m.PinchtabRefs {
 		delete(m.PinchtabRefs, k)
 	}
+	m.refMeta = make(map[string]contracts.Element)
 	m.axSeen = map[string]int{}
 	m.lastLook = nil
 	m.nextRef = 0
@@ -303,9 +315,6 @@ func (m *ZeroDOMMapper) Find(ctx context.Context, tab contracts.Tab, query, by s
 			attrs["context"] = d.Context
 		}
 		out = append(out, contracts.Element{Handle: ref, Role: d.Role, Name: d.Name, Attrs: attrs})
-		if len(out) >= 25 {
-			break
-		}
 	}
 	m.remember(out)
 	return out, nil
@@ -397,6 +406,7 @@ func (m *ZeroDOMMapper) Map(ctx context.Context, tab contracts.Tab) (contracts.P
 				Attrs:  map[string]string{"ref": el.Ref},
 			})
 		}
+		m.remember(contractElements)
 		return contracts.PageState{
 			URL:      snapshot.URL,
 			Title:    snapshot.Title,
@@ -534,6 +544,9 @@ func (m *ZeroDOMMapper) Read(ctx context.Context, tab contracts.Tab, opts contra
 	if err := cdpTab.Ensure(ctx); err != nil {
 		return contracts.PageContent{}, err
 	}
+	// A page may expose an interactive but incomplete document immediately after
+	// navigation. Wait for its bounded load event before taking the text snapshot.
+	_ = cdpTab.WaitLoad(ctx, 5*time.Second)
 
 	url, _ := cdpTab.URL(ctx)
 	title := ""
@@ -541,10 +554,30 @@ func (m *ZeroDOMMapper) Read(ctx context.Context, tab contracts.Tab, opts contra
 		title = info.Title
 	}
 
+	// When navigation lands on an in-page anchor, read that section rather
+	// than starting at the top of a potentially very long reference page.
+	// Explicit selectors remain authoritative; offsets are applied by
+	// fitContent to the section text just as they are to a full-page read.
+	if opts.Selector == "" {
+		if section, ok := fragmentSection(ctx, cdpTab); ok {
+			return fitContent(url, title, section, opts), nil
+		}
+	}
+
 	// Prefer the engine's native Markdown (CDP's LP domain) when present —
-	// no external HTML-to-Markdown step, and it reflects post-JS state.
-	if md, ok := nativeMarkdown(ctx, cdpTab); ok && strings.TrimSpace(md) != "" {
-		return fitContent(url, title, md, opts), nil
+	// no external HTML-to-Markdown step, and it reflects post-JS state. Some sites
+	// omit visible metadata from that projection, so supplement it with non-duplicate
+	// lines from the current rendered body rather than silently losing those details.
+	if opts.Selector == "" {
+		if md, ok := nativeMarkdown(ctx, cdpTab); ok && strings.TrimSpace(md) != "" {
+			if headings, err := cdpTab.Eval(ctx, `() => Array.from(document.querySelectorAll("h1,h2,h3,h4,h5,h6")).filter(el => el.getClientRects().length).map(el => (el.innerText || el.textContent || "").trim()).filter(Boolean).join("\n")`); err == nil {
+				md = supplementVisibleHeadings(md, headings)
+			}
+			if body, err := cdpTab.Eval(ctx, "() => document.body ? document.body.innerText : ''"); err == nil {
+				md = supplementVisibleText(md, body)
+			}
+			return fitContent(url, title, md, opts), nil
+		}
 	}
 
 	// A PDF has no DOM. Chrome renders it in a viewer that exposes nothing to the
@@ -573,6 +606,15 @@ func (m *ZeroDOMMapper) Read(ctx context.Context, tab contracts.Tab, opts contra
 	if m.extractor != nil && opts.Selector == "" {
 		if html, herr := cdpTab.Eval(ctx, "() => document.documentElement.outerHTML"); herr == nil && strings.TrimSpace(html) != "" {
 			if content, ok := m.extractor.Extract(ctx, html, url); ok {
+				if headings, err := cdpTab.Eval(ctx, `() => Array.from(document.querySelectorAll("h1,h2,h3,h4,h5,h6")).filter(el => el.getClientRects().length).map(el => (el.innerText || el.textContent || "").trim()).filter(Boolean).join("\n")`); err == nil {
+					content = supplementVisibleHeadings(content, headings)
+				}
+				// An extractor may omit visible metadata such as authors even when it
+				// correctly captures the article. Preserve its main-content focus, but
+				// add any meaningful rendered lines it left out.
+				if body, berr := cdpTab.Eval(ctx, "() => document.body ? document.body.innerText : ''"); berr == nil {
+					content = supplementVisibleText(content, body)
+				}
 				return fitContent(url, title, content, opts), nil
 			}
 		}
@@ -623,6 +665,36 @@ func (m *ZeroDOMMapper) Read(ctx context.Context, tab contracts.Tab, opts contra
 	}, nil
 }
 
+// fragmentSection returns readable content around the page's current URL
+// fragment. It prefers the nearest semantic section, then article, then the
+// content following a targeted heading. A short or missing target is not useful
+// context, so callers can fall back to the normal whole-page reader.
+func fragmentSection(ctx context.Context, tab *browser.CDPTab) (string, bool) {
+	js := `() => {
+		if (!location.hash || location.hash === "#") return "";
+		const target = document.querySelector(":target");
+		if (!target) return "";
+		let root = target.closest("section");
+		if (!root) root = target.closest("article");
+		if (root) return (root.innerText || root.textContent || "").trim();
+		const heading = target.closest("h1,h2,h3,h4,h5,h6");
+		if (!heading) return (target.innerText || target.textContent || "").trim();
+		const level = Number(heading.tagName.slice(1));
+		const parts = [heading.innerText || heading.textContent || ""];
+		for (let node = heading.nextElementSibling; node; node = node.nextElementSibling) {
+			if (/^H[1-6]$/.test(node.tagName) && Number(node.tagName.slice(1)) <= level) break;
+			const text = node.innerText || node.textContent || "";
+			if (text) parts.push(text);
+		}
+		return parts.join("\n").trim();
+	}`
+	text, err := tab.Eval(ctx, js)
+	if err != nil || len(strings.TrimSpace(text)) < 80 {
+		return "", false
+	}
+	return text, true
+}
+
 // nativeMarkdown asks the browser engine for Markdown directly (CDP).
 func nativeMarkdown(ctx context.Context, tab *browser.CDPTab) (string, bool) {
 	raw, err := tab.Page.Call(ctx, string(tab.Page.SessionID), "LP.getMarkdown", map[string]any{})
@@ -640,6 +712,81 @@ func nativeMarkdown(ctx context.Context, tab *browser.CDPTab) (string, bool) {
 		return obj.Markdown, true
 	}
 	return "", false
+}
+
+// supplementVisibleHeadings preserves visible section titles that a Markdown or
+// article extractor may omit. A body-text deduper cannot reliably infer headings
+// when their words overlap with the prose already present, so keep them as a
+// separate, bounded list of navigation landmarks.
+func supplementVisibleHeadings(markdown, headings string) string {
+	base := strings.TrimSpace(markdown)
+	if base == "" || strings.TrimSpace(headings) == "" {
+		return base
+	}
+	seen := strings.ToLower(strings.Join(strings.Fields(base), " "))
+	var extras []string
+	extraChars := 0
+	for _, raw := range strings.Split(headings, "\n") {
+		line := strings.Join(strings.Fields(raw), " ")
+		lower := strings.ToLower(line)
+		if line == "" || strings.Contains(seen, lower) {
+			continue
+		}
+		if extraChars+len(line) > 8000 {
+			break
+		}
+		extras = append(extras, line)
+		extraChars += len(line)
+		seen += " " + lower
+	}
+	if len(extras) == 0 {
+		return base
+	}
+	return base + "\n\nVisible section headings:\n" + strings.Join(extras, "\n")
+}
+
+// supplementVisibleText preserves native Markdown formatting while adding
+// meaningful rendered text that the browser's Markdown projection omitted.
+// Single-word navigation labels and lines already represented in Markdown are
+// ignored; the final page-read budget is still enforced by fitContent.
+func supplementVisibleText(markdown, visible string) string {
+	base := strings.TrimSpace(markdown)
+	if base == "" || strings.TrimSpace(visible) == "" {
+		return base
+	}
+	seen := strings.ToLower(strings.Join(strings.Fields(base), " "))
+	var extras []string
+	extraChars := 0
+	for _, raw := range strings.Split(visible, "\n") {
+		line := strings.Join(strings.Fields(raw), " ")
+		if len(strings.Fields(line)) < 2 {
+			continue
+		}
+		lower := strings.ToLower(line)
+		if strings.Contains(seen, lower) || strings.Contains(lower, seen) {
+			continue
+		}
+		newWords := 0
+		for _, word := range strings.Fields(lower) {
+			word = strings.Trim(word, `.,:;!?()[]{}"'“”‘’`)
+			if len(word) >= 4 && !strings.Contains(seen, word) {
+				newWords++
+			}
+		}
+		if newWords < 2 {
+			continue
+		}
+		if extraChars+len(line) > 32000 {
+			break
+		}
+		extras = append(extras, line)
+		extraChars += len(line)
+		seen += " " + lower
+	}
+	if len(extras) == 0 {
+		return base
+	}
+	return base + "\n\nAdditional visible page text:\n" + strings.Join(extras, "\n")
 }
 
 // fitContent applies offset and the token budget to page text.

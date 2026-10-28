@@ -4,6 +4,7 @@ package form
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 
 	"openwebhands/contracts"
@@ -36,19 +37,47 @@ func (a *FormAction) resolve(ctx context.Context, tab contracts.Tab, handle stri
 	return el, nil
 }
 
-// Select selects an option in a <select> by visible text, then by value.
+// Select prefers an exact option value, then visible text. Text matching can be
+// substring-based in browser drivers (for example, "en" may pick "French"), so
+// every selection is read back before the action reports success.
 func (a *FormAction) Select(ctx context.Context, tab contracts.Tab, handle string, value string) (contracts.ActionResult, error) {
 	el, err := a.resolve(ctx, tab, handle)
 	if err != nil {
 		return contracts.ActionResult{OK: false, Message: err.Error()}, nil
 	}
-	if err := el.Select(ctx, []string{value}, contracts.SelectorText); err == nil {
+	valueSelector := fmt.Sprintf(`[value=%q]`, value)
+	if err := el.Select(ctx, []string{valueSelector}, contracts.SelectorCSS); err == nil {
+		ok, verifyErr := el.EvalBool(ctx, selectedOptionScript(value, contracts.SelectorCSS))
+		if verifyErr != nil {
+			return contracts.ActionResult{OK: false, Message: "selection could not be verified: " + verifyErr.Error()}, nil
+		}
+		if !ok {
+			return contracts.ActionResult{OK: false, Message: "selected option did not match the requested value"}, nil
+		}
 		return contracts.ActionResult{OK: true, Message: "selected " + value}, nil
 	}
-	if err := el.Select(ctx, []string{fmt.Sprintf(`[value=%q]`, value)}, contracts.SelectorCSS); err == nil {
+	if err := el.Select(ctx, []string{value}, contracts.SelectorText); err == nil {
+		ok, verifyErr := el.EvalBool(ctx, selectedOptionScript(value, contracts.SelectorText))
+		if verifyErr != nil {
+			return contracts.ActionResult{OK: false, Message: "selection could not be verified: " + verifyErr.Error()}, nil
+		}
+		if !ok {
+			return contracts.ActionResult{OK: false, Message: "selected option did not match the requested text"}, nil
+		}
 		return contracts.ActionResult{OK: true, Message: "selected " + value}, nil
 	}
 	return contracts.ActionResult{OK: false, Message: "option not found: " + value}, nil
+}
+
+func selectedOptionScript(value string, by contracts.SelectorType) string {
+	encoded, err := json.Marshal(value)
+	if err != nil {
+		return "() => false"
+	}
+	if by == contracts.SelectorText {
+		return "() => { const o = this.options && this.options[this.selectedIndex]; return !!o && o.textContent.trim().replace(/\\s+/g, ' ') === " + string(encoded) + "; }"
+	}
+	return "() => { const o = this.options && this.options[this.selectedIndex]; return !!o && o.value === " + string(encoded) + "; }"
 }
 
 // Check sets a checkbox or radio to the desired state.

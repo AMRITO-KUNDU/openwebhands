@@ -41,7 +41,8 @@ go build -o openwebhands ./apps/cli
 ./openwebhands --version        # expect: openwebhands <version>
 ```
 
-(The repo is private — authenticate first with `gh auth login` or a PAT.)
+The repository is public; no GitHub authentication is needed to clone it. You can also
+extract a source archive and build from that directory.
 
 ### 3. Start a browser with CDP
 

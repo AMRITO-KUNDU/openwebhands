@@ -8,6 +8,7 @@ import (
 	"image/jpeg"
 	"image/png"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -72,13 +73,39 @@ func (h *Protocol) startRecorder() {
 	if !h.cfg.Record || h.deps.Tab == nil {
 		return
 	}
+	h.recorderFor("", h.deps.Tab)
+}
+
+// recorderFor returns or creates the isolated frame stream for one owner.
+func (h *Protocol) recorderFor(owner string, tab contracts.Tab) *recorder {
+	if !h.cfg.Record {
+		return nil
+	}
+	h.recMu.Lock()
+	if r := h.recorders[owner]; r != nil {
+		h.recMu.Unlock()
+		r.watch(tab)
+		return r
+	}
 	dir, err := os.MkdirTemp("", "openwebhands-replay-")
 	if err != nil {
-		return
+		h.recMu.Unlock()
+		return nil
 	}
-	r := &recorder{dir: dir, stop: make(chan struct{}), tab: h.deps.Tab}
-	h.rec = r
+	r := &recorder{dir: dir, stop: make(chan struct{}), tab: tab}
+	if h.recorders == nil {
+		h.recorders = make(map[string]*recorder)
+	}
+	h.recorders[owner] = r
+	h.recMu.Unlock()
 	go r.run()
+	return r
+}
+
+func (h *Protocol) recorderForOwner(owner string) *recorder {
+	h.recMu.Lock()
+	defer h.recMu.Unlock()
+	return h.recorders[owner]
 }
 
 func (r *recorder) run() {
@@ -136,7 +163,8 @@ func (r *recorder) stopNow() {
 // --- the replay view -------------------------------------------------------
 
 func (h *Protocol) handleReplay(w http.ResponseWriter, r *http.Request) {
-	if h.rec == nil {
+	rec := h.recorderForOwner(contracts.ClientID(r.Context()))
+	if rec == nil {
 		http.Error(w, "this server is not recording — set record: true in the config", http.StatusNotFound)
 		return
 	}
@@ -144,9 +172,10 @@ func (h *Protocol) handleReplay(w http.ResponseWriter, r *http.Request) {
 	case r.URL.Path == "/replay":
 		h.replayPage(w, r)
 	case r.URL.Path == "/replay/frames.json":
-		h.rec.mu.Lock()
-		b, _ := json.Marshal(h.rec.frames)
-		h.rec.mu.Unlock()
+		rec.mu.Lock()
+		frames := append([]frame{}, rec.frames...)
+		rec.mu.Unlock()
+		b, _ := json.Marshal(frames)
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write(b)
 	case strings.HasPrefix(r.URL.Path, "/replay/frame/"):
@@ -155,7 +184,7 @@ func (h *Protocol) handleReplay(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "bad frame", http.StatusBadRequest)
 			return
 		}
-		http.ServeFile(w, r, filepath.Join(h.rec.dir, name+".jpg"))
+		http.ServeFile(w, r, filepath.Join(rec.dir, name+".jpg"))
 	default:
 		http.NotFound(w, r)
 	}
@@ -165,7 +194,7 @@ func (h *Protocol) replayPage(w http.ResponseWriter, r *http.Request) {
 	token := r.URL.Query().Get("token")
 	q := ""
 	if token != "" {
-		q = "?token=" + token
+		q = "?token=" + url.QueryEscape(token)
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	fmt.Fprintf(w, `<!doctype html>

@@ -38,9 +38,7 @@ services:
       # The sidecar is the browser; attach to it rather than launching another.
       BROWSER_LAUNCH_MODE: attach
       OPENWEBHANDS_HTTP_TOKEN: ${OPENWEBHANDS_HTTP_TOKEN:?set OPENWEBHANDS_HTTP_TOKEN first}
-      # Behind a proxy or ingress the Host header is rewritten; without this the
-      # MCP endpoint answers 403.
-      OPENWEBHANDS_ALLOW_LOCALHOST: "true"
+      OPENWEBHANDS_HTTP_FILE_ROOT: /tmp/openwebhands-http-files
       OPENWEBHANDS_MAX_WORKSPACES: "25"
       OPENWEBHANDS_WORKSPACE_IDLE_MINUTES: "30"
     ports:

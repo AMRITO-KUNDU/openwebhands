@@ -10,7 +10,7 @@ working on the code, read [`../AGENTS.md`](../AGENTS.md).
 |---|---|---|
 | **stdio MCP** | `openwebhands` | One agent, one process, the agent spawns it. The default. |
 | **CLI + daemon** | `openwebhands serve` | One machine, many shells sharing a browser over a Unix socket. |
-| **HTTP MCP** | `openwebhands mcp-http --addr :8080` | Many agents, one daemon, over the network. **This is the deployment shape.** |
+| **HTTP MCP** | `openwebhands mcp-http --addr :8080` | Many agents, one daemon, over the network. A bearer token is mandatory. |
 | **Embedded** | `openwebhands/sdk` | A Go service driving a browser in-process, no daemon at all. |
 
 Everything below is about the HTTP shape.
@@ -23,23 +23,46 @@ Everything below is about the HTTP shape.
                                         └── chrome        (sidecar, CDP on loopback)
 ```
 
-The daemon is stateless between requests **except** for the browser: it holds one
-Chrome and gives each client its own **workspace** (tab + refs). Two replicas do
-not share sessions — if an agent logs in, it must stay pinned to one replica
-(see *Scaling*).
+The daemon gives each authenticated HTTP tenant an isolated **workspace** (incognito
+browser context + tab + refs). Tenant cookies and site storage last only as long as that
+workspace; idle reaping closes the context. The HTTP endpoint preserves stateful MCP
+sessions for older supported clients and routes protocol `2026-07-28` requests through
+the stateless per-request handler. Browser workspaces remain in process memory, so requests
+for the same tenant must stay pinned to one replica (see *Scaling*).
 
 ## Security — read this before you expose it
 
 **`/mcp` drives a real browser with real credentials. Treat it like SSH, not like
 a metrics endpoint.**
 
-- **Authentication.** Send `Authorization: Bearer <token>` on every request. Set
+- **Authentication.** Send `Authorization: Bearer <token>` on every API request. Set
   `OPENWEBHANDS_HTTP_TOKEN` for one tenant, or `OPENWEBHANDS_TOKENS` (e.g.
   `tok1:team-a,tok2:team-b`) so each tenant has its own token — revoke one without
-  touching the others. Every token is compared in **constant time with no early
-  exit**, so a token cannot be probed by timing. Without either variable the server
-  logs a warning and serves **unauthenticated**: a development default, not a
-  deployment posture. `/healthz` and `/readyz` are intentionally open.
+  touching the others. Without either variable, the HTTP server refuses to start,
+  including on loopback. The CLI defaults to a loopback bind, but that does not
+  replace authentication because a local tunnel or proxy can expose it remotely.
+  `/healthz` and `/readyz` are intentionally open. Browser-view routes can use a token
+  query parameter because images and browser forms cannot set Authorization headers;
+  those URLs are sensitive and should not be shared. MCP POST bodies are capped at 10 MiB.
+- **Tenant isolation.** Each authenticated HTTP tenant gets a separate Chrome
+  incognito browser context, isolating cookies and site storage as well as its tab.
+  Contexts are ephemeral: reaping a workspace closes the context and clears its
+  browser data. Browser views, replay frames, human challenges, challenge answers,
+  and event streams are tenant-scoped. If allocation fails, tool calls fail closed
+  rather than using the shared default tab. The process-global `browser_tabs` tool
+  is unavailable to HTTP tenants, so they cannot list, switch to, or close one
+  another's tabs. These contexts still share one Chrome process and OS account; for
+  hostile trust boundaries, use a separate browser process/container per tenant.
+- **Filesystem.** Authenticated HTTP uploads are read only from a private per-tenant
+  directory under `OPENWEBHANDS_HTTP_FILE_ROOT` (default: the process user's cache
+  directory at `openwebhands/http-files`). Mount a writable volume there if clients
+  need to upload staged files. HTTP `browser_download`, `browser_record`, and
+  `browser_storage_save/load` are intentionally unavailable because their current
+  underlying capture/session components are process-global, not tenant-aware.
+- **Navigation.** Tenant-scoped HTTP clients can directly navigate only to HTTP(S)
+  URLs or `about:blank`; direct `file:`, script, data, FTP, and browser-internal
+  schemes are rejected. This does not prevent HTTP(S) pages or redirects from
+  reaching private services, so egress filtering remains necessary.
 - **Audit trail.** Every tool call is written as one JSON line — timestamp,
   tenant, tool, status, duration, token count. Tool **arguments are deliberately
   excluded**: `browser_fill` carries passwords, and an audit log that records
@@ -52,12 +75,10 @@ a metrics endpoint.**
 - **Secrets.** The token and keys are read from the **environment**, never from a
   flag — flags leak through `ps`. Use a Kubernetes Secret or your platform's
   secret store. Nothing sensitive is baked into the image.
-- **Host header.** The official MCP SDK adds no `Host`-header guard of its own, so
-  behind an ingress that rewrites `Host` nothing is rejected — the previous
-  library's localhost guard is gone and `OPENWEBHANDS_ALLOW_LOCALHOST` now has no
-  effect on the MCP transport. The transport still requires a bearer token, so an
-  unauthenticated request never reaches the tool surface. If you want
-  DNS-rebinding protection, terminate at an ingress that sets `Host`.
+- **Host protection.** The MCP SDK's localhost/Host protection is enabled by
+  default. `OPENWEBHANDS_ALLOW_LOCALHOST=true` disables it; only do that behind a
+  trusted proxy that validates the expected Host and prevents DNS rebinding. Bearer
+  authentication remains mandatory either way.
 - **Prompt injection is the real risk.** The browser returns untrusted content —
   page text, console output, network bodies — into a model that can act. Anything
   the browser reads is untrusted input. Run untrusted browsing in a throwaway
@@ -72,12 +93,14 @@ a metrics endpoint.**
 
 - [ ] `OPENWEBHANDS_HTTP_TOKEN` set to 32+ random bytes, from a secret store.
 - [ ] TLS terminated, or cert/key configured.
-- [ ] `OPENWEBHANDS_ALLOW_LOCALHOST=true` **only if** you are behind a proxy.
+- [ ] Keep `OPENWEBHANDS_ALLOW_LOCALHOST=false` unless a trusted ingress validates
+      Host and protects against DNS rebinding.
 - [ ] Container runs non-root, read-only root filesystem, all capabilities dropped
       (the provided manifests do this).
 - [ ] Chrome runs as a sidecar with its own limits and a ≥1Gi `/dev/shm`.
-- [ ] Egress is understood — the browser must reach the internet. In a locked-down
-      environment, route it through an egress gateway or proxy.
+- [ ] Egress is understood — the browser must reach the internet, and HTTP(S) can
+      still reach private services unless the network blocks it. In a locked-down
+      environment, use an egress gateway or proxy with a destination policy.
 - [ ] NetworkPolicy restricts ingress to your ingress controller.
 - [ ] Metrics scraping is authenticated or on a private network.
 
@@ -91,16 +114,23 @@ environment.
 | `CDP_URL` | `ws://127.0.0.1:9222` | Where Chrome listens. |
 | `OPENWEBHANDS_HTTP_TOKEN` | *(empty)* | Single-tenant bearer token for `/mcp`. **Set this**, or use the next row. |
 | `OPENWEBHANDS_TOKENS` | *(empty)* | `tok1:team-a,tok2:team-b` — many tenants on one daemon. Takes precedence over `OPENWEBHANDS_HTTP_TOKEN`. |
+| `OPENWEBHANDS_HTTP_FILE_ROOT` | `$XDG_CACHE_HOME/openwebhands/http-files` or the user's cache directory | Writable parent for per-tenant HTTP upload directories. |
 | `OPENWEBHANDS_AUDIT_FILE` | *(empty → stderr)* | Append-only JSON audit trail of tool calls. |
 | `OPENWEBHANDS_TLS_CERT` / `_KEY` | *(empty)* | Serve HTTPS directly. |
-| `OPENWEBHANDS_ALLOW_LOCALHOST` | `false` | Disable the localhost/Host guard (set `true` behind a proxy). |
-| `OPENWEBHANDS_MAX_WORKSPACES` | `0` (unlimited) | Concurrent clients per replica. |
+| `OPENWEBHANDS_ALLOW_LOCALHOST` | `false` | Disable the SDK's localhost/Host protection; leave false unless a trusted proxy validates requests. |
+| `OPENWEBHANDS_MAX_WORKSPACES` | `50` (`0` = unlimited) | Concurrent workspaces per replica. |
 | `OPENWEBHANDS_WORKSPACE_IDLE_MINUTES` | `30` | Idle workspaces are freed and their tabs closed. |
+| `OPENWEBHANDS_MAX_REQUESTS_PER_MINUTE` | `600` (`0` = off) | Per-tenant token-bucket request limit; burst may reach the configured limit. |
+| `OPENWEBHANDS_MAX_CONCURRENT` | `20` (`0` = off) | Per-tenant requests in flight. |
 | `BROWSER_LAUNCH_MODE` | `attach` | `attach` to `CDP_URL`, or `launch` our own browser. |
 | `PROXY_URL` | *(empty)* | Egress proxy (launch mode only). |
 | `USER_AGENT` | *(empty)* | Override the user agent. |
 | `HEADLESS` | `true` | Launch mode only. |
 | `METRICS_PORT` | `9090` | Prometheus `/metrics` and `/healthz`. |
+
+The built-in quotas are in-memory and enforced per process/replica, not across a
+cluster. Use a shared ingress limiter or external quota service when a tenant needs
+a global rate or concurrency ceiling.
 
 ## Health, readiness and metrics
 
@@ -126,14 +156,16 @@ Chrome is the cost, not the daemon. Rules of thumb:
 
 ## Scaling
 
-- **Horizontal.** Add replicas behind the Service. The daemon holds no shared
-  state, so this is safe **as long as a client stays on one replica**.
-- **Sticky sessions matter.** A workspace lives in one process. If your ingress
-  spreads a session's requests across replicas, refs resolve against the wrong
-  tab. Pin by `Mcp-Session-Id` (or by client IP) with session affinity.
-- **Don't autoscale aggressively.** Starting Chrome is expensive; the HPA in
+- **Tenant affinity is required.** A workspace lives in one process. Route every
+  request for a tenant to the same replica, using a trusted tenant identity at the
+  ingress or another stable affinity key. Modern `2026-07-28` clients do not receive
+  an MCP session ID, so do not rely on `Mcp-Session-Id` for them.
+- **Horizontal.** Add replicas only with tenant-aware routing; browser workspaces
+  are not shared across replicas.
 - **Vertical.** Raising `OPENWEBHANDS_MAX_WORKSPACES` and the Chrome memory limit
-  serves more clients on one replica and avoids the stickiness problem entirely.
+  serves more tenants on one replica, within the available resources.
+- **Scale conservatively.** Starting Chrome is expensive; allow time for a replica
+  to become ready before sending it traffic.
 
 ## Upgrading
 
@@ -143,19 +175,22 @@ Chrome is the cost, not the daemon. Rules of thumb:
    sessions go away. Sessions saved with `browser_storage_save` survive; unsaved
    ones do not. Drain or accept that.
 3. Refs are per page and per workspace, so a client that reconnects to a new
-   replica must `map` again. Agents should treat refs as short-lived after a
-   reconnect.
+   replica must call `browser_look` again. Agents should treat handles as short-lived
+   after a reconnect.
 
 ## Data handling and compliance
 
-- **Nothing leaves your infrastructure.** There is no telemetry, no phone-home,
-  and no cloud dependency. The daemon talks to Chrome and to the pages you visit,
-  and nothing else.
-- **Credentials stay put.** Sessions are files you choose to write. Credentials
-  for 2FA are secrets you pass in; the framework does not store them.
-- **No evasion.** The project does not defeat bot detection or solve CAPTCHAs
-  (Constitution, Article VI). A site that blocks automation is a support problem
-  we will not solve by evasion.
+- **No telemetry or phone-home.** Browser traffic goes to Chrome and the pages you
+  choose to visit. If `OPENWEBHANDS_CAPTCHA_KEY` is configured, challenge metadata
+  is also sent to the configured 2Captcha-compatible provider.
+- **Credentials stay in operator control.** The framework does not persist account
+  passwords or 2FA secrets. Session files are written only when requested; solver
+  keys are read from the environment and must be protected like other credentials.
+- **Challenge handling is bounded.** The browser's stealth setting is enabled by
+  default and configurable. The framework can wait for some interstitials, try
+  supported visible checkbox challenges, use an operator-configured solver, or hand
+  the task to a person. These features do not grant permission to access a site and
+  do not guarantee a challenge will clear; follow the site's rules.
 - **Licence:** Apache-2.0. Audit it, fork it, vendor it.
 
 ## Known limits — stated plainly
@@ -166,7 +201,8 @@ Chrome is the cost, not the daemon. Rules of thumb:
   is not recorded, because the URL travels as a tool argument and arguments are
   excluded on purpose. If you need visited-URL auditing, that is a deliberate
   trade to revisit, not an oversight.
-- **Sticky sessions are required** for multi-replica deployments.
+- **Tenant affinity is required** for multi-replica deployments because workspaces
+  are held in process memory; modern stateless MCP clients still need this affinity.
 - **Browser behaviour is not live-verified in CI.** CI builds, vets, tests and
   smoke-tests the protocol; it does not drive a page. Verify on your own workload.
 
@@ -182,51 +218,24 @@ for someone with no cloud account and no card — which rules out more than it s
 If the agent runs on the same computer as the browser, **do not tunnel anything.**
 
 ```bash
-openwebhands init                      # writes config.yaml
-openwebhands mcp-http --addr :8080     # serves MCP at /mcp, owns its own browser
+openwebhands init                      # writes config.yaml with a private random token
+openwebhands mcp-http                   # loopback-only at 127.0.0.1:8080 by default
 ```
 
-Then point the agent at `http://127.0.0.1:8080/mcp`. That is the whole setup, and it is
-the fastest path for one person on one machine.
+`init` stores a bearer token in `config.yaml`; configure the same token in the agent.
+Then point it at `http://127.0.0.1:8080/mcp`.
 
 **A tunnel is only for reaching the browser from somewhere else** — a phone, a laptop, a
 friend's agent. Everything below is that case.
 
-### A Quick Tunnel will not carry the MCP endpoint
+### Quick Tunnel compatibility
 
-Cloudflare's Quick Tunnels are free, need no account and no card, and are one command:
-
-```bash
-cloudflared tunnel --url http://localhost:8080
-```
-
-**They also do not support Server-Sent Events**, and this server's MCP transport answers
-in SSE. Verified, not assumed:
-
-```
-$ curl -D- -X POST http://127.0.0.1:8080/mcp -H 'Authorization: Bearer ...' \
-       -H 'Content-Type: application/json' -d '{"jsonrpc":"2.0","id":1,"method":"initialize"}'
-
-HTTP/1.1 200 OK
-Content-Type: text/event-stream
-Mcp-Session-Id: Z5XJ2ZSC2NRIKJBGSV4SI3ABNI
-
-event: message
-data: {"jsonrpc":"2.0","id":1,"result":{"capabilities":...}}
-```
-
-`text/event-stream` is SSE. So a Quick Tunnel is likely to hang on every tool call.
-**Test it in thirty seconds before building anything on it:**
-
-```bash
-cloudflared tunnel --url http://localhost:8080
-# then, from another machine, against the trycloudflare URL it prints:
-curl -sS -X POST https://<random>.trycloudflare.com/mcp \
-     -H 'Authorization: Bearer <token>' -H 'Content-Type: application/json' \
-     -d '{"jsonrpc":"2.0","id":1,"method":"initialize"}'
-```
-
-A JSON reply means it works. A hang means it does not, and you have lost nothing.
+Cloudflare Quick Tunnels are one command, but proxy behavior depends on the MCP
+transport mode. Older stateful clients may use session IDs and event streams;
+`2026-07-28` clients use stateless per-request calls without a persistent session.
+The proxy must still forward Authorization and MCP protocol headers correctly. Do
+not infer full compatibility from a raw `initialize` request: test the actual MCP
+client, token, and remote route you intend to use before relying on the tunnel.
 
 ### What to use instead: Tailscale
 
@@ -242,12 +251,13 @@ sudo tailscale up
 tailscale status
 #   my-pc   my-pc.tail1234.ts.net   linux   -
 
+export OPENWEBHANDS_HTTP_TOKEN="$(openssl rand -hex 32)"
 openwebhands mcp-http --addr :8080
 ```
 
 The endpoint is now `http://my-pc.tail1234.ts.net:8080/mcp` from any device on your
-tailnet, and nothing else on the internet can see it. **The agent gets a stable URL, the
-stream is untouched, and there is no public surface to abuse.**
+tailnet; configure the same bearer token in the agent. The tailnet reduces network
+exposure but does not replace endpoint authentication.
 
 **Bind to the tailnet address rather than everything.** `--addr` takes one; give it the
 `100.x.y.z` Tailscale address and the port is not open on your LAN either.
@@ -262,13 +272,15 @@ one, the difference from a Quick Tunnel is that it is a named tunnel with a DNS 
 cloudflared tunnel login
 cloudflared tunnel create openwebhands
 cloudflared tunnel route dns openwebhands api.example.com
-cloudflared tunnel run --url http://localhost:8080 openwebhands
+export OPENWEBHANDS_HTTP_TOKEN="$(openssl rand -hex 32)"
+openwebhands mcp-http --addr 127.0.0.1:8080
+cloudflared tunnel run --url http://127.0.0.1:8080 openwebhands
 ```
 
 ### Before you expose it at all
 
-**A hosted browser is a browser somebody else can drive.** Set a token — without one,
-`/mcp` drives a real browser for anyone who finds the URL:
+**A hosted browser is a browser somebody else can drive.** A token is required before
+the HTTP server will start on any address:
 
 ```bash
 OPENWEBHANDS_HTTP_TOKEN="$(openssl rand -hex 32)" openwebhands mcp-http --addr :8080
@@ -276,4 +288,3 @@ OPENWEBHANDS_HTTP_TOKEN="$(openssl rand -hex 32)" openwebhands mcp-http --addr :
 
 And on a public URL, keep `max_requests_per_minute` set. It defaults to 600, which is
 generous; on a personal machine behind a tunnel, 60 is plenty.
-

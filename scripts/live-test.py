@@ -20,6 +20,7 @@ import json, os, tempfile, subprocess, sys, time, urllib.request
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BIN = os.environ.get("OPENWEBHANDS_BIN", os.path.join(ROOT, "openwebhands"))
 CHROME = os.environ.get("OPENWEBHANDS_CHROME", "chromium")
+PROFILE = os.environ.get("OPENWEBHANDS_LIVE_PROFILE", "/tmp/openwebhands-live-chrome")
 FIXTURES = os.path.join(ROOT, "fixtures")
 PORT = int(os.environ.get("OPENWEBHANDS_LIVE_PORT", "8000"))
 CDP_PORT = int(os.environ.get("OPENWEBHANDS_LIVE_CDP_PORT", "9222"))
@@ -61,6 +62,9 @@ def main():
         return 2
 
     srv = chrome = daemon = None
+    env = dict(os.environ)
+    record_dir = env.get("OPENWEBHANDS_LIVE_RECORD_DIR", "")
+    recording_started = False
     try:
         print("== environment ==", flush=True)
         srv = subprocess.Popen([sys.executable, "-m", "http.server", str(PORT),
@@ -69,7 +73,7 @@ def main():
 
         chrome = subprocess.Popen([CHROME, "--headless=new", "--no-sandbox", "--disable-gpu",
                                    "--disable-dev-shm-usage", f"--remote-debugging-port={CDP_PORT}",
-                                   "--user-data-dir=/tmp/openwebhands-live-chrome", "about:blank"],
+                                   f"--user-data-dir={PROFILE}", "about:blank"],
                                   stdout=DEVNULL, stderr=DEVNULL)
         ver = wait_http(f"http://127.0.0.1:{CDP_PORT}/json/version")
         if not ver:
@@ -78,7 +82,6 @@ def main():
         ws = json.loads(ver)["webSocketDebuggerUrl"]
         check("Chrome CDP up", True, json.loads(ver).get("Browser", "?"))
 
-        env = dict(os.environ)
         env["CDP_URL"] = ws
         # This harness starts its own browser and expects the daemon to attach
         # to it, so pin the mode rather than inheriting the shipped default.
@@ -104,6 +107,11 @@ def main():
 
         rc, out, err = run(["ping"], env, timeout=10)
         check("ping", rc == 0, (out or err)[:60])
+
+        if record_dir:
+            rc, out, err = run(["record", "start", record_dir, "--interval-ms", "1000"], env, timeout=10)
+            recording_started = rc == 0
+            check("browser navigation recording started", recording_started, (out or err)[:60])
 
         print("\n== the recipe (refs persist across steps) ==", flush=True)
         rc, out, err = run(["run", "recipes/local-login.json"], env, timeout=90)
@@ -142,6 +150,11 @@ def main():
         check("a second look is a delta, not the whole page again",
               rc == 0 and len(look1) > 100 and len(look2) < len(look1) * 0.8,
               f"{len(look1)} -> {len(look2)} chars")
+
+        rc, compact, err = run(["look", "--mode", "compact"], env)
+        check("compact look is available explicitly",
+              rc == 0 and "Page:" in compact and "Act on any of these by name" not in compact,
+              f"{len(compact)} chars")
 
         rc, mp, err = run(["map"], env)
         check("map returns refs", rc == 0 and "[1]" in mp, ((mp or err).splitlines() or [""])[0][:70])
@@ -216,6 +229,12 @@ def main():
         # the way. The guard is narrower now, not gone.
         print("\n== tell a painted-over target from an ambiguous one ==", flush=True)
         rc, out, err = run(["open", f"http://localhost:{PORT}/occluded.html"], env)
+        visual = "/tmp/openwebhands-occlusion.png"
+        if os.path.exists(visual):
+            os.remove(visual)
+        rc, out, err = run(["screenshot", "--out", visual], env)
+        check("rendered fixture screenshot captured", rc == 0 and os.path.exists(visual),
+              f"{os.path.getsize(visual)} bytes" if os.path.exists(visual) else (out or err)[:60])
 
         t0 = time.time()
         rc, out, err = run(["click", "--target", "Publish"], env, timeout=140)
@@ -255,7 +274,7 @@ def main():
         rc, out, err = run(["click", "--target", "Open the second page"], env)
         check("a click that opens a tab follows it",
               rc == 0 and "followed a new tab" in (out + err), (out or err)[:70])
-        rc, out, err = run(["assert", "document.title === 'hands second page'"], env)
+        rc, out, err = run(["assert", "document.title === 'openwebhands second page'"], env)
         check("the follow landed on the new page", rc == 0 and "PASS" in out, out[:40])
 
         # --- a handle that dies with a re-render --------------------------------
@@ -270,6 +289,32 @@ def main():
         rc, out, err = run(["assert", "window.__continued === true"], env)
         check("the re-found click landed", rc == 0 and "PASS" in out, out[:40])
 
+        # --- a busy parent page must not starve iframe locators ---------------
+        print("\n== deep iframe after a busy parent page ==", flush=True)
+        rc, out, err = run(["open", f"http://localhost:{PORT}/iframe-overflow.html"], env)
+        check("iframe overflow fixture opens", rc == 0, (out or err)[:60])
+        rc, out, err = run(["wait", "document.querySelector('iframe')?.contentDocument?.readyState === 'complete'",
+                            "--timeout-ms", "10000"], env)
+        check("embedded frame is ready", rc == 0 and "condition met" in out, (out or err)[:60])
+        rc, out, err = run(["find", "Frame action"], env)
+        check("find reaches the iframe after many parent links",
+              rc == 0 and "Frame action" in out, (out or err)[:70])
+        rc, out, err = run(["click", "--target", "Frame action"], env)
+        check("click by name reaches the iframe control", rc == 0 and "clicked" in out.lower(),
+              (out or err)[:70])
+        rc, out, err = run(["assert", "document.body.dataset.iframeClicked === 'true'"], env)
+        check("the iframe click changed its state", rc == 0 and "PASS" in out, (out or err)[:40])
+
+        # --- drag a custom element without native draggable semantics ----------
+        print("\n== custom drag source ==", flush=True)
+        rc, out, err = run(["open", f"http://localhost:{PORT}/drag-gesture.html"], env)
+        check("custom drag fixture opens", rc == 0, (out or err)[:60])
+        rc, out, err = run(["drag", "--target", "Drag source", "--dx", "330", "--dy", "120"], env)
+        check("drag by name moves a custom draggable div", rc == 0 and "dragged" in out.lower(),
+              (out or err)[:70])
+        rc, out, err = run(["assert", "document.getElementById('drop-status').textContent === 'Dropped'"], env)
+        check("the drop-zone received the drag", rc == 0 and "PASS" in out, (out or err)[:40])
+
         # --- reading a PDF ------------------------------------------------------
         print("\n== read a PDF ==", flush=True)
         # Chrome renders a PDF out-of-band and exposes nothing to the page, so this
@@ -278,6 +323,11 @@ def main():
         rc, out, err = run(["read", "--max-chars", "400"], env)
         check("a PDF reads as text", rc == 0 and "Sign in" in out, (out or err)[:60].replace("\n", " "))
     finally:
+        if recording_started:
+            rc, out, err = run(["record", "stop"], env, timeout=60)
+            video = os.path.join(record_dir, "session.mp4")
+            check("browser navigation recording saved", rc == 0 and os.path.exists(video),
+                  (out or err)[:100])
         for p in (daemon, chrome, srv):
             if p:
                 p.terminate()

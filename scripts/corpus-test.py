@@ -69,7 +69,10 @@ PAGES = [
         (["click", "--target", "Submit"], "matches 2 elements"),
     ]),
     ("occluded fixture",  f"http://localhost:{PORT}/occluded.html",     "Publish", [
-        (["click", "--target", "Publish"], "covers it"),
+        (["click", "--target", "Publish"], "clicked"),
+        (["assert", "window.__published === true"], "PASS"),
+        (["click", "--target", "Blocked"], "covers it"),
+        (["assert", "window.__blockedClicked !== true"], "PASS"),
     ]),
 ]
 

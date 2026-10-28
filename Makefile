@@ -16,7 +16,7 @@ DOCKER_TAGS := $(VERSION) latest
 # Platforms for cross-compilation
 PLATFORMS := linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64
 
-.PHONY: help check build build-all build-linux build-mac build-windows clean test test-all task-success lint fmt tidy vet release docker push install uninstall
+.PHONY: help check build build-all build-linux-amd64 build-linux-arm64 build-linux build-mac-intel build-mac-arm build-mac build-windows build-all-platforms clean test test-all test-e2e test-python test-race test-coverage task-success run run-debug lint fmt tidy vet deps generate release docker push install uninstall check-updates info docker-multi docker-run tag release-github update
 
 # Default target
 help:
@@ -28,11 +28,14 @@ help:
 	@echo "  make build-linux      - Build for Linux (amd64 + arm64)"
 	@echo "  make build-mac        - Build for macOS (Intel + Apple Silicon)"
 	@echo "  make build-windows    - Build for Windows (amd64)"
+	@echo "  make build-all-platforms - Build release binaries for Linux, macOS and Windows"
 	@echo ""
 	@echo "Testing:"
 	@echo "  make test             - Run Go tests"
 	@echo "  make test-all         - Run all tests (Go + Python)"
 	@echo "  make test-e2e         - Run end-to-end tests"
+	@echo "  make task-success     - Run authored browser fixtures (requires Chromium)"
+	@echo "  make test-coverage    - Run Go tests with coverage across modules"
 	@echo ""
 	@echo "Code Quality:"
 	@echo "  make lint             - Run linter"
@@ -54,10 +57,8 @@ help:
 	@echo "  make generate         - Generate code"
 	@echo ""
 
-# Build the main binary
-build: $(BINARY)
-
-$(BINARY):
+# Build the main binary; always rebuild so local source edits cannot leave a stale executable.
+build:
 	go build $(GO_BUILD_FLAGS) -o $(BINARY) ./apps/cli
 
 # Build all Go modules
@@ -96,7 +97,7 @@ build-all-platforms: build-linux build-mac build-windows
 # Run Go tests, per module (there is no root package in the workspace)
 test:
 	@for m in $$(go work edit -json | jq -r '.Use[].DiskPath'); do \
-		echo "== test $$m =="; (cd $$m && go test ./...) || exit 1; \
+		echo "== test $$m =="; (cd $$m && go test $(GO_TEST_FLAGS) ./...) || exit 1; \
 	done
 
 # The full gate: build, vet, test. This is what CI runs (minus the smoke test).
@@ -105,24 +106,24 @@ check: build-all vet test
 
 # Run Go tests with coverage
 test-coverage:
-	go test -coverprofile=coverage.out ./...
-	go tool cover -html=coverage.out -o coverage.html
+	@set -e; for m in $$(go work edit -json | jq -r '.Use[].DiskPath'); do \
+		name=$$(basename "$$m"); profile="$${TMPDIR:-/tmp}/openwebhands-$$name-coverage.out"; \
+		echo "== coverage $$m (profile: $$profile) =="; \
+		(cd "$$m" && go test -coverprofile="$$profile" ./...); \
+	done
 
 # The authored task-success suite (needs a browser and a built binary)
-task-success:
+task-success: build
 	python3 scripts/task-success.py
 
-# Run Python tests (skipped if no Python SDK is present)
+# Run Python SDK tests using the standard library (no pytest dependency)
 test-python:
-	@if [ -d sdk/python ]; then cd sdk/python && python -m pytest; else echo "no python sdk"; fi
+	@if [ -d sdk/python ]; then cd sdk/python && python3 -m unittest discover -s tests -v; else echo "no python sdk"; fi
 
 # Run end-to-end tests
-test-e2e:
+test-e2e: build
 	@echo "Running end-to-end tests..."
-	@# Test MCP handshake
-	echo '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"test","version":"1.0"}}}' | ./openwebhands
-	@# Test tools list
-	printf '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"test","version":"1.0"}}}\n{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}\n' | ./openwebhands
+	python3 scripts/mcp-smoke.py ./openwebhands
 
 # Run all tests
 test-all: check test-python test-e2e
@@ -133,7 +134,7 @@ lint:
 
 # Format Go code
 fmt:
-	gofmt -s -w .
+	find . -name '*.go' -not -path './vendor/*' -not -path './.git/*' -print0 | xargs -0 -r gofmt -s -w
 
 # Tidy Go modules
 tidy:
@@ -172,7 +173,7 @@ push:
 	docker push $(DOCKER_IMAGE):latest
 
 # Install binary to /usr/local/bin
-install:
+install: build
 	@echo "Installing to /usr/local/bin..."
 	cp $(BINARY) /usr/local/bin/$(BINARY)
 	chmod +x /usr/local/bin/$(BINARY)
@@ -189,13 +190,16 @@ clean:
 	docker rmi $(DOCKER_IMAGE) 2>/dev/null || true
 
 # Run the application
-run: ./$(BINARY)
+run: build
+	./$(BINARY)
 
 # Run with debug logging
-run-debug: DEBUG=true LOG_LEVEL=debug ./$(BINARY)
+run-debug: build
+	DEBUG=true LOG_LEVEL=debug ./$(BINARY)
 
 # Run tests with race detector
-test-race: GO_TEST_FLAGS="-race" make test
+test-race:
+	$(MAKE) GO_TEST_FLAGS=-race test
 
 # Check for dependency updates
 check-updates:
@@ -223,7 +227,7 @@ docker-run:
 	docker run -it --rm -p 8080:8080 -v $(PWD):/app -w /app $(DOCKER_IMAGE):latest
 
 # Tag a new version (for maintainers)
-tag: $(VERSION) := $(shell echo "v$$VERSION" | sed 's/^v//')
+tag:
 	@echo "Tagging version $(VERSION)..."
 	git tag v$(VERSION)
 	git push origin v$(VERSION)
@@ -238,13 +242,10 @@ release-github:
 	gh release upload v$(VERSION) $(BINARY)-mac-intel
 	gh release upload v$(VERSION) $(BINARY)-mac-arm
 	gh release upload v$(VERSION) $(BINARY).exe
+	gh release upload v$(VERSION) LICENSE
 
 # Update dependencies
 update:
 	go get -u ./...
 	go mod tidy
 	make tidy
-
-# Check for unused dependencies
-check-deps:
-	go mod why ./... 2>&1 | grep "# not required"

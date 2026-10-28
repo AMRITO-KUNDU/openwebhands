@@ -17,7 +17,7 @@ paint, refuse a real cover, survive a re-render, open a new tab, extract a field
     python3 scripts/task-success.py            # serves fixtures/ locally
     OPENWEBHANDS_BIN=./openwebhands python3 scripts/task-success.py
 """
-import http.server, json, os, socketserver, subprocess, sys, threading, time
+import http.server, json, os, queue, socketserver, subprocess, sys, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 FIXTURES = os.path.normpath(os.path.join(HERE, "..", "fixtures"))
@@ -33,8 +33,13 @@ class Quiet(http.server.SimpleHTTPRequestHandler):
 
 
 Handler = lambda *a, **k: Quiet(*a, directory=FIXTURES, **k)
-httpd = socketserver.TCPServer(("127.0.0.1", PORT), Handler)
-httpd.allow_reuse_address = True
+
+
+class FixtureServer(socketserver.TCPServer):
+    allow_reuse_address = True
+
+
+httpd = FixtureServer(("127.0.0.1", PORT), Handler)
 threading.Thread(target=httpd.serve_forever, daemon=True).start()
 
 
@@ -43,11 +48,21 @@ class MCP:
     def __init__(self, timeout=60):
         env = dict(os.environ)
         env.setdefault("OPENWEBHANDS_ALLOW_LOCALHOST", "true")
+        # These authored regression flows intentionally exercise assertion,
+        # tabs and extraction tools outside the default 13-tool profile.
+        env["OPENWEBHANDS_TOOLS"] = "all"
         self.p = subprocess.Popen([BIN], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                   stderr=subprocess.DEVNULL, text=True, bufsize=1, env=env)
         self.id = 0
         self.timeout = timeout
         self.lock = threading.Lock()
+        self.responses = queue.Queue()
+        threading.Thread(target=self._read_responses, daemon=True).start()
+
+    def _read_responses(self):
+        for line in self.p.stdout:
+            self.responses.put(line)
+        self.responses.put(None)
 
     def _rpc(self, method, params=None):
         with self.lock:
@@ -55,16 +70,16 @@ class MCP:
             msg = {"jsonrpc": "2.0", "method": method, "id": self.id}
             if params is not None:
                 msg["params"] = params
-            self.p.stdin.write(json.dumps(msg) + "\n")
+            self.p.stdin.write(json.dumps(msg, ensure_ascii=False) + "\n")
             self.p.stdin.flush()
             deadline = time.time() + self.timeout
             while time.time() < deadline:
-                line = self.p.stdout.readline()
-                if not line:
-                    if self.p.poll() is not None:
-                        return None
-                    time.sleep(0.05)
-                    continue
+                try:
+                    line = self.responses.get(timeout=max(0.01, deadline - time.time()))
+                except queue.Empty:
+                    return None
+                if line is None:
+                    return None
                 try:
                     j = json.loads(line)
                 except Exception:
@@ -76,7 +91,7 @@ class MCP:
     def init(self):
         self._rpc("initialize", {"protocolVersion": "2025-06-18", "capabilities": {},
                                  "clientInfo": {"name": "task-success", "version": "1"}})
-        self.p.stdin.write(json.dumps({"jsonrpc": "2.0", "method": "notifications/initialized"}) + "\n")
+        self.p.stdin.write(json.dumps({"jsonrpc": "2.0", "method": "notifications/initialized"}, ensure_ascii=False) + "\n")
         self.p.stdin.flush()
 
     def call(self, tool, args=None):
@@ -118,6 +133,68 @@ def t_wizard(m):
     m.call("browser_click", {"target": "Place order"})
     txt, _ = m.call("browser_assert", {"condition": "window.__ordered === true"})
     return ("PASS" in txt), "three-step checkout across a re-rendered form"
+
+
+def t_multilingual_batch(m):
+    # The harness sends visible names and values in the page's language, as a
+    # structured MCP array. Each step resolves after the preceding step changes
+    # which controls are visible, and every result carries the page delta.
+    tools = m._rpc("tools/list", {})
+    act = next((t for t in (tools or {}).get("result", {}).get("tools", [])
+                if t.get("name") == "browser_act"), None)
+    if not act or act.get("inputSchema", {}).get("properties", {}).get("steps", {}).get("type") != "array":
+        return False, "browser_act should advertise structured step-array input"
+
+    m.call("browser_navigate", {"url": f"{BASE}/multilingual.html"})
+    steps = [
+        {"action": "fill", "target": "お名前", "value": "山田花子 🏠"},
+        {"action": "fill", "target": "住所", "value": "東京都渋谷区"},
+        {"action": "click", "target": "次へ"},
+        {"action": "fill", "target": "確認コード", "value": "確認済み"},
+        {"action": "click", "target": "注文を確定"},
+    ]
+    reply = m._rpc("tools/call", {"name": "browser_act", "arguments": {"steps": steps}})
+    result = (reply or {}).get("result", {})
+    state = result.get("structuredContent", {})
+    if result.get("isError") or state.get("status") != "completed" or state.get("steps_completed") != len(steps):
+        return False, f"batch did not complete: {state or result}"
+    if not any(step.get("delta") for step in state.get("results", [])):
+        return False, "batch results omitted per-step page deltas"
+    observed = {
+        (element.get("name"), element.get("value"))
+        for step in state.get("results", [])
+        for bucket in ("added", "changed")
+        for element in step.get("delta", {}).get(bucket, [])
+    }
+    expected = {
+        ("お名前", "山田花子 🏠"),
+        ("住所", "東京都渋谷区"),
+        ("確認コード", "確認済み"),
+    }
+    if not expected.issubset(observed):
+        return False, f"per-step deltas omitted filled values: {expected - observed}"
+
+    checked, err = m.call("browser_assert", {
+        "condition": "window.__ordered === true && window.__order.name === '山田花子 🏠' && window.__order.address === '東京都渋谷区' && window.__order.confirmation === '確認済み'"
+    })
+    readback, read_err = m.call("browser_read", {"max_chars": 600})
+    ok = not err and not read_err and "PASS" in checked and "ご注文を受け付けました" in readback
+    return ok, "Japanese labels/values, five sequential actions, structured deltas and localized completion readback"
+
+
+def t_batch_ambiguity(m):
+    m.call("browser_navigate", {"url": f"{BASE}/ambiguous.html"})
+    reply = m._rpc("tools/call", {"name": "browser_act", "arguments": {
+        "steps": [{"action": "click", "target": "Submit"},
+                  {"action": "click", "target": "Submit"}]
+    }})
+    result = (reply or {}).get("result", {})
+    state = result.get("structuredContent", {})
+    unchanged, err = m.call("browser_assert", {"condition": "window.__submitted === undefined"})
+    ok = (not err and state.get("status") == "stopped" and
+          state.get("steps_completed") == 0 and state.get("failed_step") == 1 and
+          "PASS" in unchanged)
+    return ok, "ambiguous batch target stops at step 1 without clicking"
 
 
 def t_quiz(m):
@@ -163,11 +240,13 @@ def t_rerender_heal(m):
 
 
 def t_new_tab(m):
-    m.call("browser_navigate", {"url": f"{BASE}/popup.html"})
-    m.call("browser_click", {"target": "Open the second page"})
-    txt, _ = m.call("browser_tabs", {"action": "list"})
-    # A second tab is the signal; tab ids are opaque, so count them.
-    return (txt.count("tab-") >= 2), "a link that opens a new tab"
+    _, nav_err = m.call("browser_navigate", {"url": f"{BASE}/popup.html"})
+    click, click_err = m.call("browser_click", {"target": "Open the second page"})
+    title, title_err = m.call("browser_assert", {
+        "condition": "document.title === 'openwebhands second page' && location.pathname.endsWith('/popup-target.html')"
+    })
+    ok = not nav_err and not click_err and not title_err and "followed a new tab" in click and "PASS" in title
+    return ok, f"new-tab click={click!r}; destination check={title!r}"
 
 
 def t_extract(m):
@@ -180,13 +259,15 @@ def t_extract(m):
 TASKS = [
     ("login", t_login),
     ("wizard (multi-step)", t_wizard),
+    ("multilingual batch (Japanese)", t_multilingual_batch),
+    ("batch ambiguity refused", t_batch_ambiguity),
     ("quiz (choose + submit)", t_quiz),
     ("ambiguous target refused", t_ambiguous_refused),
     ("act through inert paint", t_occlusion_inert),
     ("refuse a real cover", t_occlusion_real),
     ("survive a re-render", t_rerender_heal),
-    ("open a new tab", t_new_tab),
     ("extract by selector", t_extract),
+    ("open a new tab", t_new_tab),
 ]
 
 
@@ -194,23 +275,29 @@ def main():
     m = MCP()
     try:
         m.init()
+        only = os.environ.get("TASK_ONLY", "").strip().lower()
+        tasks = [(name, fn) for name, fn in TASKS if not only or only in name.lower()]
+        if not tasks:
+            print(f"no task name contains TASK_ONLY={only!r}")
+            return 2
+        passed = 0
+        print(f"openwebhands task-success suite — {len(tasks)} authored tasks against fixtures\n")
+        for name, fn in tasks:
+            try:
+                ok, detail = fn(m)
+            except Exception as e:
+                ok, detail = False, f"error: {type(e).__name__}: {e}"
+            passed += ok
+            print(f"  [{'PASS' if ok else 'FAIL'}] {name:28s} {detail}")
+        pct = 100 * passed / len(tasks)
+        print(f"\n{passed}/{len(tasks)} tasks passed ({pct:.0f}%)")
+        print("Authored deterministic flows — not a WebVoyager-style LLM benchmark.")
+        return 0 if passed == len(tasks) else 1
     except Exception as e:
         print(f"could not start {BIN}: {e}")
         return 1
-    passed = 0
-    print(f"openwebhands task-success suite — {len(TASKS)} authored tasks against fixtures\n")
-    for name, fn in TASKS:
-        try:
-            ok, detail = fn(m)
-        except Exception as e:
-            ok, detail = False, f"error: {type(e).__name__}: {e}"
-        passed += ok
-        print(f"  [{'PASS' if ok else 'FAIL'}] {name:28s} {detail}")
-    m.close()
-    pct = 100 * passed / len(TASKS)
-    print(f"\n{passed}/{len(TASKS)} tasks passed ({pct:.0f}%)")
-    print("Authored deterministic flows — not a WebVoyager-style LLM benchmark.")
-    return 0 if passed == len(TASKS) else 1
+    finally:
+        m.close()
 
 
 if __name__ == "__main__":

@@ -50,6 +50,24 @@ func TestSplitAX(t *testing.T) {
 	}
 }
 
+func TestCoverClassification(t *testing.T) {
+	for _, tc := range []struct {
+		cover string
+		want  string
+	}{
+		{"div \"paint\"|0", "0"},
+		{"a \"same destination\"|1", "1"},
+		{"button \"different action\"|2", "2"},
+	} {
+		if got := coverOf(tc.cover); got != tc.want {
+			t.Errorf("coverOf(%q) = %q, want %q", tc.cover, got, tc.want)
+		}
+	}
+	if got := stripCover(`div "paint"|0`); got != `div "paint"` {
+		t.Errorf("stripCover() = %q, want %q", got, `div "paint"`)
+	}
+}
+
 // TestAppendCappedConsole covers the watchdog ring buffer.
 func TestAppendCappedConsole(t *testing.T) {
 	var buf []contracts.ConsoleMessage

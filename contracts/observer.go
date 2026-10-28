@@ -4,7 +4,7 @@ import "time"
 
 type EventBus interface {
 	Publish(topic string, event Event)
-	Subscribe(topic string, handler func(Event))
+	Subscribe(topic string, handler func(Event)) func()
 }
 
 type Event struct {

@@ -66,9 +66,12 @@ type CDPBrowser struct {
 // CDPTab wraps rod.Page to implement contracts.Tab. Page is populated on
 // first use (see Ensure).
 type CDPTab struct {
-	Page    *rod.Page // Exported for action plugins to access
-	id      string
-	browser *CDPBrowser
+	Page           *rod.Page // Exported for action plugins to access
+	id             string
+	browser        *CDPBrowser
+	isolated       bool
+	contextBrowser *rod.Browser
+	closed         bool
 
 	// lastGen and lastURL remember what the page looked like at the last check,
 	// so a caller can ask "did anything move?" for the price of one small
@@ -322,8 +325,18 @@ func (b *CDPBrowser) connect(ctx context.Context) error {
 
 // NewTab creates a lazily-initialised tab and makes it current.
 func (b *CDPBrowser) NewTab(ctx context.Context) (contracts.Tab, error) {
+	return b.newTab(false)
+}
+
+// NewIsolatedTab creates a tab in its own incognito browser context. HTTP
+// tenants use this so cookies and storage cannot cross tenant boundaries.
+func (b *CDPBrowser) NewIsolatedTab(ctx context.Context) (contracts.Tab, error) {
+	return b.newTab(true)
+}
+
+func (b *CDPBrowser) newTab(isolated bool) (contracts.Tab, error) {
 	id := atomic.AddInt64(&tabCounter, 1)
-	t := &CDPTab{id: fmt.Sprintf("tab-%d", id), browser: b, maxEvents: 500}
+	t := &CDPTab{id: fmt.Sprintf("tab-%d", id), browser: b, maxEvents: 500, isolated: isolated}
 	b.mu.Lock()
 	b.tabs = append(b.tabs, t)
 	b.current = t
@@ -373,10 +386,8 @@ func (b *CDPBrowser) SwitchTab(ctx context.Context, id string) error {
 // CloseTab closes the tab with the given id.
 func (b *CDPBrowser) CloseTab(ctx context.Context, id string) error {
 	b.mu.Lock()
-	defer b.mu.Unlock()
 	for i, t := range b.tabs {
 		if t.id == id {
-			_ = t.Close(ctx)
 			b.tabs = append(b.tabs[:i], b.tabs[i+1:]...)
 			if b.current == t {
 				if len(b.tabs) > 0 {
@@ -385,9 +396,11 @@ func (b *CDPBrowser) CloseTab(ctx context.Context, id string) error {
 					b.current = nil
 				}
 			}
-			return nil
+			b.mu.Unlock()
+			return t.Close(ctx)
 		}
 	}
+	b.mu.Unlock()
 	return fmt.Errorf("no tab with id %q", id)
 }
 
@@ -441,26 +454,21 @@ func (b *CDPBrowser) SetCookies(ctx context.Context, cookies []contracts.Cookie)
 	return b.client.SetCookies(params)
 }
 
-// Close detaches from the browser. It deliberately does NOT call
-// Browser.Close(), which sends `Browser.close` over CDP and would kill a browser
-// we merely attached to — such as the user's own Chrome (Constitution, VI).
-// Close shuts the browser down.
-//
-// It used to drop the reference and return, which closed nothing: the browser was
-// left for the operating system to kill when the daemon exited. Two things came of
-// that. Chrome never flushed its profile, so a persistent profile did not persist —
-// the feature was wired and silently did nothing. And every run left a browser
-// process behind.
-//
-// Only a browser this process started is ours to stop. Closing one we merely
-// attached to would kill a browser somebody else is using.
+// Close releases isolated contexts created by this driver. It shuts down Chrome
+// only when this process launched it; an attached user's browser stays open.
 func (b *CDPBrowser) Close(ctx context.Context) error {
 	b.mu.Lock()
 	client := b.client
 	launched := b.mode == "launch"
+	tabs := append([]*CDPTab(nil), b.tabs...)
 	b.client, b.tabs, b.current = nil, nil, nil
 	b.mu.Unlock()
 
+	for _, tab := range tabs {
+		if tab.isolated {
+			_ = tab.Close(ctx)
+		}
+	}
 	if client != nil && launched {
 		// Graceful first: this is what lets Chrome write its profile out.
 		_ = client.Close()
@@ -498,8 +506,30 @@ func (t *CDPTab) WaitLoad(ctx context.Context, timeout time.Duration) error {
 	return nil
 }
 
+func newIsolatedBrowserContext(browser *rod.Browser) (*rod.Browser, error) {
+	result, err := (proto.TargetCreateBrowserContext{DisposeOnDetach: true}).Call(browser)
+	if err != nil {
+		return nil, err
+	}
+	if result == nil || result.BrowserContextID == "" {
+		return nil, fmt.Errorf("browser returned an empty isolated context id")
+	}
+	contextBrowser := *browser
+	contextBrowser.BrowserContextID = result.BrowserContextID
+	return &contextBrowser, nil
+}
+
 func (t *CDPTab) Ensure(ctx context.Context) error {
-	if t.Page != nil {
+	if t.browser == nil {
+		return fmt.Errorf("tab has no browser")
+	}
+	t.browser.mu.Lock()
+	closed, pageExists := t.closed, t.Page != nil
+	t.browser.mu.Unlock()
+	if closed {
+		return fmt.Errorf("tab is closed")
+	}
+	if pageExists {
 		return nil
 	}
 	if err := t.browser.connect(ctx); err != nil {
@@ -507,10 +537,28 @@ func (t *CDPTab) Ensure(ctx context.Context) error {
 	}
 	t.browser.mu.Lock()
 	defer t.browser.mu.Unlock()
+	if t.closed {
+		return fmt.Errorf("tab is closed")
+	}
 	if t.Page != nil {
 		return nil
 	}
-	page, err := t.browser.client.Page(proto.TargetCreateTarget{URL: "about:blank"})
+	var page *rod.Page
+	var err error
+	if t.isolated {
+		contextBrowser, contextErr := newIsolatedBrowserContext(t.browser.client)
+		if contextErr != nil {
+			return contextErr
+		}
+		page, err = contextBrowser.Page(proto.TargetCreateTarget{URL: "about:blank"})
+		if err != nil {
+			_ = contextBrowser.Close()
+			return err
+		}
+		t.contextBrowser = contextBrowser
+	} else {
+		page, err = t.browser.client.Page(proto.TargetCreateTarget{URL: "about:blank"})
+	}
 	if err != nil {
 		return err
 	}
@@ -611,10 +659,30 @@ func (t *CDPTab) Eval(ctx context.Context, js string) (string, error) {
 
 // Close closes the tab.
 func (t *CDPTab) Close(ctx context.Context) error {
-	if t.Page == nil {
-		return nil
+	var page *rod.Page
+	var contextBrowser *rod.Browser
+	if t.browser != nil {
+		t.browser.mu.Lock()
+		page = t.Page
+		contextBrowser = t.contextBrowser
+		t.Page = nil
+		t.contextBrowser = nil
+		t.closed = true
+		t.browser.mu.Unlock()
+	} else {
+		page = t.Page
+		t.Page = nil
 	}
-	return t.Page.Close()
+	var closeErr error
+	if page != nil {
+		closeErr = page.Close()
+	}
+	if contextBrowser != nil {
+		if err := contextBrowser.Close(); closeErr == nil {
+			closeErr = err
+		}
+	}
+	return closeErr
 }
 
 // Back navigates to the previous page in history.
@@ -1220,14 +1288,32 @@ const (
 // the driver. It is the only place rod.Element crosses into an action callback, and
 // it is one line per method on purpose - anything clever here would be somewhere for
 // a driver detail to leak.
-type actable struct{ el *rod.Element }
+type actable struct {
+	el     *rod.Element
+	frames []string
+}
+
+func actionFrames(identifier string) []string {
+	path, ok := contracts.DecodeDeep(identifier)
+	if !ok || len(path.Frames) == 0 {
+		return nil
+	}
+	return append([]string(nil), path.Frames...)
+}
 
 func (a actable) ScrollIntoView(ctx context.Context) error {
 	return a.el.Context(ctx).ScrollIntoView()
 }
 func (a actable) Focus(ctx context.Context) error { return a.el.Context(ctx).Focus() }
 func (a actable) Input(ctx context.Context, text string) error {
-	return a.el.Context(ctx).Input(text)
+	el := a.el.Context(ctx)
+	// rod.Input intentionally types at the current caret; the Actable contract is
+	// replace, not append. Select the existing text first so controlled search
+	// boxes do not silently concatenate a new query to their default value.
+	if err := el.SelectAllText(); err != nil {
+		return err
+	}
+	return el.Input(text)
 }
 func (a actable) Select(ctx context.Context, values []string, by contracts.SelectorType) error {
 	rodBy := rod.SelectorTypeText
@@ -1279,11 +1365,15 @@ func (t *CDPTab) Act(ctx context.Context, identifier string, fn func(contracts.A
 		if err != nil {
 			return err
 		}
+		frames := actionFrames(identifier)
+		if err := t.scrollFramePathIntoView(actx, frames); err != nil {
+			return err
+		}
 		el = el.Timeout(defaultActionTimeout)
 		if err := t.waitActionable(el); err != nil {
 			return err
 		}
-		return fn(actable{el: el})
+		return fn(actable{el: el, frames: frames})
 	})
 }
 
@@ -1303,19 +1393,18 @@ func (t *CDPTab) ActLight(ctx context.Context, identifier string, fn func(contra
 		if err != nil {
 			return err
 		}
-		return fn(actable{el: el.Timeout(defaultActionTimeout)})
+		frames := actionFrames(identifier)
+		if err := t.scrollFramePathIntoView(actx, frames); err != nil {
+			return err
+		}
+		return fn(actable{el: el.Timeout(defaultActionTimeout), frames: frames})
 	})
 }
 
-// waitActionable applies the ladder Playwright made standard, and which rod
-// already implements: the element must be visible, enabled, and no longer
-// moving, and it must actually receive the pointer — an element under an overlay
-// is not clickable, however visible it looks, and clicking through it acts on the
-// wrong thing.
-//
-// A transient overlay (a toast, a spinner) gets a few seconds to clear, because
-// waiting is what makes a click land on a slow page. A permanent one is reported
-// at once, with the reason, rather than retried.
+// waitActionable applies the non-pointer preconditions shared by actions: the
+// element must be visible, enabled, and no longer moving. Hit-testing belongs in
+// ClickAt, after the click action has scrolled the element into view. Doing it
+// here incorrectly rejects fills and selects, and tests a stale off-screen point.
 func (t *CDPTab) waitActionable(el *rod.Element) error {
 	if err := el.WaitVisible(); err != nil {
 		return err
@@ -1325,13 +1414,6 @@ func (t *CDPTab) waitActionable(el *rod.Element) error {
 	}
 	if err := el.WaitStable(50 * time.Millisecond); err != nil {
 		return err
-	}
-	// Anything over the element is a reason to stop and say so, whether it is a
-	// dialog or a transparent sheet. Reporting success for a click that landed on
-	// an overlay is worse than refusing: the caller then acts on a page state that
-	// never happened.
-	if kind, _, _, occ, err := t.clickPoint(el); err == nil && kind == "o" {
-		return &coveredError{what: stripCover(occ)}
 	}
 	return nil
 }
@@ -1388,7 +1470,7 @@ func (t *CDPTab) ResolveElement(ctx context.Context, identifier string) (contrac
 	if err != nil {
 		return nil, err
 	}
-	return actable{el: el}, nil
+	return actable{el: el, frames: actionFrames(identifier)}, nil
 }
 
 func (t *CDPTab) resolveRod(ctx context.Context, identifier string) (*rod.Element, error) {
@@ -1397,7 +1479,7 @@ func (t *CDPTab) resolveRod(ctx context.Context, identifier string) (*rod.Elemen
 		return t.Page.ElementX(identifier)
 	case strings.HasPrefix(identifier, "ax:"):
 		role, name, nth := splitAX(identifier)
-		return t.findByRoleName(role, name, nth)
+		return t.findByRoleName(ctx, role, name, nth)
 	case strings.HasPrefix(identifier, contracts.DeepPrefix):
 		return t.resolveDeep(ctx, identifier)
 	default:
@@ -1412,6 +1494,7 @@ const scanFrameJS = `() => {
 	const tags = new Set(['a','button','input','select','textarea','option']);
 	const roles = new Set(['button','link','textbox','checkbox','radio','combobox','menuitem','tab','switch','searchbox','slider','spinbutton']);
 	const norm = s => (s || '').trim().replace(/\s+/g, ' ');
+	const inputType = el => typeof el.type === 'string' ? el.type.toLowerCase() : '';
 	const cssPath = el => {
 		const parts = [];
 		while (el && el.nodeType === 1) {
@@ -1474,21 +1557,54 @@ const scanFrameJS = `() => {
 	};
 	const els = [];
 	const frames = [];
-	const walk = (root, steps, depth) => {
-		if (depth > 6 || els.length >= 80) return;
-		let nodes;
-		try { nodes = root.querySelectorAll('*'); } catch (e) { return; }
-		for (const el of nodes) {
-			const tag = el.tagName.toLowerCase();
-			if (tag === 'iframe' && root === document) { frames.push(cssPath(el)); continue; }
-			const role = el.getAttribute('role') || tag;
+const walk = (root, steps, depth) => {
+// Keep the scan bounded without hiding ordinary controls at the end of a
+// long article, issue list or archive page. The old limit of 80 made those
+// targets impossible to find even though they were visible and accessible.
+if (depth > 6 || els.length >= 2048) return;
+			let nodes;
+			try { nodes = root.querySelectorAll('*'); } catch (e) { return; }
+					for (const el of nodes) {
+						const tag = el.tagName.toLowerCase();
+						if (tag === 'iframe' && root === document) { frames.push(cssPath(el)); continue; }
+						const explicitRole = (el.getAttribute('role') || '').trim().split(/\s+/)[0];
+						const type = inputType(el);
+						const isDraggable = el.draggable || el.getAttribute('draggable') === 'true' ||
+							el.classList.contains('draggable') || el.hasAttribute('data-draggable');
+						let role = explicitRole || tag;
+						if (!explicitRole) {
+						if (isDraggable && !tags.has(tag)) role = 'draggable';
+						else if (tag === 'a' && el.hasAttribute('href')) role = 'link';
+						else if (tag === 'button' || tag === 'summary') role = 'button';
+					else if (tag === 'textarea') role = 'textbox';
+					else if (tag === 'select') role = el.multiple ? 'listbox' : 'combobox';
+					else if (tag === 'option') role = 'option';
+					else if (tag === 'input') {
+						if (type === 'checkbox') role = 'checkbox';
+						else if (type === 'radio') role = 'radio';
+						else if (type === 'range') role = 'slider';
+						else if (type === 'number') role = 'spinbutton';
+						else if (['button','submit','reset','image'].includes(type)) role = 'button';
+						else if (type === 'search') role = 'searchbox';
+						else if (type !== 'hidden' && type !== 'file') role = 'textbox';
+					}
+				}
 			// A field is often empty and unlabelled, its only clue a placeholder or a
 			// name attribute. Without these an empty textarea is invisible to map and
 			// find, which makes a form impossible to fill.
-			const name = norm(el.getAttribute('aria-label') || labelOf(el) ||
-				el.getAttribute('placeholder') || el.getAttribute('title') ||
-				el.getAttribute('name') || el.value || el.textContent || '');
-			if ((tags.has(tag) || roles.has(role)) && name && isVisible(el)) {
+			const heading = tag === 'a' && (!el.getAttribute('role') || el.getAttribute('role').trim() === 'link')
+				? el.querySelector('h1,h2,h3,h4,h5,h6') : null;
+				const headingName = norm(heading && (heading.innerText || heading.textContent || ''));
+				const fullText = norm(el.innerText || el.textContent || '');
+				const conciseHeading = headingName && fullText.length > headingName.length + 32 && fullText.includes(headingName)
+					? headingName : '';
+				// A tooltip describes an action; it is not the action's name when a
+				// person can already read the link or button label.
+				const visibleActionName = (tag === 'a' || tag === 'button') ? fullText : '';
+				const name = norm(el.getAttribute('aria-label') || labelOf(el) ||
+					el.getAttribute('placeholder') || conciseHeading || visibleActionName ||
+					el.getAttribute('title') || el.getAttribute('name') || el.value || fullText || '');
+				if ((tags.has(tag) || roles.has(role) || isDraggable) && name && isVisible(el)) {
 				els.push({ role: role, name: name, ctx: ctxOf(el), steps: steps.concat([{ t: 'e', s: cssPath(el) }]) });
 			}
 			if (el.shadowRoot) walk(el.shadowRoot, steps.concat([{ t: 's', s: cssPath(el) }]), depth + 1);
@@ -1541,12 +1657,9 @@ func (t *CDPTab) scanFrame(ctx context.Context, page *rod.Page, frameSels []stri
 			return fmt.Errorf("reading the scan result: %w", err)
 		}
 	}
-	for _, e := range res.Els {
-		*out = append(*out, contracts.DeepElement{
-			Role: e.Role, Name: e.Name, Context: e.Ctx,
-			Path: contracts.DeepPath{Frames: frameSels, Steps: e.Steps},
-		})
-	}
+	// Visit child frames before collecting this document's elements. A long
+	// navigation or footer can otherwise consume the bounded deep-scan budget
+	// before controls inside an iframe are reached.
 	for _, fsel := range res.Frames {
 		ifr, err := page.Context(ctx).Element(fsel)
 		if err != nil {
@@ -1562,6 +1675,12 @@ func (t *CDPTab) scanFrame(ctx context.Context, page *rod.Page, frameSels []stri
 		if err := t.scanFrame(ctx, child, next, depth+1, out); err != nil {
 			return err
 		}
+	}
+	for _, e := range res.Els {
+		*out = append(*out, contracts.DeepElement{
+			Role: e.Role, Name: e.Name, Context: e.Ctx,
+			Path: contracts.DeepPath{Frames: frameSels, Steps: e.Steps},
+		})
 	}
 	return nil
 }
@@ -1616,6 +1735,71 @@ func (t *CDPTab) resolveDeep(ctx context.Context, identifier string) (*rod.Eleme
 	// Carry the action bound: this page was created from a context, not from the
 	// timed page, so without this the element has no timeout at all.
 	return el.Timeout(defaultActionTimeout), nil
+}
+
+func (t *CDPTab) scrollFramePathIntoView(ctx context.Context, frames []string) error {
+	cur := t.Page.Context(ctx)
+	for _, selector := range frames {
+		iframe, err := cur.Element(selector)
+		if err != nil {
+			return fmt.Errorf("frame %q not found: %w", selector, err)
+		}
+		if err := iframe.Context(ctx).ScrollIntoView(); err != nil {
+			return err
+		}
+		child, err := iframe.Frame()
+		if err != nil {
+			return err
+		}
+		cur = child.Context(ctx)
+	}
+	return nil
+}
+
+// toTopLevelPoint maps a point in the final frame's viewport to the top-level
+// page's viewport. CDP mouse input is dispatched to the top-level target, while
+// getBoundingClientRect inside an iframe is local to that frame.
+func (t *CDPTab) toTopLevelPoint(ctx context.Context, frames []string, x, y float64) (float64, float64, error) {
+	if len(frames) == 0 {
+		return x, y, nil
+	}
+	cur := t.Page.Context(ctx)
+	offsetX, offsetY := 0.0, 0.0
+	scaleX, scaleY := 1.0, 1.0
+	for _, selector := range frames {
+		iframe, err := cur.Element(selector)
+		if err != nil {
+			return 0, 0, fmt.Errorf("frame %q not found: %w", selector, err)
+		}
+		res, err := iframe.Context(ctx).Eval(`() => {
+			const r = this.getBoundingClientRect();
+			const sx = this.offsetWidth ? r.width / this.offsetWidth : 1;
+			const sy = this.offsetHeight ? r.height / this.offsetHeight : 1;
+			return [r.left, r.top, sx, sy, this.clientLeft, this.clientTop];
+		}`)
+		if err != nil {
+			return 0, 0, err
+		}
+		if res == nil || len(res.Value.Arr()) < 6 {
+			return 0, 0, fmt.Errorf("could not measure frame %q", selector)
+		}
+		v := res.Value.Arr()
+		left, top := v[0].Num(), v[1].Num()
+		frameScaleX, frameScaleY := v[2].Num(), v[3].Num()
+		if frameScaleX <= 0 || frameScaleY <= 0 {
+			return 0, 0, fmt.Errorf("frame %q has an invalid size", selector)
+		}
+		offsetX += (left + v[4].Num()*frameScaleX) * scaleX
+		offsetY += (top + v[5].Num()*frameScaleY) * scaleY
+		scaleX *= frameScaleX
+		scaleY *= frameScaleY
+		child, err := iframe.Frame()
+		if err != nil {
+			return 0, 0, err
+		}
+		cur = child.Context(ctx)
+	}
+	return offsetX + x*scaleX, offsetY + y*scaleY, nil
 }
 
 // asJSFunc turns a bare JS expression into a function definition, because the
@@ -1713,19 +1897,51 @@ func (t *CDPTab) CookieHeader(ctx context.Context, url string) string {
 	return strings.Join(parts, "; ")
 }
 
-// PageIDs returns the CDP target id of every open page, so a caller can notice a
-// page that appeared while an action ran.
+// PageIDs returns target ids visible in this tab's browser context, so a caller
+// can notice its own popup without observing another tenant's pages.
+func pageTargetsInContext(targets []*proto.TargetTargetInfo, contextID proto.BrowserBrowserContextID) []*proto.TargetTargetInfo {
+	out := make([]*proto.TargetTargetInfo, 0, len(targets))
+	for _, target := range targets {
+		if target.Type == proto.TargetTargetInfoTypePage && target.BrowserContextID == contextID {
+			out = append(out, target)
+		}
+	}
+	return out
+}
+
 func (t *CDPTab) PageIDs(ctx context.Context) []string {
-	if t.browser == nil || t.browser.client == nil {
+	if t.browser == nil {
 		return nil
 	}
-	pages, err := t.browser.client.Pages()
+	t.browser.mu.Lock()
+	client := t.browser.client
+	page := t.Page
+	isolated := t.isolated
+	contextID := proto.BrowserBrowserContextID("")
+	if isolated {
+		if t.contextBrowser == nil {
+			t.browser.mu.Unlock()
+			return nil
+		}
+		contextID = t.contextBrowser.BrowserContextID
+	}
+	t.browser.mu.Unlock()
+	if client == nil {
+		return nil
+	}
+	targets, err := proto.TargetGetTargets{}.Call(client)
 	if err != nil {
 		return nil
 	}
-	out := make([]string, 0, len(pages))
-	for _, p := range pages {
-		out = append(out, string(p.TargetID))
+	if !isolated && page != nil {
+		if info, ierr := page.Info(); ierr == nil && info != nil {
+			contextID = info.BrowserContextID
+		}
+	}
+	pageTargets := pageTargetsInContext(targets.TargetInfos, contextID)
+	out := make([]string, 0, len(pageTargets))
+	for _, target := range pageTargets {
+		out = append(out, string(target.TargetID))
 	}
 	return out
 }
@@ -1736,37 +1952,91 @@ func (t *CDPTab) PageIDs(ctx context.Context) []string {
 // but nothing points at it, so the next command acts on the old one and the flow
 // looks broken. Following it is what a person does.
 func (t *CDPTab) FollowNewPage(ctx context.Context, before []string) (string, bool) {
-	if t.browser == nil || t.browser.client == nil {
+	if t.browser == nil {
 		return "", false
 	}
-	pages, err := t.browser.client.Pages()
-	if err != nil {
+	t.browser.mu.Lock()
+	client := t.browser.client
+	pageBrowser := t.browser.client
+	currentPage := t.Page
+	isolated := t.isolated
+	contextID := proto.BrowserBrowserContextID("")
+	if isolated {
+		if t.contextBrowser == nil {
+			t.browser.mu.Unlock()
+			return "", false
+		}
+		pageBrowser = t.contextBrowser
+		contextID = t.contextBrowser.BrowserContextID
+	}
+	t.browser.mu.Unlock()
+	if client == nil {
 		return "", false
+	}
+	if !isolated && currentPage != nil {
+		if info, err := currentPage.Info(); err == nil && info != nil {
+			contextID = info.BrowserContextID
+		}
 	}
 	seen := make(map[string]bool, len(before))
 	for _, id := range before {
 		seen[id] = true
 	}
-	for _, p := range pages {
-		if seen[string(p.TargetID)] {
-			continue
+	// Chromium registers a target asynchronously after a click. A single
+	// Target.getTargets can race that registration, so poll briefly before
+	// concluding that the click stayed in the current page.
+	discoveryDeadline := time.Now().Add(1500 * time.Millisecond)
+	for {
+		if ctx.Err() != nil {
+			return "", false
 		}
-		// Give the new page a moment to have a URL of its own.
-		deadline := time.Now().Add(5 * time.Second)
-		for time.Now().Before(deadline) {
-			if info, ierr := p.Info(); ierr == nil && info != nil && info.URL != "" && info.URL != "about:blank" {
-				break
+		if targets, err := (proto.TargetGetTargets{}).Call(client); err == nil {
+			for _, target := range pageTargetsInContext(targets.TargetInfos, contextID) {
+				if seen[string(target.TargetID)] {
+					continue
+				}
+				page, err := pageBrowser.PageFromTarget(target.TargetID)
+				if err != nil {
+					continue
+				}
+				// Give the new page a moment to have a URL of its own.
+				pageDeadline := time.Now().Add(5 * time.Second)
+				for time.Now().Before(pageDeadline) {
+					if ctx.Err() != nil {
+						return "", false
+					}
+					if info, ierr := page.Info(); ierr == nil && info != nil && info.URL != "" && info.URL != "about:blank" {
+						break
+					}
+					select {
+					case <-ctx.Done():
+						return "", false
+					case <-time.After(100 * time.Millisecond):
+					}
+				}
+				t.browser.mu.Lock()
+				if t.closed {
+					t.browser.mu.Unlock()
+					return "", false
+				}
+				t.Page = page
+				t.browser.mu.Unlock()
+				t.startWatchers()
+				if u, uerr := t.URL(ctx); uerr == nil {
+					return u, true
+				}
+				return "", true
 			}
-			time.Sleep(100 * time.Millisecond)
 		}
-		t.Page = p
-		t.startWatchers()
-		if u, uerr := t.URL(ctx); uerr == nil {
-			return u, true
+		if time.Now().After(discoveryDeadline) {
+			return "", false
 		}
-		return "", true
+		select {
+		case <-ctx.Done():
+			return "", false
+		case <-time.After(100 * time.Millisecond):
+		}
 	}
-	return "", false
 }
 
 // WaitDownload arms the download catcher, runs trigger (normally a click), and
@@ -1898,7 +2168,11 @@ func (t *CDPTab) Hover(ctx context.Context, el contracts.Actable) error {
 		return fmt.Errorf("nothing to hover: the element has no box")
 	}
 	x, y := pt[0].Num(), pt[1].Num()
-	page := a.el.Page()
+	x, y, err = t.toTopLevelPoint(ctx, a.frames, x, y)
+	if err != nil {
+		return err
+	}
+	page := t.Page.Context(ctx)
 	move := func(px, py float64) error {
 		return proto.InputDispatchMouseEvent{Type: "mouseMoved", X: px, Y: py}.Call(page)
 	}
@@ -2113,6 +2387,9 @@ func (t *CDPTab) Drag(ctx context.Context, el contracts.Actable, dx, dy float64)
 	if !ok {
 		return fmt.Errorf("element is not one this driver produced")
 	}
+	if err := t.scrollFramePathIntoView(ctx, a.frames); err != nil {
+		return err
+	}
 	if err := a.el.ScrollIntoView(); err != nil {
 		return err
 	}
@@ -2131,8 +2408,12 @@ func (t *CDPTab) Drag(ctx context.Context, el contracts.Actable, dx, dy float64)
 		return fmt.Errorf("nothing to drag: the element has no box")
 	}
 	x0, y0 := pt[0].Num(), pt[1].Num()
+	x0, y0, err = t.toTopLevelPoint(ctx, a.frames, x0, y0)
+	if err != nil {
+		return err
+	}
 
-	page := a.el.Page()
+	page := t.Page.Context(ctx)
 	send := func(kind proto.InputDispatchMouseEventType, x, y float64, buttons int) error {
 		b := buttons
 		return proto.InputDispatchMouseEvent{
@@ -2165,6 +2446,11 @@ func (t *CDPTab) clickPoint(el *rod.Element) (kind string, x, y float64, occlude
 	res, err := el.Eval(`() => {
 		const r = this.getBoundingClientRect();
 		if (!r.width || !r.height) return 'o:';
+		// Hit-test only the part that can receive a real pointer. In particular,
+		// never accept a point outside the viewport as a click location.
+		const left = Math.max(0, r.left), topY = Math.max(0, r.top);
+		const right = Math.min(innerWidth, r.right), bottom = Math.min(innerHeight, r.bottom);
+		if (right - left < 1 || bottom - topY < 1) return 'o:outside viewport|2';
 
 		// elementFromPoint stops at a shadow host: for an element inside a web
 		// component it returns the host, not the element. Descend through the
@@ -2178,22 +2464,30 @@ func (t *CDPTab) clickPoint(el *rod.Element) (kind string, x, y float64, occlude
 			}
 			return top;
 		};
-		const mine = (top) => {
-			if (!top) return false;
-			if (top === this || this.contains(top) || top.contains(this)) return true;
-			// A host on the chain that reaches this element is how it is reached,
+			const mine = (top) => {
+				if (!top) return false;
+				if (top === this || this.contains(top)) return true;
+				// A generic ancestor can receive the event instead of this target and
+				// leave the apparent click inert. Accept an ancestor only when its nearest
+				// actionable element is the same control (for example, a span inside a link).
+				const act = nearestActable(top);
+				if (act && (act === this || act.contains(this) || this.contains(act))) return true;
+				// A host on the chain that reaches this element is how it is reached,
 			// not something laid over it.
 			for (let n = this.getRootNode(); n && n.host; n = n.host.getRootNode()) {
 				if (top === n.host) return true;
 			}
 			return false;
 		};
-		const describe = (top) => {
-			if (!top) return 'something';
-			const label = (top.getAttribute('aria-label') || top.innerText || top.tagName || '')
-				.trim().replace(/\s+/g, ' ').slice(0, 60);
-			return top.tagName.toLowerCase() + ' "' + label + '"';
-		};
+			const describe = (top) => {
+				if (!top) return 'something';
+				// innerText forces layout and recursively flattens the entire covered
+				// subtree. On large article pages that can stall hit-testing for the
+				// action timeout, even though this text is only diagnostic.
+				const label = (top.getAttribute('aria-label') || top.getAttribute('title') || top.id || '')
+					.trim().replace(/\s+/g, ' ').slice(0, 60);
+				return top.tagName.toLowerCase() + ' "' + label + '"';
+			};
 		// Can anyone act on this element? A cover nobody can act on cannot be the
 		// thing the caller meant, so it is not an obstruction — it is just paint.
 		const isInteractive = (n) => {
@@ -2226,17 +2520,16 @@ func (t *CDPTab) clickPoint(el *rod.Element) (kind string, x, y float64, occlude
 			return '2';
 		};
 
-		// The centre first, then interior points that stay clear of the edges.
+		// Sample the visible intersection, centre first, then interior points.
 		const fx = [0.5, 0.5, 0.5, 0.25, 0.75, 0.25, 0.75, 0.5, 0.5];
 		const fy = [0.5, 0.25, 0.75, 0.5, 0.5, 0.25, 0.75, 0.12, 0.88];
 		let firstBad = '';
 		for (let i = 0; i < fx.length; i++) {
-			const px = r.left + r.width * fx[i];
-			const py = r.top + r.height * fy[i];
-			if (px < 1 || py < 1) continue;
+			const px = left + (right - left) * fx[i];
+			const py = topY + (bottom - topY) * fy[i];
+			if (px < 1 || py < 1 || px >= innerWidth || py >= innerHeight) continue;
 			const top = probe(px, py);
 			if (mine(top)) {
-				if (i === 0) return 'c';
 				return 'p:' + px.toFixed(1) + ',' + py.toFixed(1);
 			}
 			if (!firstBad) firstBad = describe(top) + '|' + coverKind(top);
@@ -2313,18 +2606,26 @@ func (t *CDPTab) ClickAt(ctx context.Context, el contracts.Actable) error {
 		return err
 	}
 	if kind == "o" {
-		// Something is over the element, so the click is refused and the caller is
-		// told what is in the way.
-		return &coveredError{what: stripCover(occ)}
+		switch coverOf(occ) {
+		case "0", "1":
+			// A physical pointer would hit inert paint (or an ancestor that routes
+			// to the same target). Activate the resolved DOM node instead, so a
+			// transparent sheet cannot turn a valid target into a false refusal.
+			_, err := a.el.Eval("() => { this.click(); return true; }")
+			return err
+		default:
+			// A cover with a different action is ambiguous; do not click through it.
+			return &coveredError{what: stripCover(occ)}
+		}
 	}
 	if kind == "c" {
 		return a.el.Click(proto.InputMouseButtonLeft, 1)
 	}
-	pg := a.el.Page().Context(ctx)
-	if err := pg.Mouse.MoveTo(proto.NewPoint(x, y)); err != nil {
+	x, y, err = t.toTopLevelPoint(ctx, a.frames, x, y)
+	if err != nil {
 		return err
 	}
-	return pg.Mouse.Click(proto.InputMouseButtonLeft, 1)
+	return t.ClickPoint(ctx, x, y)
 }
 
 // matchingParen returns the index of the ")" closing the "(" at start, or -1.
@@ -2367,10 +2668,9 @@ func splitAX(id string) (role, name string, nth int) {
 	return body, "", nth
 }
 
-// findByRoleName locates an element by ARIA role + accessible name using a
-// temporary marker attribute, then clears it.
 // findByRoleName resolves an element from the role and name the accessibility tree
-// reported.
+// reported. It uses Chrome's AX tree first so lookup follows the browser's actual
+// accessible-name computation, then falls back to DOM matching for mapper aliases.
 //
 // It walks the document INCLUDING shadow roots. document.querySelectorAll does not
 // pierce them, so an element inside a web component was invisible to this lookup —
@@ -2382,11 +2682,17 @@ func splitAX(id string) (role, name string, nth int) {
 // attribute, because a CSS selector cannot reach into a shadow root either. The
 // first half of that mistake found nothing; the second half would have found the
 // wrong thing.
-func (t *CDPTab) findByRoleName(role, name string, nth int) (*rod.Element, error) {
+func (t *CDPTab) findByRoleName(ctx context.Context, role, name string, nth int) (*rod.Element, error) {
+	if el, err := t.findByAccessibilityRoleName(ctx, role, name, nth); err == nil {
+		return el.Timeout(defaultActionTimeout), nil
+	}
+
 	js := fmt.Sprintf(`() => {
-		const wantRole = %q, wantName = %q, wantNth = %d;
-		const norm = s => (s || '').trim().replace(/\s+/g, ' ');
-		const all = [];
+			const wantRole = %q, rawWantName = %q, wantNth = %d;
+			const norm = s => (s || '').trim().replace(/\s+/g, ' ');
+			const inputType = el => typeof el.type === 'string' ? el.type.toLowerCase() : '';
+			const wantName = norm(rawWantName);
+			const all = [];
 		const walk = (root) => {
 			for (const el of root.querySelectorAll('*')) {
 				all.push(el);
@@ -2395,31 +2701,127 @@ func (t *CDPTab) findByRoleName(role, name string, nth int) (*rod.Element, error
 		};
 		walk(document);
 
-		// Prefer an element whose explicit or computed role matches, falling back
-		// to name alone: implicit roles differ between the DOM, where a tag is "a",
-		// and the accessibility tree, where it is "link".
-		const named = all.filter(el =>
-			norm(el.getAttribute('aria-label') || el.textContent || el.value || '') === wantName);
-		let hits = named.filter(el => {
-			const r = el.getAttribute('role') || el.tagName.toLowerCase();
-			return wantRole === '*' || r === wantRole;
-		});
-		if (hits.length === 0) hits = named;
+		const text = el => norm(el && (el.innerText || el.textContent || ''));
+		const nameOf = el => {
+			const labelledBy = el.getAttribute('aria-labelledby');
+			if (labelledBy) {
+				const label = labelledBy.split(/\s+/).map(id => text(document.getElementById(id))).filter(Boolean).join(' ');
+				if (norm(label)) return norm(label);
+			}
+			const aria = norm(el.getAttribute('aria-label'));
+			if (aria) return aria;
+			if (el.labels && el.labels.length) {
+				const label = [...el.labels].map(text).filter(Boolean).join(' ');
+				if (norm(label)) return norm(label);
+			}
+				const tag = el.tagName.toLowerCase(), type = inputType(el);
+				if (tag === 'a' && roleOf(el) === 'link') {
+					const heading = el.querySelector('h1,h2,h3,h4,h5,h6');
+				const title = norm(heading && (heading.innerText || heading.textContent || ''));
+				const full = text(el);
+				if (title && full.length > title.length + 32 && full.includes(title)) return title;
+			}
+			if (tag === 'img' || (tag === 'input' && type === 'image')) {
+				const alt = norm(el.getAttribute('alt'));
+				if (alt) return alt;
+			}
+			const title = norm(el.getAttribute('title'));
+			if (title) return title;
+			const placeholder = norm(el.getAttribute('placeholder'));
+			if (placeholder) return placeholder;
+			if (tag === 'input' && ['button','submit','reset'].includes(type) && norm(el.value)) return norm(el.value);
+			return norm(text(el) || el.value || '');
+		};
+		const roleOf = el => {
+			const explicit = (el.getAttribute('role') || '').trim().split(/\s+/)[0];
+			if (explicit) return explicit;
+				const tag = el.tagName.toLowerCase(), type = inputType(el);
+				if (tag === 'a' && el.hasAttribute('href')) return 'link';
+				if (tag === 'button' || tag === 'summary') return 'button';
+			if (tag === 'textarea') return 'textbox';
+			if (tag === 'select') return el.multiple ? 'listbox' : 'combobox';
+			if (tag === 'option') return 'option';
+			if (tag === 'input') {
+				if (type === 'checkbox') return 'checkbox';
+				if (type === 'radio') return 'radio';
+				if (type === 'range') return 'slider';
+				if (type === 'button' || type === 'submit' || type === 'reset' || type === 'image') return 'button';
+				if (type === 'search') return 'searchbox';
+				if (type === 'number') return 'spinbutton';
+				if (type !== 'hidden' && type !== 'file') return 'textbox';
+			}
+			return tag;
+		};
+		const visible = el => {
+			if (el.hidden) return false;
+			const s = getComputedStyle(el), r = el.getBoundingClientRect();
+			return s.display !== 'none' && s.visibility !== 'hidden' && r.width > 0 && r.height > 0;
+		};
+		// AX names may come from associated labels, aria-labelledby, image alt text,
+		// or normalized whitespace; textContent alone misses all four cases.
+		const named = all.filter(el => visible(el) && nameOf(el) === wantName);
+		const hits = named.filter(el => wantRole === '*' || roleOf(el) === wantRole);
 		return hits[wantNth - 1] || null;
 	}`, role, name, nth)
 
-	res, err := t.Page.Evaluate(&rod.EvalOptions{JS: js, ByValue: false})
+	page := t.Page.Context(ctx)
+	res, err := page.Evaluate(&rod.EvalOptions{JS: js, ByValue: false})
 	if err != nil {
 		return nil, err
 	}
 	if res == nil || res.ObjectID == "" {
 		return nil, fmt.Errorf("no element with role=%q name=%q", role, name)
 	}
-	el, err := t.Page.ElementFromObject(res)
+	el, err := page.ElementFromObject(res)
 	if err != nil {
 		return nil, err
 	}
 	return el.Timeout(defaultActionTimeout), nil
+}
+
+// findByAccessibilityRoleName resolves the same role/name pair that mapping
+// exposed, using Chrome's own computed accessible name instead of recomputing it
+// from DOM text. This matters for names composed from hidden labels, aria-hidden
+// descendants, and other browser-specific accessible-name rules.
+func (t *CDPTab) findByAccessibilityRoleName(ctx context.Context, role, name string, nth int) (*rod.Element, error) {
+	if nth < 1 {
+		nth = 1
+	}
+	page := t.Page.Context(ctx)
+	tree, err := (proto.AccessibilityGetFullAXTree{}).Call(page)
+	if err != nil {
+		return nil, fmt.Errorf("reading native accessibility tree: %w", err)
+	}
+	wantName := strings.Join(strings.Fields(name), " ")
+	matched := 0
+	for _, node := range tree.Nodes {
+		if node.Ignored || node.Role == nil || node.Name == nil || node.BackendDOMNodeID == 0 {
+			continue
+		}
+		if role != "*" && node.Role.Value.Str() != role {
+			continue
+		}
+		if strings.Join(strings.Fields(node.Name.Value.Str()), " ") != wantName {
+			continue
+		}
+		matched++
+		if matched != nth {
+			continue
+		}
+		resolved, err := (proto.DOMResolveNode{BackendNodeID: node.BackendDOMNodeID}).Call(page)
+		if err != nil {
+			return nil, fmt.Errorf("resolving native accessibility node: %w", err)
+		}
+		if resolved == nil || resolved.Object == nil {
+			return nil, fmt.Errorf("native accessibility node has no DOM object")
+		}
+		el, err := page.ElementFromObject(resolved.Object)
+		if err != nil {
+			return nil, fmt.Errorf("wrapping native accessibility node: %w", err)
+		}
+		return el, nil
+	}
+	return nil, fmt.Errorf("no native accessibility element with role=%q name=%q (found %d)", role, name, matched)
 }
 
 // cdpHostPort extracts host:port from a ws:// or http:// CDP URL.
@@ -2627,11 +3029,13 @@ func (t *CDPTab) installChangeWatch() {
 	_, _ = t.Page.Eval(changeJS)
 }
 
-// PageChanged reports whether the page has moved since the last call: the URL
-// changed, or the DOM mutated. The first call always says yes, because nothing
-// has been observed yet and assuming "unchanged" would be a lie.
+// PageChanged reports whether the page has moved since the last call: its
+// document URL (excluding an in-page fragment) changed, or the DOM mutated.
+// A hash-only anchor move does not change the document content and should not
+// trigger an expensive full-page accessibility remap. The first call always
+// says yes, because nothing has been observed yet.
 func (t *CDPTab) PageChanged(ctx context.Context) (bool, error) {
-	res, err := t.Page.Context(ctx).Eval(`() => JSON.stringify({g: window.__owh_gen || 0, u: location.href})`)
+	res, err := t.Page.Context(ctx).Eval(`() => { const u = new URL(location.href); u.hash = ''; return JSON.stringify({g: window.__owh_gen || 0, u: u.href}); }`)
 	if err != nil {
 		return true, err
 	}

@@ -135,14 +135,35 @@ class BrowserClient:
         return _extract_text(result)
 
     # -- convenience wrappers ---------------------------------------------
+    def browser_look(self, mode: str = "compact", query: Optional[str] = None) -> str:
+        arguments: dict[str, Any] = {"mode": mode}
+        if query:
+            arguments["query"] = query
+        return self.call_tool("browser_look", arguments)
+
     def browser_map(self) -> str:
-        return self.call_tool("browser_map")
+        """Compatibility alias for the current ``browser_look`` tool."""
+        return self.browser_look()
 
-    def browser_fill(self, handle: str, value: str) -> str:
-        return self.call_tool("browser_fill", {"handle": handle, "value": value})
+    def browser_fill(
+        self, handle: Optional[str] = None, value: str = "", *, target: Optional[str] = None
+    ) -> str:
+        if target is not None:
+            arguments = {"target": target, "value": value}
+        elif handle is not None:
+            arguments = {"handle": handle, "value": value}
+        else:
+            raise ValueError("supply a visible target name or a handle")
+        return self.call_tool("browser_fill", arguments)
 
-    def browser_click(self, handle: str) -> str:
-        return self.call_tool("browser_click", {"handle": handle})
+    def browser_click(self, handle: Optional[str] = None, *, target: Optional[str] = None) -> str:
+        if target is not None:
+            arguments = {"target": target}
+        elif handle is not None:
+            arguments = {"handle": handle}
+        else:
+            raise ValueError("supply a visible target name or a handle")
+        return self.call_tool("browser_click", arguments)
 
     def browser_navigate(self, url: str) -> str:
         return self.call_tool("browser_navigate", {"url": url})

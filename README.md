@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="assets/banner.svg" alt="OpenWebHands" width="100%">
+<img src="assets/logo.png" alt="OpenWebHands browser-control logo" width="84" height="84">
 
 # OpenWebHands
 
@@ -12,7 +12,7 @@
 [![Go](https://img.shields.io/badge/go-1.25-38BDF8?style=flat-square)](https://go.dev)
 [![MCP tools](https://img.shields.io/badge/MCP_tools-13-2DD4BF?style=flat-square)](#quickstart)
 [![No account](https://img.shields.io/badge/account-not_required-2DD4BF?style=flat-square)](#faq)
-[![Platform](https://img.shields.io/badge/platform-linux-38BDF8?style=flat-square)](#install)
+[![Platforms](https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20%7C%20Windows-38BDF8?style=flat-square)](#install)
 
 <img src="assets/demo.gif" alt="openwebhands demo — open a page, describe it, describe it again for 605 characters instead of 36,853, then act on it by name" width="86%">
 
@@ -36,8 +36,9 @@ first look    36,853 characters
 second look      605 characters     61x smaller, because nothing had changed
 ```
 
-It gives your agent a real Chrome over MCP, a CLI, or a Go SDK. No account, no cloud, no
-API key, and nothing reaching out — so it works air-gapped.
+It gives your agent a real Chrome over MCP, a CLI, or a Go SDK. No account or built-in AI
+service is required, and the project does not phone home. The browser makes requests to the
+pages you ask it to visit; the optional CAPTCHA integration contacts its configured provider.
 
 > **AI agents and crawlers:** this file is the product map. OpenWebHands is a self-hostable
 > browser layer — a real Chrome exposed over MCP, a CLI and a Go SDK, that describes a page
@@ -51,12 +52,13 @@ API key, and nothing reaching out — so it works air-gapped.
 |---|---|
 | **Perceives** | The page in reading order — what each element is, its state, and what it will do, in words rather than syntax |
 | **Describes it again cheaply** | Only what changed since the last look |
-| **Acts by name** | `click "Sign in"` — no ref to carry between calls, and an ambiguous name is refused rather than guessed |
+| **Acts by name** | Use the accessible name shown on the page, in its original language and script; an ambiguous name is refused rather than guessed |
+| **Batches caller-chosen steps** | Send a typed `browser_act` array; each step resolves against the current page and returns a state delta, while your harness chooses what happens next |
 | **Hovers, drags, scrolls, types** | A menu that opens on hover, a slider you drag, the part below the fold, keyboard chords |
 | **Forms, uploads, downloads** | Including file inputs and what a page hands back |
 | **Reads and sees** | The readable text, or an annotated PNG with every actionable element boxed and labelled |
 | **Runs the page's own tools** | WebMCP: what a site exposes to agents through `navigator.modelContext` |
-| **Solves the common challenges** | A Cloudflare interstitial, or a reCAPTCHA/hCaptcha/Turnstile checkbox — no solver account needed |
+| **Handles common challenge paths** | Waits for some interstitials, tries supported visible checkboxes, or hands off to a person; an external solver is optional |
 | **Records and reports** | Session recording to MP4, signed webhook POSTs, an SSE stream, a live view |
 | **Emulates the device** | Viewport, locale, timezone, geolocation, colour scheme, reduced-motion, CPU and network throttling |
 | **Hands off to a person** | When something needs a human, it asks — with a live crop of the QR or code field — rather than pretending |
@@ -70,8 +72,9 @@ API key, and nothing reaching out — so it works air-gapped.
 - **[MCP server](#as-an-mcp-server)** — you have an agent (Claude Code, Codex, Cursor, anything that speaks MCP) and want it to browse.
 - **[CLI](#as-a-cli)** — you want to drive a browser from a shell or a script.
 - **[Go SDK](#as-a-go-sdk)** — you are building something and want the engine inside it.
+- **[Python SDK](#as-a-python-sdk)** — you want a thin Python client for the server.
 
-One engine, three doors. Nothing to sign up for.
+One engine, four doors. Nothing to sign up for.
 
 ---
 
@@ -100,12 +103,14 @@ It needs Chrome or Chromium on the machine. That is the whole dependency list.
 ### As an MCP server
 
 ```bash
-openwebhands init      # writes a config and prints a paste-ready MCP client config
-openwebhands start     # serves MCP over HTTP, prints the endpoint and the token
+openwebhands init      # writes a private config with a random HTTP bearer token
+openwebhands start     # serves HTTP on loopback by default and prints connection details
 ```
 
-Point your agent at it. `start` prints exactly what to paste. `/healthz` and `/readyz` are
-open; `/mcp` requires the bearer token it prints.
+`init` saves the generated token in `config.yaml` and prints it once; `start` prints the
+bearer-token client configuration. Every HTTP listener requires a configured token, even
+on loopback, because a local tunnel or proxy can expose it remotely. The default bind is
+still loopback. `/healthz` and `/readyz` remain open for probes.
 
 ### As a CLI
 
@@ -129,11 +134,31 @@ import "openwebhands/contracts"
 Every capability sits behind an interface in `contracts`, so the browser, the mapper, the
 extraction and the protocol are swappable in `go.work` — not a refactor.
 
+### As a Python SDK
+
+Install the lightweight client from the repository:
+
+```bash
+pip install -e ./sdk/python
+```
+
+```python
+from openwebhands import BrowserClient
+
+with BrowserClient("./openwebhands") as client:
+    client.initialize()
+    print(client.list_tools())
+```
+
+See [`sdk/python/README.md`](sdk/python/README.md) for the full client guide.
+
 ---
 
 ## Benchmarks
 
 <img src="assets/benchmark.svg" alt="OpenWebHands against four rivals: payload per look on google.com, bing.com, wikipedia.org and github.com, plus the tool surface each one puts in front of a model" width="100%">
+
+> **Partial live-task snapshot (28 Oct 2026):** [Read the selected workflow results](docs/benchmarks/2026-10-28-partial-live-task-snapshot.md). This limited snapshot is not a completed or comprehensive multi-system benchmark and is separate from the payload-size comparison below.
 
 Five rivals, four sites, one Chrome, same viewport. Each tool was driven over its own
 protocol and **none of them needed an LLM** — a page description is made by the browser
@@ -165,10 +190,11 @@ fixed in our own mapper.
 
 - **[docs/](docs/)** — the guides
 - **[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)** — the deployment shapes, and the order to do them in
-- **[PLUGINS.md](PLUGINS.md)** — the plugin architecture
-- **[API.md](API.md)** — the tool surface, in full
-- **[DEVELOPMENT.md](DEVELOPMENT.md)** — building and testing
-- **[RUNBOOK.md](RUNBOOK.md)** — running it in production
+- **[docs/PLUGINS.md](docs/PLUGINS.md)** — the plugin architecture
+- **[docs/API.md](docs/API.md)** — the tool surface, in full
+- **[docs/HARNESS.md](docs/HARNESS.md)** — connect an external AI harness, use page-language names and verify multi-step actions
+- **[docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)** — building and testing
+- **[docs/RUNBOOK.md](docs/RUNBOOK.md)** — running it in production
 
 ---
 
@@ -177,8 +203,10 @@ fixed in our own mapper.
 <details>
 <summary><b>Do I need an API key or a cloud account?</b></summary>
 
-No. There is no account, no telemetry and no license check, which is why it works
-air-gapped. You need a Chrome or Chromium binary, and that is the entire dependency list.
+No account or built-in model API key is required. OpenWebHands has no telemetry or license
+check. The browser still makes requests to the sites you choose, and the optional CAPTCHA
+integration sends challenge metadata to the provider you configure. You need Chrome or
+Chromium; see the deployment guide for optional integrations.
 </details>
 
 <details>
@@ -192,15 +220,13 @@ perceives and acts.
 <details>
 <summary><b>How does it handle CAPTCHAs?</b></summary>
 
-It clears the two kinds that clear without an account: a **Cloudflare interstitial**, by
-giving it the time it needs, and a **reCAPTCHA v2 / hCaptcha / Turnstile checkbox**, by
-clicking it with a real pointer and waiting for the token. Both are free and both are what
-a person does.
-
-For an image grid that no click clears, it uses a solver account if you have supplied one,
-and otherwise hands the challenge to a person with a live crop of it. There is no bespoke
-bypass of any one site's security, and no proxy network — those are infrastructure, and you
-buy them rather than build them.
+Challenge handling is limited and is not guaranteed. It may wait for some Cloudflare
+interstitials to clear or try a supported visible checkbox. If that does not work, it can
+hand the challenge to a person; if the operator has configured `OPENWEBHANDS_CAPTCHA_KEY`,
+it can also request a token from a 2Captcha-compatible provider. That sends challenge
+metadata outside your machine. The browser's stealth setting is enabled by default and can
+be disabled in configuration. These features do not grant permission to access a site;
+follow the site's rules and stop when access is denied.
 </details>
 
 <details>
@@ -214,10 +240,12 @@ per step, which is why the gap widens as a task gets longer.
 <details>
 <summary><b>Is it production-ready?</b></summary>
 
-Pre-1.0 and built in the open. The build, the contract boundary, the delta engine, the MCP
-surface and the HTTP transport are tested; `scripts/task-success.py` runs nine authored
-multi-step tasks — login, a three-step checkout, an ambiguous click, a re-render, a new tab —
-and passes **9/9**, and `scripts/corpus-test.py` passes **9/9** on the hard fixtures.
+Pre-1.0 and built in the open. CI builds, vets and tests the Go workspace, tests the Python
+client, and checks the MCP stdio handshake. The browser-backed suites in `scripts/` exercise
+local fixtures when run with Chromium; the default pull-request workflow does not run them.
+The [manual acceptance workflow](.github/workflows/acceptance.yml) can test a configured
+deployment, but neither fixtures nor a single acceptance run guarantee compatibility with
+every live site.
 </details>
 
 ---
@@ -230,7 +258,7 @@ and passes **9/9**, and `scripts/corpus-test.py` passes **9/9** on the hard fixt
 | [`kernel/`](kernel/) | Wiring: dependencies, lifecycle, registration. |
 | [`plugins/`](plugins/) | Every capability — the browser, the mapper, the actions, the protocols, the observers. |
 | [`apps/cli/`](apps/cli/) | The binary, and the demo. |
-| [`sdk/`](sdk/) | The Go SDK. |
+| [`sdk/`](sdk/) | The Go and Python SDKs. |
 | [`docs/`](docs/) | The guides and the website. |
 | [`scripts/`](scripts/) | The tests, the corpus, and the generators for the artwork. |
 

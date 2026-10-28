@@ -60,6 +60,34 @@ func TestStateOf(t *testing.T) {
 	}
 }
 
+func TestLinkHeadingLabelUsesOnlyOversizedCardHeading(t *testing.T) {
+	const headingName = "NASA Answers Your Most Pressing Artemis II Questions"
+	link := axFullNode{
+		NodeID: "link", Role: axValue{Value: "link"},
+		Name:     axValue{Value: " " + headingName + " 12 MIN READ " + headingName + " A long article summary with extra details."},
+		ChildIds: []string{"image", "heading"},
+	}
+	byID := map[string]axFullNode{
+		"image":   {NodeID: "image", Role: axValue{Value: "image"}, Name: axValue{Value: "cover"}},
+		"heading": {NodeID: "heading", Role: axValue{Value: "heading"}, Name: axValue{Value: headingName}},
+	}
+	if got := linkHeadingLabel(link, byID); got != headingName {
+		t.Fatalf("linkHeadingLabel() = %q, want %q", got, headingName)
+	}
+
+	link.Name.Value = "Short title"
+	byID["heading"] = axFullNode{NodeID: "heading", Role: axValue{Value: "heading"}, Name: axValue{Value: "Short title"}}
+	if got := linkHeadingLabel(link, byID); got != "" {
+		t.Fatalf("short link label was changed to %q, want no override", got)
+	}
+	link.Role.Value = "button"
+	link.Name.Value = "A long card button name with enough extra text to trigger shortening."
+	byID["heading"] = axFullNode{NodeID: "heading", Role: axValue{Value: "heading"}, Name: axValue{Value: "A long card button"}}
+	if got := linkHeadingLabel(link, byID); got != "" {
+		t.Fatalf("non-link label was changed to %q, want no override", got)
+	}
+}
+
 func contains(s, sub string) bool {
 	return len(s) >= len(sub) && (s == sub || len(s) > 0 && indexOf(s, sub) >= 0)
 }

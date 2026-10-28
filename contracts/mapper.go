@@ -97,11 +97,11 @@ type Element struct {
 }
 
 type PageDelta struct {
-	FromURL string
-	ToURL   string
-	Added   []Element
-	Removed []Element
-	Changed []Element
+	FromURL string    `json:"from_url,omitempty"`
+	ToURL   string    `json:"to_url,omitempty"`
+	Added   []Element `json:"added,omitempty"`
+	Removed []Element `json:"removed,omitempty"`
+	Changed []Element `json:"changed,omitempty"`
 }
 
 // Empty reports whether the delta carries no information at all.

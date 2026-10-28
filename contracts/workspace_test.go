@@ -28,3 +28,13 @@ func TestNewWorkspaceBundles(t *testing.T) {
 		t.Error("expected the bundled values back")
 	}
 }
+
+func TestTenantWorkspaceKeyIsNamespaced(t *testing.T) {
+	key := TenantWorkspaceKey("team-a")
+	if key == "team-a" || !IsTenantWorkspaceKey(key) {
+		t.Fatalf("tenant workspace key %q is not namespaced", key)
+	}
+	if IsTenantWorkspaceKey("local-session-1") {
+		t.Fatal("local MCP session was misclassified as an HTTP tenant")
+	}
+}

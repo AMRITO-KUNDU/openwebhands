@@ -14,15 +14,11 @@ pip install -e ./sdk/python
 ```python
 from openwebhands import BrowserClient
 
-client = BrowserClient("./openwebhands")
-try:
+with BrowserClient("./openwebhands") as client:
     client.initialize()
     client.browser_navigate("https://example.com")
-    print(client.browser_map())
-    client.browser_fill("1", "hello")
-    client.browser_click("2")
-finally:
-    client.close()
+    print(client.browser_look())
+    print(client.browser_click(target="More information"))
 ```
 
 The client is also a context manager:
@@ -30,21 +26,24 @@ The client is also a context manager:
 ```python
 with BrowserClient("./openwebhands") as client:
     client.initialize()
-    print(client.browser_map())
+    print(client.browser_look())
 ```
 
 ## Notes
 
 - Build the binary first: `go build -o openwebhands ./apps/cli`.
 - The binary needs a running CDP endpoint (launch Chrome with `--remote-debugging-port`).
+- Use visible names as they appear on the page, including non-English labels: `client.browser_click(target="次へ")`.
+- `browser_map()` remains as a compatibility alias for `browser_look()`; use `browser_look()` in new code.
+- This Python client connects over stdio, not Streamable HTTP.
 
 ## Any tool
 
-The named helpers above are a convenience. `call_tool` reaches every tool the
-server exposes, including the newer ones:
+The named helpers above are conveniences. `call_tool` reaches every tool the
+server exposes; inspect the current schema with `list_tools()`:
 
 ```python
-print(client.call_tool("browser_snapshot"))
+print(client.call_tool("browser_look"))
 print(client.call_tool("browser_find", {"query": "Sign in"}))
 print(client.call_tool("browser_assert", {"condition": "document.title.length > 0"}))
 ```

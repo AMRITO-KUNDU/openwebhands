@@ -30,8 +30,11 @@ Two more that are easy to get wrong:
 
 - **Delta-only.** An action returns what *changed*, never the whole page again
   (Article V).
-- **No evasion.** Waits, retries and re-resolution are in scope. Defeating a bot
-  detector or solving a CAPTCHA is not (Article VI).
+- **Respect access boundaries.** The current implementation includes a configurable
+  stealth setting, human handoff, and optional operator-configured CAPTCHA solving.
+  Keep challenge handling bounded and transparent; do not add site-specific bypasses,
+  claim that a challenge grants authorization, or continue after an explicit denial
+  (Article VI).
 
 ## Setting up
 
@@ -43,8 +46,8 @@ go build -o openwebhands ./apps/cli
 ./openwebhands --version
 ```
 
-The repo is a `go.work` over ~17 modules, so `go build ./...` and `go vet all`
-behave differently from a single-module project. Use `make check`, or:
+The repo is a `go.work` workspace with multiple modules, so `go build ./...` and
+`go vet all` behave differently from a single-module project. Use `make check`, or:
 
 ```bash
 for m in $(go work edit -json | jq -r '.Use[].DiskPath'); do (cd "$m" && go vet ./...); done
@@ -96,8 +99,10 @@ be honest. `go build all` is not verification of browser behaviour; say what you
 ran, what you saw, and what you could not check. An honest "I could not test this
 against a live page" is far more useful than an implied "it works".
 
-CI runs build, per-module vet, a binary smoke test and the MCP handshake. It does
-not run a browser.
+The default build workflow runs the build, per-module vet and Go tests, Python SDK
+unit tests, a binary version smoke test, and an MCP stdio initialize/tools-list
+handshake; it does not launch a local browser. The separate [manual acceptance
+workflow](.github/workflows/acceptance.yml) can drive a configured deployment.
 
 ## Reporting bugs
 
@@ -107,4 +112,3 @@ Use the [issue template](.github/ISSUE_TEMPLATE/bug_report.md). Include
 commands are the most useful things you can give.
 
 Security problems go through [`SECURITY.md`](SECURITY.md), never a public issue.
-

@@ -146,8 +146,8 @@ func runDemo(args []string) {
 	fmt.Printf("   Token counts elsewhere are characters/4; these are exact characters.\n\n")
 
 	step(6, "and you can watch all of it")
-	fmt.Printf("   %s start          then open http://127.0.0.1:8080/\n", contracts.ProductName)
-	fmt.Printf("                     live view of the browser, and /replay for the timeline\n\n")
+	fmt.Printf("   %s start          then open http://127.0.0.1:8080/?token=<configured-token>\n", contracts.ProductName)
+	fmt.Printf("                     live view; use /replay?token=<configured-token> for the timeline\n\n")
 }
 
 // comma renders an integer with thousands separators.

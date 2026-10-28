@@ -47,6 +47,9 @@ func (p *MCPProtocol) Manifest() contracts.Manifest {
 // wsFor resolves the calling client's workspace, so two agents sharing the
 // daemon keep their own page, refs and action state.
 func (p *MCPProtocol) wsFor(ctx context.Context) contracts.Workspace {
+	if w, ok := ctx.Value(workspaceContextKey{}).(contracts.Workspace); ok && w != nil {
+		return w
+	}
 	if p.workspaces != nil {
 		// The tenant first. A browser belongs to the customer, not to one
 		// connection: keying by MCP session gave every reconnect a fresh blank
@@ -55,7 +58,7 @@ func (p *MCPProtocol) wsFor(ctx context.Context) contracts.Workspace {
 		// from the bearer token, so every session of one customer shares one
 		// browser.
 		if id := contracts.ClientID(ctx); id != "" {
-			if w, err := p.workspaces.For(id); err == nil {
+			if w, err := p.workspaces.For(contracts.TenantWorkspaceKey(id)); err == nil {
 				return w
 			}
 		}
@@ -129,10 +132,14 @@ func (p *MCPProtocol) Init(ctx context.Context, deps kernel.Dependencies) error 
 	return nil
 }
 
-// publish emits an event on the bus if one is wired.
-func (p *MCPProtocol) publish(topic string, payload map[string]any) {
+// publish emits an event on the bus if one is wired, tagging it with the
+// authenticated tenant so HTTP event streams can enforce isolation.
+func (p *MCPProtocol) publish(ctx context.Context, topic string, payload map[string]any) {
 	if p.bus == nil {
 		return
+	}
+	if client := contracts.ClientID(ctx); client != "" {
+		payload["client"] = client
 	}
 	p.bus.Publish(topic, contracts.Event{
 		Topic:     topic,
@@ -207,7 +214,7 @@ func (p *MCPProtocol) buildServer() *mcp.Server {
 	}
 
 	// browser_fill
-	addTool(tool("browser_fill", "Type into a field. Prefer `target` — the field's visible name, e.g. \\\"Email\\\". The framework finds it, so there is no ref to remember. `handle` is.", str("target", "The field's visible name, e.g. \"Email\""), str("handle", "Element handle from browser_look or browser_map"), req("value", "Text to fill into the element")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	addTool(tool("browser_fill", "Type into a field. Prefer `target` — use the field's accessible name as shown on the page, in its original language and script. The framework finds it, so there is no ref to remember. `handle` is also accepted.", str("target", "The field's accessible name as shown on the page, in its original language and script"), str("handle", "Element handle from browser_look or browser_map"), req("value", "Text to fill into the element")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		handle, err := p.elementFor(ctx, req)
 		if err != nil {
 			return nil, err
@@ -217,12 +224,12 @@ func (p *MCPProtocol) buildServer() *mcp.Server {
 		if err != nil {
 			return nil, err
 		}
-		p.publish("action.after", map[string]any{"action": "fill", "handle": handle, "ok": result.OK})
+		p.publish(ctx, "action.after", map[string]any{"action": "fill", "handle": handle, "ok": result.OK})
 		return textResult(resultText(result)), nil
 	})
 
 	// browser_click
-	addTool(tool("browser_click", "Click something on the page.", str("target", "The element's visible name, e.g. \"Sign in\""), str("handle", "Element handle from browser_look or browser_map")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	addTool(tool("browser_click", "Click something on the page by its accessible name as shown there, in its original language and script, or by handle.", str("target", "The element's accessible name as shown on the page, in its original language and script"), str("handle", "Element handle from browser_look or browser_map")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		handle, err := p.elementFor(ctx, req)
 		if err != nil {
 			return nil, err
@@ -231,13 +238,16 @@ func (p *MCPProtocol) buildServer() *mcp.Server {
 		if err != nil {
 			return nil, err
 		}
-		p.publish("action.after", map[string]any{"action": "click", "handle": handle, "ok": result.OK})
+		p.publish(ctx, "action.after", map[string]any{"action": "click", "handle": handle, "ok": result.OK})
 		return textResult(resultText(result)), nil
 	})
 
 	// browser_navigate
 	// browser_record
 	addTool(tool("browser_record", "Record the session to a file, for the run nobody was watching. Frames are written as JPEGs with a manifest; an MP4 is also produced when ffmpeg is on PATH. `action` is start or stop.", str("action", "start | stop"), str("dir", "Directory to write to (start)"), num("interval_ms", "Milliseconds between frames (start, default 400)")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		if contracts.ClientID(ctx) != "" {
+			return nil, fmt.Errorf("browser_record is unavailable to tenant-scoped HTTP clients because the recorder is process-global")
+		}
 		rec := p.recorder
 		if rec == nil {
 			return textResult("recording is not available in this build"), nil
@@ -317,7 +327,7 @@ func (p *MCPProtocol) buildServer() *mcp.Server {
 		if err != nil {
 			return nil, err
 		}
-		p.publish("action.after", map[string]any{"action": "keys", "keys": argStr(req, "keys"), "ok": result.OK})
+		p.publish(ctx, "action.after", map[string]any{"action": "keys", "keys": argStr(req, "keys"), "ok": result.OK})
 		return textResult(resultText(result)), nil
 	})
 
@@ -331,7 +341,7 @@ func (p *MCPProtocol) buildServer() *mcp.Server {
 		if err != nil {
 			return nil, err
 		}
-		p.publish("action.after", map[string]any{"action": "hover", "handle": handle, "ok": result.OK})
+		p.publish(ctx, "action.after", map[string]any{"action": "hover", "handle": handle, "ok": result.OK})
 		return textResult(resultText(result)), nil
 	})
 
@@ -345,21 +355,26 @@ func (p *MCPProtocol) buildServer() *mcp.Server {
 		if err != nil {
 			return nil, err
 		}
-		p.publish("action.after", map[string]any{"action": "drag", "handle": handle, "ok": result.OK})
+		p.publish(ctx, "action.after", map[string]any{"action": "drag", "handle": handle, "ok": result.OK})
 		return textResult(resultText(result)), nil
 	})
 
-	addTool(tool("browser_navigate", "Navigate to a URL. Returns the new page URL and title.", req("url", "URL to navigate to")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	addTool(tool("browser_navigate", "Navigate to a URL. Tenant-scoped HTTP clients may use HTTP(S) and about:blank only.", req("url", "URL to navigate to")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		url := argStr(req, "url")
 		if url == "" {
 			return nil, fmt.Errorf("url is required")
+		}
+		if contracts.ClientID(ctx) != "" {
+			if err := validateTenantNavigationURL(url); err != nil {
+				return nil, err
+			}
 		}
 		result, err := p.wsFor(ctx).Dispatcher().Navigate(ctx, p.wsFor(ctx).Tab(), url)
 		if err != nil {
 			return nil, err
 		}
 		pageURL, _ := p.wsFor(ctx).Tab().URL(ctx)
-		p.publish("navigate.after", map[string]any{"url": pageURL})
+		p.publish(ctx, "navigate.after", map[string]any{"url": pageURL})
 		out := "URL: " + pageURL
 		if d := deltaText(result); d != "" {
 			out += "\n" + d
@@ -406,7 +421,7 @@ func (p *MCPProtocol) buildServer() *mcp.Server {
 			return nil, err
 		}
 		u, _ := p.wsFor(ctx).Tab().URL(ctx)
-		p.publish("navigate.after", map[string]any{"url": u, "action": "back"})
+		p.publish(ctx, "navigate.after", map[string]any{"url": u, "action": "back"})
 		return textResult("URL: " + u), nil
 	})
 
@@ -416,7 +431,7 @@ func (p *MCPProtocol) buildServer() *mcp.Server {
 			return nil, err
 		}
 		u, _ := p.wsFor(ctx).Tab().URL(ctx)
-		p.publish("navigate.after", map[string]any{"url": u, "action": "forward"})
+		p.publish(ctx, "navigate.after", map[string]any{"url": u, "action": "forward"})
 		return textResult("URL: " + u), nil
 	})
 
@@ -426,17 +441,31 @@ func (p *MCPProtocol) buildServer() *mcp.Server {
 			return nil, err
 		}
 		u, _ := p.wsFor(ctx).Tab().URL(ctx)
-		p.publish("navigate.after", map[string]any{"url": u, "action": "reload"})
+		p.publish(ctx, "navigate.after", map[string]any{"url": u, "action": "reload"})
 		return textResult("URL: " + u), nil
 	})
 
 	// browser_snapshot - accessibility tree as compact text
 	addTool(tool("browser_download", "Click something that produces a file, and return the file.", str("target", "The element's visible name, e.g. \"Download receipt\""), str("handle", "Element handle from browser_look or browser_map"), str("dir", "Where to save it (default: a temp directory)")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		if contracts.ClientID(ctx) != "" {
+			return nil, fmt.Errorf("browser_download is unavailable to tenant-scoped HTTP clients because CDP download capture is process-global")
+		}
+		dir := argStr(req, "dir")
+		if contracts.ClientID(ctx) != "" {
+			if dir == "" {
+				dir = "downloads"
+			}
+			var err error
+			dir, err = scopedTenantPath(ctx, dir, scopedWriteDir)
+			if err != nil {
+				return nil, err
+			}
+		}
 		handle, err := p.elementFor(ctx, req)
 		if err != nil {
 			return nil, err
 		}
-		dl, err := p.browser.WaitDownload(ctx, argStr(req, "dir"), func() error {
+		dl, err := p.browser.WaitDownload(ctx, dir, func() error {
 			_, cerr := p.wsFor(ctx).Dispatcher().Click(ctx, p.wsFor(ctx).Tab(), handle)
 			return cerr
 		})
@@ -490,29 +519,43 @@ func (p *MCPProtocol) buildServer() *mcp.Server {
 
 	// browser_storage_save - persist cookies + localStorage
 	addTool(tool("browser_storage_save", "Save the current session (cookies + localStorage) to a file, so it can be restored later instead of logging in again.", req("path", "File path to write the session to")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		if contracts.ClientID(ctx) != "" {
+			return nil, fmt.Errorf("browser_storage_save is unavailable to tenant-scoped HTTP clients because the session store is process-global")
+		}
 		if p.session == nil {
 			return nil, fmt.Errorf("session store is not available")
 		}
 		path := argStr(req, "path")
 		if path == "" {
 			return nil, fmt.Errorf("path is required")
+		}
+		path, err := scopedTenantPath(ctx, path, scopedWriteFile)
+		if err != nil {
+			return nil, err
 		}
 		st, err := p.session.Save(ctx, path)
 		if err != nil {
 			return nil, err
 		}
-		p.publish("session.saved", map[string]any{"path": path, "cookies": len(st.Cookies)})
+		p.publish(ctx, "session.saved", map[string]any{"path": path, "cookies": len(st.Cookies)})
 		return textResult(fmt.Sprintf("saved %d cookies to %s", len(st.Cookies), path)), nil
 	})
 
 	// browser_storage_load - restore a saved session
 	addTool(tool("browser_storage_load", "Restore a previously saved session (cookies + localStorage) from a file.", req("path", "File path to read the session from")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		if contracts.ClientID(ctx) != "" {
+			return nil, fmt.Errorf("browser_storage_load is unavailable to tenant-scoped HTTP clients because the session store is process-global")
+		}
 		if p.session == nil {
 			return nil, fmt.Errorf("session store is not available")
 		}
 		path := argStr(req, "path")
 		if path == "" {
 			return nil, fmt.Errorf("path is required")
+		}
+		path, err := scopedTenantPath(ctx, path, scopedReadFile)
+		if err != nil {
+			return nil, err
 		}
 		if err := p.session.Load(ctx, path); err != nil {
 			return nil, err
@@ -531,7 +574,7 @@ func (p *MCPProtocol) buildServer() *mcp.Server {
 		if err != nil {
 			return nil, err
 		}
-		p.publish("action.after", map[string]any{"action": "select", "handle": handle, "ok": res.OK})
+		p.publish(ctx, "action.after", map[string]any{"action": "select", "handle": handle, "ok": res.OK})
 		return textResult(resultText(res)), nil
 	})
 
@@ -546,7 +589,7 @@ func (p *MCPProtocol) buildServer() *mcp.Server {
 		if err != nil {
 			return nil, err
 		}
-		p.publish("action.after", map[string]any{"action": "check", "handle": handle, "ok": res.OK})
+		p.publish(ctx, "action.after", map[string]any{"action": "check", "handle": handle, "ok": res.OK})
 		return textResult(resultText(res)), nil
 	})
 
@@ -557,11 +600,15 @@ func (p *MCPProtocol) buildServer() *mcp.Server {
 		if handle == "" || path == "" {
 			return nil, fmt.Errorf("handle and path are required")
 		}
+		path, err := scopedTenantPath(ctx, path, scopedReadFile)
+		if err != nil {
+			return nil, err
+		}
 		res, err := p.wsFor(ctx).Dispatcher().Upload(ctx, p.wsFor(ctx).Tab(), handle, path)
 		if err != nil {
 			return nil, err
 		}
-		p.publish("action.after", map[string]any{"action": "upload", "handle": handle, "ok": res.OK})
+		p.publish(ctx, "action.after", map[string]any{"action": "upload", "handle": handle, "ok": res.OK})
 		return textResult(resultText(res)), nil
 	})
 
@@ -575,12 +622,15 @@ func (p *MCPProtocol) buildServer() *mcp.Server {
 		if err != nil {
 			return nil, err
 		}
-		p.publish("action.after", map[string]any{"action": "submit", "handle": handle, "ok": res.OK})
+		p.publish(ctx, "action.after", map[string]any{"action": "submit", "handle": handle, "ok": res.OK})
 		return textResult(resultText(res)), nil
 	})
 
 	// browser_tabs
 	addTool(tool("browser_tabs", "Manage tabs: list, open, switch or close. Multi-page work happens across tabs.", req("action", "list | open | switch | close"), str("id", "Tab id, for switch and close")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		if contracts.ClientID(ctx) != "" {
+			return nil, fmt.Errorf("browser_tabs is unavailable to HTTP tenants because this tab manager is process-global")
+		}
 		action := argStrDef(req, "action", "list")
 		switch action {
 		case "list":
@@ -738,10 +788,11 @@ func (p *MCPProtocol) buildServer() *mcp.Server {
 		// The answer can arrive two ways and both are the same thing: the caller
 		// passes it, or the person typed it into the live view's box. Neither is a
 		// special case, which is the point.
-		pending, havePending := contracts.PendingAsk()
+		owner := contracts.ClientID(ctx)
+		pending, havePending := contracts.PendingAskFor(owner)
 		answer := argStr(req, "answer")
 		if answer == "" && havePending {
-			if v, ok := contracts.TakeAnswer(pending.ID); ok {
+			if v, ok := contracts.TakeAnswerFor(owner, pending.ID); ok {
 				answer = v
 			}
 		}
@@ -764,7 +815,7 @@ func (p *MCPProtocol) buildServer() *mcp.Server {
 			if _, kerr := ws.Dispatcher().Keys(ctx, tab, "Enter"); kerr != nil {
 				return nil, kerr
 			}
-			contracts.ClearAsk()
+			contracts.ClearAskFor(owner)
 			return textResult(fmt.Sprintf(
 				"Put the person's answer into %q and pressed Enter.\n"+
 					"Check the page with browser_look — if it says the code was wrong or expired, "+
@@ -776,13 +827,14 @@ func (p *MCPProtocol) buildServer() *mcp.Server {
 		blk, _ := tab.FindBlock(ctx)
 		if blk.Kind == "" {
 			if havePending {
-				contracts.ClearAsk()
+				contracts.ClearAskFor(owner)
 				return textResult("the page is not waiting on anything now — it was " + pending.Detail + ". Carry on with browser_look."), nil
 			}
 			return textResult("nothing on this page needs a person. Carry on with browser_look."), nil
 		}
 		ask := contracts.Ask{
 			ID:     fmt.Sprintf("ask-%d", time.Now().UnixNano()),
+			Owner:  owner,
 			Kind:   blk.Kind,
 			Detail: blk.Detail,
 			Field:  blk.Where,
@@ -817,10 +869,66 @@ func (p *MCPProtocol) buildServer() *mcp.Server {
 	})
 
 	// browser_act
-	addTool(tool("browser_act", "Run several actions in one call — one round trip instead of many.", req("steps", "JSON array of steps")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-		var steps []contracts.Step
-		if err := json.Unmarshal([]byte(argStr(req, "steps")), &steps); err != nil {
-			return nil, fmt.Errorf("steps must be a JSON array of {action,target,value}: %w", err)
+	actTool := &mcp.Tool{
+		Name:        "browser_act",
+		Description: "Run caller-supplied actions in order. Each target may be a visible/accessibility name in the page's language or a handle. Names are resolved against the current page before each step; ambiguity stops the batch without guessing. Each step returns its page delta. This tool does not plan the task.",
+		InputSchema: map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"steps": map[string]any{
+					"type":     "array",
+					"minItems": 1,
+					"items": map[string]any{
+						"type": "object",
+						"properties": map[string]any{
+							"action": map[string]any{"type": "string", "enum": []string{"click", "fill", "select", "check", "uncheck", "navigate", "submit", "upload", "eval", "wait"}},
+							"target": map[string]any{"type": "string", "description": "Visible/accessibility name in the page's language, or a handle from browser_look/browser_map"},
+							"value":  map[string]any{"type": "string", "description": "Text, option, URL, file path, or condition, depending on action"},
+						},
+						"required": []string{"action"},
+					},
+				},
+			},
+			"required": []string{"steps"},
+		},
+		OutputSchema: map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"status":          map[string]any{"type": "string", "enum": []string{"completed", "stopped"}},
+				"steps_total":     map[string]any{"type": "integer"},
+				"steps_completed": map[string]any{"type": "integer"},
+				"failed_step":     map[string]any{"type": "integer", "description": "One-based step number; present only when status is stopped"},
+				"results": map[string]any{
+					"type": "array",
+					"items": map[string]any{
+						"type": "object",
+						"properties": map[string]any{
+							"index":  map[string]any{"type": "integer", "description": "Zero-based step index"},
+							"action": map[string]any{"type": "string"},
+							"ok":     map[string]any{"type": "boolean"},
+							"detail": map[string]any{"type": "string"},
+							"delta": map[string]any{
+								"type": "object",
+								"properties": map[string]any{
+									"from_url": map[string]any{"type": "string"},
+									"to_url":   map[string]any{"type": "string"},
+									"added":    map[string]any{"type": "array", "items": map[string]any{"type": "object"}},
+									"removed":  map[string]any{"type": "array", "items": map[string]any{"type": "object"}},
+									"changed":  map[string]any{"type": "array", "items": map[string]any{"type": "object"}},
+								},
+							},
+						},
+						"required": []string{"index", "action", "ok"},
+					},
+				},
+			},
+			"required": []string{"status", "steps_total", "steps_completed", "results"},
+		},
+	}
+	addTool(actTool, func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		steps, err := stepsOf(req)
+		if err != nil {
+			return nil, err
 		}
 		ws := p.wsFor(ctx)
 		results, err := ws.Dispatcher().Act(ctx, ws.Tab(), steps)
@@ -828,21 +936,34 @@ func (p *MCPProtocol) buildServer() *mcp.Server {
 			return nil, err
 		}
 		failed := -1
+		completed := 0
 		for _, r := range results {
-			if !r.OK {
+			if r.OK {
+				completed++
+			} else if failed < 0 {
 				failed = r.Index
-				break
 			}
 		}
-		head := fmt.Sprintf("%d of %d steps ran", len(results), len(steps))
+		status := "completed"
+		head := fmt.Sprintf("completed %d of %d steps", completed, len(steps))
 		if failed >= 0 {
-			head = fmt.Sprintf("stopped at step %d of %d", failed, len(steps))
+			status = "stopped"
+			head = fmt.Sprintf("stopped before step %d of %d (%d completed)", failed+1, len(steps), completed)
 		}
 		b, err := json.MarshalIndent(results, "", " ")
 		if err != nil {
 			return nil, err
 		}
-		return textResult(head + "\n" + string(b)), nil
+		structured := map[string]any{
+			"status": status, "steps_total": len(steps), "steps_completed": completed, "results": results,
+		}
+		if failed >= 0 {
+			structured["failed_step"] = failed + 1
+		}
+		return &mcp.CallToolResult{
+			Content:           []mcp.Content{&mcp.TextContent{Text: head + "\n" + string(b)}},
+			StructuredContent: structured,
+		}, nil
 	})
 
 	// browser_objects
@@ -1001,7 +1122,7 @@ func (p *MCPProtocol) metricsMiddleware(next mcp.MethodHandler) mcp.MethodHandle
 		}
 		// The client identity rides along, so an audit log can attribute a call
 		// to a tenant without the transport knowing about auditing.
-		p.publish("tool.call", map[string]any{
+		p.publish(ctx, "tool.call", map[string]any{
 			"tool":        name,
 			"client":      contracts.ClientID(ctx),
 			"duration_ms": time.Since(start).Milliseconds(),

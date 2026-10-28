@@ -23,20 +23,24 @@ we work on a fix and will credit you in the release notes unless you ask us not 
 - **Credential or session leakage** — cookies, storage or saved sessions leaving
   the machine, or being readable by a page that should not see them.
 - **The HTTP transport** (`mcp-http`): bearer-token authentication
-  (`OPENWEBHANDS_HTTP_TOKEN`), TLS, session isolation between clients, and denial
-  of service. An auth bypass, a weak or default token path, a way to reach another
-  client's workspace, or a crash reachable from a request are all in scope. The
-  `/healthz` and `/readyz` probes are intentionally unauthenticated — that is by
-  design, not a finding.
+  (`OPENWEBHANDS_HTTP_TOKEN`), TLS, tenant isolation, legacy session handling,
+  stateless MCP requests, host protection, and denial of service. An auth bypass,
+  a way to reach another tenant's workspace, or a crash reachable from a request
+  is in scope. The `/healthz` and `/readyz` probes are intentionally unauthenticated.
 - **Prompt-injection paths that cross a trust boundary** — for example a page
   causing the tool to act outside the workspace it was given.
 
 ## What is out of scope
 
-- **Bot-detection evasion and CAPTCHA solving.** These are deliberately not
-  features (Constitution, Article VI). A report that we *fail* to evade a
-  detector is not a vulnerability.
-- Sites behaving badly, or a site blocking automation.
+- **A site blocking automation or an unsupported challenge.** This is not a
+  vulnerability, and challenge handling is not guaranteed. The product includes
+  bounded waiting and checkbox attempts, human handoff, and an optional configured
+  2Captcha-compatible solver; these do not grant authorization to access a site.
+  Reports that this path leaks a configured solver key, exposes challenge data to
+  the wrong tenant, or injects a token into the wrong page are in scope.
+- **Site-specific bypasses.** The project does not promise to defeat access controls
+  or add site-specific workarounds. Reports about a failure to bypass a block are
+  not security vulnerabilities.
 - Vulnerabilities in Chrome, rod or third-party dependencies — report those
   upstream (though a heads-up is welcome if it affects us).
 

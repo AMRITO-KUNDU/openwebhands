@@ -6,6 +6,9 @@ debug
 
 # Binary
 /openwebhands
+/openwebhands-linux-*
+/openwebhands-mac-*
+/dist/
 
 # IDE
 .idea/
@@ -25,9 +28,17 @@ logs/
 tmp/
 temp/
 *.tmp
+/artifacts/
 
 # Rod browser cache
 .rod/
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
 
 # Go work
 .go.work

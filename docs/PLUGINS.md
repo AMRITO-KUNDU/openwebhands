@@ -713,72 +713,14 @@ type Plugin interface {
 
 ### Example: protocol-mcp
 
-The `protocol-mcp` plugin uses the [official MCP Go SDK](https://github.com/modelcontextprotocol/go-sdk):
+The production MCP server uses the [official MCP Go SDK](https://github.com/modelcontextprotocol/go-sdk). Its current tool definitions and handlers are in [`plugins/protocol-mcp/plugin.go`](../plugins/protocol-mcp/plugin.go); the JSON Schema helper functions are in [`plugins/protocol-mcp/tools.go`](../plugins/protocol-mcp/tools.go). Read those files before extending the server. Older examples using `browser_map` do not describe the current tool surface.
 
-```go
-package mcp
-
-import (
-    "context"
-
-    mcp "github.com/modelcontextprotocol/go-sdk/mcp"
-    "openwebhands/contracts"
-    "openwebhands/kernel"
-)
-
-type MCPProtocol struct {
-    mapper     contracts.PageMapper
-    dispatcher contracts.ActionDispatcher
-    tab        contracts.Tab
-}
-
-func (p *MCPProtocol) Init(ctx context.Context, deps kernel.Dependencies) error {
-    p.mapper = deps.Mapper
-    p.dispatcher = deps.Dispatcher
-    p.tab = deps.Tab
-    return nil
-}
-
-func (p *MCPProtocol) Start(ctx context.Context) error {
-    return p.buildServer().Run(ctx, &mcp.StdioTransport{})
-}
-
-func (p *MCPProtocol) buildServer() *mcp.Server {
-    s := mcp.NewServer(&mcp.Implementation{Name: "openwebhands", Version: "0.1.0"}, nil)
-
-    // Each tool is a name, a description, its inputs and a body. `tool`,
-    // `str`/`req`/`boolArg`/`intArg` and `textResult` are local helpers (see
-    // plugins/protocol-mcp/tools.go) that keep a definition to one line each.
-    s.AddTool(tool("browser_map",
-        "Return the current page's interactive elements as a numbered list."),
-        func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-            state, err := p.mapper.Map(ctx, p.tab)
-            if err != nil {
-                return nil, err
-            }
-            return textResult(formatState(state)), nil
-        })
-
-    s.AddTool(tool("browser_fill",
-        "Type into a field.",
-        str("target", "The field's visible name"),
-        req("value", "Text to fill into the element")),
-        func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-            res, err := p.dispatcher.Fill(ctx, p.tab, argStr(req, "target"), argStr(req, "value"))
-            if err != nil {
-                return nil, err
-            }
-            return textResult(resultText(res)), nil
-        })
-
-    return s
-}
-```
+When registering a tool, define a clear name and description, provide an input schema, validate caller-supplied values, use the request context for cancellation and tenant identity, and return structured results where the caller needs to inspect partial progress. Keep the handler a browser primitive: it must not plan the next action for the caller.
 
 ### MCP Tool Registration
 
 **Required fields for each tool:**
-- `Name`: Tool name (e.g., "browser_map")
+- `Name`: Tool name (e.g., `browser_click`)
 - `Description`: Human-readable description
 - `InputSchema`: JSON Schema for input validation
 - `Handler`: Function to call when tool is invoked

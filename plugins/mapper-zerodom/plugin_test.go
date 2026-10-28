@@ -1,6 +1,9 @@
 package mapper
 
 import (
+	"context"
+	"fmt"
+	"strings"
 	"testing"
 
 	"openwebhands/contracts"
@@ -59,5 +62,101 @@ func TestDiffByRoleName(t *testing.T) {
 	}
 	if d.FromURL != "https://a" || d.ToURL != "https://b" {
 		t.Errorf("URLs = %q -> %q", d.FromURL, d.ToURL)
+	}
+}
+
+type deepScanTestTab struct {
+	contracts.Tab
+	elements []contracts.DeepElement
+}
+
+func (t *deepScanTestTab) DeepScan(context.Context) ([]contracts.DeepElement, error) {
+	return t.elements, nil
+}
+
+func deepLink(name, contextName, selector string) contracts.DeepElement {
+	return contracts.DeepElement{
+		Role: "link", Name: name, Context: contextName,
+		Path: contracts.DeepPath{Steps: []contracts.DeepStep{{T: "e", S: selector}}},
+	}
+}
+
+func TestFindReturnsAllMatchesBeyondFormerLimit(t *testing.T) {
+	elements := make([]contracts.DeepElement, 40)
+	for i := range elements {
+		elements[i] = deepLink(fmt.Sprintf("Continue %02d", i), "Main", fmt.Sprintf("#continue-%02d", i))
+	}
+	tab := &deepScanTestTab{elements: elements}
+	got, err := NewZeroDOMMapper("").Find(context.Background(), tab, "Continue", "text")
+	if err != nil {
+		t.Fatalf("Find: %v", err)
+	}
+	if len(got) != len(elements) {
+		t.Fatalf("Find returned %d matches, want all %d so ambiguity remains visible", len(got), len(elements))
+	}
+}
+
+func TestFindMatchesAccessibleNamesInMultipleScripts(t *testing.T) {
+	elements := []contracts.DeepElement{
+		deepLink("次へ進む", "購入手続き", "#next-ja"),
+		deepLink("जारी रखें", "चेकआउट", "#next-hi"),
+		deepLink("إرسال الطلب", "الدفع", "#submit-ar"),
+	}
+	tab := &deepScanTestTab{elements: elements}
+	for _, tc := range []struct{ query, want string }{
+		{"次へ", "次へ進む"},
+		{"जारी", "जारी रखें"},
+		{"إرسال", "إرسال الطلب"},
+	} {
+		got, err := NewZeroDOMMapper("").Find(context.Background(), tab, tc.query, "text")
+		if err != nil {
+			t.Fatalf("Find(%q): %v", tc.query, err)
+		}
+		if len(got) != 1 || got[0].Name != tc.want {
+			t.Errorf("Find(%q) = %+v, want one match named %q", tc.query, got, tc.want)
+		}
+	}
+}
+
+func TestHealUsesContextAndRefusesAmbiguity(t *testing.T) {
+	old := contracts.Element{Handle: "old", Role: "link", Name: "Continue", Attrs: map[string]string{"context": "Main"}}
+	m := NewZeroDOMMapper("")
+	m.remember([]contracts.Element{old})
+
+	// Identically named footer controls are not interchangeable with the one in
+	// the Main landmark, so the role+context pair must select the right target.
+	tab := &deepScanTestTab{elements: []contracts.DeepElement{
+		deepLink("Continue", "Footer", "#footer-continue"),
+		deepLink("Continue", "Main", "#main-continue"),
+	}}
+	h, ok := m.Heal(context.Background(), tab, "old")
+	if !ok || h == "" {
+		t.Fatalf("Heal() = (%q, %v), want unique context match", h, ok)
+	}
+	locator, found := m.Locator(h)
+	if !found || !strings.Contains(locator, "#main-continue") {
+		t.Fatalf("healed locator = %q, found=%v; want Main target", locator, found)
+	}
+
+	// Two matches in the same context are still ambiguous: recovery must not
+	// choose whichever item happened to occur first in the scan.
+	m2 := NewZeroDOMMapper("")
+	m2.remember([]contracts.Element{old})
+	tab.elements = []contracts.DeepElement{
+		deepLink("Continue", "Main", "#main-one"),
+		deepLink("Continue", "Main", "#main-two"),
+	}
+	if h, ok := m2.Heal(context.Background(), tab, "old"); ok {
+		t.Fatalf("Heal() = (%q, true), want refusal for ambiguous matches", h)
+	}
+}
+
+func TestSyncPageClearsOldRecoveryMetadata(t *testing.T) {
+	m := NewZeroDOMMapper("")
+	m.lastURL = "https://example.test/old"
+	m.remember([]contracts.Element{{Handle: "1", Role: "link", Name: "Old page link"}})
+	m.syncPage("https://example.test/new")
+	if _, ok := m.refMeta["1"]; ok {
+		t.Fatal("old-page recovery metadata survived navigation")
 	}
 }

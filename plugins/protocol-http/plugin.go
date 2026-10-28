@@ -22,6 +22,7 @@ import (
 	"net/url"
 	"os"
 	"strings"
+	"sync"
 	"time"
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -29,6 +30,8 @@ import (
 	"openwebhands/kernel"
 	mcp "openwebhands/plugins/protocol-mcp"
 )
+
+const maxMCPRequestBytes = 10 << 20
 
 // Config configures the HTTP transport.
 type Config struct {
@@ -64,7 +67,7 @@ type Config struct {
 
 func (c *Config) withDefaults() {
 	if c.Addr == "" {
-		c.Addr = ":8080"
+		c.Addr = "127.0.0.1:8080"
 	}
 	if c.Path == "" {
 		c.Path = "/mcp"
@@ -82,16 +85,17 @@ func (c *Config) withDefaults() {
 
 // Protocol implements kernel.Plugin.
 type Protocol struct {
-	cfg     Config
-	deps    kernel.Dependencies
-	rec     *recorder
-	http    *http.Server
-	ln      net.Listener
-	started time.Time
+	cfg       Config
+	deps      kernel.Dependencies
+	recMu     sync.Mutex
+	recorders map[string]*recorder
+	http      *http.Server
+	ln        net.Listener
+	started   time.Time
 }
 
-// New creates an HTTP transport. The zero Config listens on ":8080" at "/mcp"
-// with no authentication — set Token and TLS for anything reachable.
+// New creates an HTTP transport. The zero Config listens on loopback at "/mcp";
+// Start requires at least one configured bearer token on every address.
 func New(cfg Config) *Protocol {
 	cfg.withDefaults()
 	return &Protocol{cfg: cfg}
@@ -118,22 +122,30 @@ func (h *Protocol) Init(ctx context.Context, deps kernel.Dependencies) error {
 // It returns once the socket is bound, so a failure to bind is reported here
 // rather than in a goroutine.
 func (h *Protocol) Start(ctx context.Context) error {
-	h.startRecorder()
+	if len(h.cfg.Tokens) == 0 {
+		return fmt.Errorf("HTTP authentication is required; configure OPENWEBHANDS_HTTP_TOKEN or OPENWEBHANDS_TOKENS")
+	}
+	for token, tenant := range h.cfg.Tokens {
+		if token == "" || strings.TrimSpace(tenant) == "" {
+			return fmt.Errorf("HTTP token configuration must include a nonempty token and tenant")
+		}
+	}
+	if (h.cfg.TLSCert == "") != (h.cfg.TLSKey == "") {
+		return fmt.Errorf("both TLS certificate and key must be configured together")
+	}
 	mcpServer, err := mcp.BuildServer(h.deps)
 	if err != nil {
 		return err
 	}
-	// The official SDK serves streamable HTTP through a plain http.Handler. The
-	// endpoint path is the mux mount below, so the handler needs no options. Two
-	// things the previous library did have no counterpart here and are dropped
-	// deliberately: its localhost/Host guard (the transport already requires a
-	// bearer token, so a request without one never reaches the tool surface) and
-	// its session-idle TTL (session lifetime is the SDK's).
-	handler := mcpsdk.NewStreamableHTTPHandler(
-		func(*http.Request) *mcpsdk.Server { return mcpServer }, nil)
+	// Keep stateful sessions for existing clients, while routing the 2026-07-28
+	// protocol to the SDK's stateless handler. Both paths share the same server
+	// and authenticated request context; tenant workspaces remain the source of
+	// browser state. The SDK options also enforce the configured host guard,
+	// legacy session TTL, and request-size limit.
+	handler := newMCPHTTPHandler(mcpServer, h.cfg)
 
 	mux := http.NewServeMux()
-	mux.Handle(h.cfg.Path, handler)
+	mux.Handle(h.cfg.Path, h.limitMCPBody(handler))
 	mux.HandleFunc("/healthz", h.handleHealth)
 	mux.HandleFunc("/readyz", h.handleReady)
 	mux.HandleFunc("/live", h.handleLive)
@@ -165,6 +177,7 @@ func (h *Protocol) Start(ctx context.Context) error {
 	}
 	h.ln = ln
 	h.started = time.Now()
+	h.startRecorder()
 
 	go func() {
 		var err error
@@ -180,17 +193,60 @@ func (h *Protocol) Start(ctx context.Context) error {
 	return nil
 }
 
+func (h *Protocol) limitMCPBody(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost {
+			if r.ContentLength > maxMCPRequestBytes {
+				http.Error(w, "MCP request body too large", http.StatusRequestEntityTooLarge)
+				return
+			}
+			r.Body = http.MaxBytesReader(w, r.Body, maxMCPRequestBytes)
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+const statelessProtocolVersion = "2026-07-28"
+
+func newMCPHTTPHandler(server *mcpsdk.Server, cfg Config) http.Handler {
+	getServer := func(*http.Request) *mcpsdk.Server { return server }
+	legacyOptions := &mcpsdk.StreamableHTTPOptions{
+		SessionTimeout:             cfg.IdleTTL,
+		DisableLocalhostProtection: cfg.AllowLocalhost,
+		MaxRequestBodyBytes:        maxMCPRequestBytes,
+	}
+	stateful := mcpsdk.NewStreamableHTTPHandler(getServer, legacyOptions)
+	modernOptions := *legacyOptions
+	modernOptions.Stateless = true
+	modernOptions.SessionTimeout = 0
+	modernOptions.PropagateRequestCancellation = true
+	stateless := mcpsdk.NewStreamableHTTPHandler(getServer, &modernOptions)
+
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Protocol versions are ISO dates, so lexical ordering selects this and
+		// later stateless protocol versions while older clients retain sessions.
+		if strings.TrimSpace(r.Header.Get("MCP-Protocol-Version")) >= statelessProtocolVersion {
+			stateless.ServeHTTP(w, r)
+			return
+		}
+		stateful.ServeHTTP(w, r)
+	})
+}
+
 // Stop drains in-flight requests and shuts the listener down.
 func (h *Protocol) Stop(ctx context.Context) error {
-	if h.rec != nil {
-		h.rec.stopNow()
+	var err error
+	if h.http != nil {
+		sctx, cancel := context.WithTimeout(context.Background(), h.cfg.ShutdownTimeout)
+		err = h.http.Shutdown(sctx)
+		cancel()
 	}
-	if h.http == nil {
-		return nil
+	h.recMu.Lock()
+	for _, r := range h.recorders {
+		r.stopNow()
 	}
-	sctx, cancel := context.WithTimeout(context.Background(), h.cfg.ShutdownTimeout)
-	defer cancel()
-	return h.http.Shutdown(sctx)
+	h.recMu.Unlock()
+	return err
 }
 
 // Addr reports the bound address (useful when Addr was ":0").
@@ -232,6 +288,29 @@ func (h *Protocol) handleEvents(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "no event bus in this build", http.StatusServiceUnavailable)
 		return
 	}
+	events := make(chan contracts.Event, 64)
+	tenant := contracts.ClientID(r.Context())
+	var unsubscribe []func()
+	for _, topic := range []string{"action.after", "navigate.after", "tool.call"} {
+		t := topic
+		unsubscribe = append(unsubscribe, bus.Subscribe(t, func(e contracts.Event) {
+			if tenant != "" {
+				client, _ := e.Payload["client"].(string)
+				if client != tenant {
+					return
+				}
+			}
+			select {
+			case events <- e:
+			default: // a client that cannot keep up loses events, not the session
+			}
+		}))
+	}
+	defer func() {
+		for _, cancel := range unsubscribe {
+			cancel()
+		}
+	}()
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Connection", "keep-alive")
@@ -239,16 +318,6 @@ func (h *Protocol) handleEvents(w http.ResponseWriter, r *http.Request) {
 	fmt.Fprint(w, ": openwebhands events\n\n")
 	flusher.Flush()
 
-	events := make(chan contracts.Event, 64)
-	for _, topic := range []string{"action.after", "navigate.after", "tool.call"} {
-		t := topic
-		bus.Subscribe(t, func(e contracts.Event) {
-			select {
-			case events <- e:
-			default: // a client that cannot keep up loses events, not the session
-			}
-		})
-	}
 	// A comment every 20 seconds, so a proxy does not decide the connection is
 	// idle and close it while the session is simply quiet.
 	keepalive := time.NewTicker(20 * time.Second)
@@ -283,14 +352,28 @@ func (h *Protocol) handleEvents(w http.ResponseWriter, r *http.Request) {
 // handleLive streams the current page as MJPEG.
 func (h *Protocol) handleLive(w http.ResponseWriter, r *http.Request) {
 	tab := h.deps.Tab
-	// A session may be named, because an MCP client gets its own workspace and
-	// therefore its own tab — the default tab is blank while an agent works in one
-	// of those. Without a name this shows the default tab, which is what a CLI
-	// client and a single-agent daemon use.
-	if id := r.URL.Query().Get("session"); id != "" && h.deps.Workspaces != nil {
-		if ws, err := h.deps.Workspaces.For(id); err == nil && ws.Tab() != nil {
-			tab = ws.Tab()
+	// Authenticated callers can view only their own tenant's browser, and must not
+	// fall back to the default tab if workspace lookup fails.
+	tenant := contracts.ClientID(r.Context())
+	id := r.URL.Query().Get("session")
+	if tenant != "" {
+		if id != "" && id != tenant {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
 		}
+		id = contracts.TenantWorkspaceKey(tenant)
+	}
+	if id != "" {
+		if h.deps.Workspaces == nil {
+			http.Error(w, "workspace unavailable", http.StatusServiceUnavailable)
+			return
+		}
+		ws, err := h.deps.Workspaces.For(id)
+		if err != nil || ws == nil || ws.Tab() == nil {
+			http.Error(w, "workspace unavailable", http.StatusServiceUnavailable)
+			return
+		}
+		tab = ws.Tab()
 	}
 	if tab == nil {
 		http.Error(w, "no browser session yet — nothing to show", http.StatusServiceUnavailable)
@@ -384,19 +467,18 @@ func (h *Protocol) handleHome(w http.ResponseWriter, r *http.Request) {
   <div class="pane">
     <p><strong>Endpoints</strong></p>
     <ul>
-      <li>MCP <code>/mcp</code> — the tool surface, token required</li>
+      <li>MCP <code>/mcp</code> — bearer token required on every address</li>
       <li>Live <code>/live</code> — this stream, MJPEG</li>
       <li>Events <code>/events</code> — what the session is doing, as SSE</li>
       <li>Health <code>/healthz</code> · readiness <code>/readyz</code></li>
     </ul>
     <p><strong>Watch a session</strong></p>
     <p style="color:#8b949e">Open <code>/live?token=&lt;your-token&gt;</code> in a tab while an agent works.</p>
-    <p style="color:#8b949e">An MCP client gets its own workspace, so the default view is blank while it
-       works. Name the tenant to follow it: <code>/live?token=&hellip;&amp;session=&lt;tenant&gt;</code>
-       (a tenant is the name your token maps to; all of one customer's sessions share one browser)</p>
+    <p style="color:#8b949e">The live view follows the tenant mapped to the token. The session parameter cannot
+       select another tenant's workspace.</p>
     <p><strong>Notes</strong></p>
     <ul>
-      <li>A token in a URL can leak through history and referrers, so treat this page as an operator view rather than something to share.</li>
+      <li>A token in a URL can leak through browser history and access logs. Responses suppress referrers, but do not share token URLs.</li>
       <li>No session yet? Nothing to show until the first navigation.</li>
     </ul>
   </div>
@@ -435,7 +517,7 @@ setInterval(poll, 1500); poll();
 // handleAsk reports what the agent is waiting on, if anything. It is what the
 // live page polls to know whether to show the box.
 func (h *Protocol) handleAsk(w http.ResponseWriter, r *http.Request) {
-	a, ok := contracts.PendingAsk()
+	a, ok := contracts.PendingAskFor(contracts.ClientID(r.Context()))
 	if !ok {
 		writeJSON(w, http.StatusOK, map[string]any{"pending": false})
 		return
@@ -450,7 +532,7 @@ func (h *Protocol) handleAsk(w http.ResponseWriter, r *http.Request) {
 // person. It is the same picture the tool returns, so someone watching the live
 // view and someone reading the tool result are looking at the same thing.
 func (h *Protocol) handleAskImage(w http.ResponseWriter, r *http.Request) {
-	a, ok := contracts.PendingAsk()
+	a, ok := contracts.PendingAskFor(contracts.ClientID(r.Context()))
 	if !ok || len(a.Image) == 0 {
 		http.Error(w, "nothing is being asked", http.StatusNotFound)
 		return
@@ -475,7 +557,10 @@ func (h *Protocol) handleAnswer(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "an answer needs an id and a value", http.StatusBadRequest)
 		return
 	}
-	contracts.Answer(in.ID, strings.TrimSpace(in.Value))
+	if !contracts.AnswerFor(contracts.ClientID(r.Context()), in.ID, strings.TrimSpace(in.Value)) {
+		http.Error(w, "ask not found", http.StatusNotFound)
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 
@@ -496,10 +581,8 @@ func (h *Protocol) handleReady(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"status": "ready"})
 }
 
-// withAuth requires a bearer token on everything except the health endpoints,
-// and stamps the request with the tenant the token belongs to. Every token is
-// compared in constant time with no early exit, so a token cannot be probed by
-// timing.
+// withAuth requires a bearer token on every non-health route when tokens are
+// configured, and stamps the request with the tenant the token belongs to.
 func (h *Protocol) withAuth(next http.Handler) http.Handler {
 	if len(h.cfg.Tokens) == 0 {
 		return next
@@ -510,23 +593,23 @@ func (h *Protocol) withAuth(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
-		// /live and / are opened in a browser tab, and an <img> cannot send an
-		// Authorization header, so those two also accept the token in the query
-		// string. That is a real trade — a token in a URL can leak through history
-		// and referrers — and it is the standard way to serve a stream. The MCP
-		// endpoint itself still requires the header.
-		if r.Method == http.MethodGet && (r.URL.Path == "/live" || r.URL.Path == "/" ||
-			r.URL.Path == "/replay" || strings.HasPrefix(r.URL.Path, "/replay/")) {
-			if tenant, ok := h.tenantFor(r.URL.Query().Get("token")); ok {
-				next.ServeHTTP(w, r.WithContext(contracts.WithClientID(r.Context(), tenant)))
-				return
-			}
+		// Browser views cannot send Authorization headers from <img> and fetch
+		// elements, so their token may be supplied in the query string. Such URLs
+		// remain sensitive; responses suppress referrers.
+		queryTokenAllowed := (r.Method == http.MethodGet && (r.URL.Path == "/live" || r.URL.Path == "/" || r.URL.Path == "/ask" || r.URL.Path == "/ask.png" || r.URL.Path == "/replay" || strings.HasPrefix(r.URL.Path, "/replay/"))) || (r.Method == http.MethodPost && r.URL.Path == "/answer")
+		tenant, ok := "", false
+		if queryTokenAllowed {
+			tenant, ok = h.tenantFor(r.URL.Query().Get("token"))
 		}
-		tenant, ok := h.tenantFor(bearerToken(r.Header.Get("Authorization")))
-		if ok && h.rec != nil && h.deps.Workspaces != nil {
+		if !ok {
+			tenant, ok = h.tenantFor(bearerToken(r.Header.Get("Authorization")))
+		}
+		if ok && h.cfg.Record && h.deps.Workspaces != nil {
 			// Film the browser this tenant is using, not the default tab.
-			if ws, err := h.deps.Workspaces.For(tenant); err == nil {
-				h.rec.watch(ws.Tab())
+			if ws, err := h.deps.Workspaces.For(contracts.TenantWorkspaceKey(tenant)); err == nil && ws != nil {
+				if tab := ws.Tab(); tab != nil {
+					h.recorderFor(tenant, tab)
+				}
 			}
 		}
 		if !ok {

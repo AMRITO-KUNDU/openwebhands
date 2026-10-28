@@ -51,17 +51,18 @@ type ActionDispatcher interface {
 // Step is one action in a batch, in the same vocabulary as the single-action
 // tools — so a caller that can do one already knows how to do several.
 type Step struct {
-	Action string `json:"action"`           // click, fill, select, check, navigate, submit, upload, eval
-	Target string `json:"target,omitempty"` // a handle from look or browser_objects
+	Action string `json:"action"`           // click, fill, select, check, uncheck, navigate, submit, upload, eval, wait
+	Target string `json:"target,omitempty"` // accessible name in the page's language, or a handle from look/browser_objects
 	Value  string `json:"value,omitempty"`  // what to type, which option, or where to go
 }
 
 // StepResult is what one step did.
 type StepResult struct {
-	Index  int    `json:"index"`
-	Action string `json:"action"`
-	OK     bool   `json:"ok"`
-	Detail string `json:"detail,omitempty"`
+	Index  int        `json:"index"`
+	Action string     `json:"action"`
+	OK     bool       `json:"ok"`
+	Detail string     `json:"detail,omitempty"`
+	Delta  *PageDelta `json:"delta,omitempty"`
 }
 
 type ActionResult struct {
