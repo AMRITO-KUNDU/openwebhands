@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>openwebhands occlusion fixture</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 0; padding: 24px; }
+    #publish { position: absolute; left: 24px; top: 140px; width: 200px; height: 44px; }
+    /* Inert paint over the button. Nobody can act on this div, so it cannot be
+       what a caller meant. A person cannot press what they cannot reach; an
+       agent is not reaching with a finger, so it acts on the element. */
+    #sheet { position: absolute; left: 0; top: 0; width: 420px; height: 220px;
+             background: rgba(0,0,0,0.02); }
+
+    #blocked { position: absolute; left: 24px; top: 320px; width: 200px; height: 44px; }
+    /* A cover that leads somewhere ELSE. This is a real ambiguity: acting here
+       could mean either thing, so the tool must refuse and say so. */
+    #consent { position: absolute; left: 0; top: 300px; width: 420px; height: 120px; }
+    #consent button { width: 180px; height: 40px; margin: 40px 0 0 24px; }
+  </style>
+</head>
+<body>
+  <h1>Publish</h1>
+  <p>A button under inert paint, and a button under something that means
+     something. The first should be acted on; the second must be refused.</p>
+
+  <button id="publish" type="button">Publish</button>
+  <div id="sheet" aria-label="Transparent overlay"></div>
+
+  <button id="blocked" type="button">Blocked</button>
+  <div id="consent" role="dialog" aria-label="Cookie consent">
+    <button type="button">Accept cookies</button>
+  </div>
+
+  <script>
+    document.getElementById('publish').addEventListener('click', () => {
+      window.__published = true;
+    });
+    document.getElementById('blocked').addEventListener('click', () => {
+      window.__blockedClicked = true;
+    });
+  </script>
+</body>
+</html>

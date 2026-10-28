@@ -1,0 +1,201 @@
+{
+  "adjudication": "same_configuration_retry_after_infrastructure_failure",
+  "original_run_path": "/workspace/openwebhands/interface-benchmark-mcp-cohort-20261028/results/all-rivals-final-20261028/r02-gutenberg-edition-chrome_devtools_mcp/result.json",
+  "retry_run_path": "/workspace/openwebhands/interface-benchmark-mcp-cohort-20261028/results/adjudication-gutenberg-r02-chrome-devtools-20261028/r02-gutenberg-edition-chrome_devtools_mcp/result.json",
+  "reason": "Original run timed out navigating to Gutenberg and the shared environment guard observed a 1280x899 viewport instead of 1280x900. Retry uses the same task, arm, repeat index, pair order and unmodified benchmark/adapters.",
+  "original_result": {
+    "task": "gutenberg-edition",
+    "title": "Find an English Austen edition with a multi-field catalog search, then read the online book",
+    "site": "gutenberg.org",
+    "arm": "chrome_devtools_mcp",
+    "repeat": 2,
+    "pair_order": 4,
+    "run_id": "r02-gutenberg-edition-chrome_devtools_mcp",
+    "planned_steps": 14,
+    "planned_actions": 7,
+    "execution_phase": "task",
+    "setup_environment": {
+      "target_id": "CF1787B62743646BCE6D7BA8576A1B62",
+      "url": "about:blank",
+      "title": "",
+      "viewport": [
+        1280,
+        900
+      ],
+      "readyState": "complete",
+      "language": "en-US",
+      "timezone": "UTC"
+    },
+    "adapter_setup_seconds": 1.5256050580064766,
+    "pass": false,
+    "failing_step": 0,
+    "failure_type": "BenchmarkEnvironmentError",
+    "failure": "Viewport drift: {'target_id': 'CF1787B62743646BCE6D7BA8576A1B62', 'url': 'https://www.gutenberg.org/ebooks/', 'title': 'Search | Project Gutenberg', 'viewport': [1280, 899], 'readyState': 'interactive', 'language': 'en-US', 'timezone': 'UTC'}",
+    "failed_checkpoints": [],
+    "task_seconds": 16.784231009994983,
+    "checkpoints": [],
+    "recovery_operations": 0,
+    "completed_steps": 1,
+    "final_native_active_target_id": "CF1787B62743646BCE6D7BA8576A1B62",
+    "final_pages": [
+      {
+        "url": "https://www.gutenberg.org/ebooks/",
+        "title": "Search | Project Gutenberg",
+        "viewport": [
+          1280,
+          899
+        ],
+        "readyState": "interactive",
+        "target_id": "CF1787B62743646BCE6D7BA8576A1B62",
+        "active": true
+      },
+      {
+        "target_id": "CF1787B62743646BCE6D7BA8576A1B62",
+        "url": "https://www.gutenberg.org/ebooks/",
+        "error": "timed out in 6.0s"
+      }
+    ],
+    "adapter_operations": 2,
+    "adapter_error_operations": 0,
+    "adapter_operation_seconds": 15.339656794982147,
+    "controller_output_chars": 48044,
+    "controller_output_bytes": 48115,
+    "outcome": "infrastructure_failure",
+    "total_seconds": 25.116488793995813
+  },
+  "retry_result": {
+    "task": "gutenberg-edition",
+    "title": "Find an English Austen edition with a multi-field catalog search, then read the online book",
+    "site": "gutenberg.org",
+    "arm": "chrome_devtools_mcp",
+    "repeat": 2,
+    "pair_order": 4,
+    "run_id": "r02-gutenberg-edition-chrome_devtools_mcp",
+    "planned_steps": 14,
+    "planned_actions": 7,
+    "execution_phase": "task",
+    "setup_environment": {
+      "target_id": "49F12A9D602C11B41403156ECBA43756",
+      "url": "about:blank",
+      "title": "",
+      "viewport": [
+        1280,
+        900
+      ],
+      "readyState": "complete",
+      "language": "en-US",
+      "timezone": "UTC"
+    },
+    "adapter_setup_seconds": 1.4605934519931907,
+    "pass": true,
+    "failed_checkpoints": [],
+    "task_seconds": 30.65525938999781,
+    "checkpoints": [
+      {
+        "name": "Author, title and language entered",
+        "pass": true,
+        "evidence": [
+          {
+            "target_id": "49F12A9D602C11B41403156ECBA43756",
+            "url": "https://www.gutenberg.org/ebooks/",
+            "value": true,
+            "native_active_target_after": "49F12A9D602C11B41403156ECBA43756"
+          }
+        ]
+      },
+      {
+        "name": "Catalog results contain the requested edition",
+        "pass": true,
+        "evidence": [
+          {
+            "target_id": "49F12A9D602C11B41403156ECBA43756",
+            "url": "https://www.gutenberg.org/ebooks/results/",
+            "value": true,
+            "native_active_target_after": "49F12A9D602C11B41403156ECBA43756"
+          }
+        ]
+      },
+      {
+        "name": "Canonical book record reached",
+        "pass": true,
+        "evidence": [
+          {
+            "target_id": "49F12A9D602C11B41403156ECBA43756",
+            "url": "https://www.gutenberg.org/ebooks/1342",
+            "value": true,
+            "native_active_target_after": "49F12A9D602C11B41403156ECBA43756"
+          }
+        ]
+      },
+      {
+        "name": "Online edition reached",
+        "pass": true,
+        "evidence": [
+          {
+            "target_id": "49F12A9D602C11B41403156ECBA43756",
+            "url": "https://www.gutenberg.org/cache/epub/1342/pg1342-images.html",
+            "value": true,
+            "native_active_target_after": "49F12A9D602C11B41403156ECBA43756"
+          }
+        ]
+      },
+      {
+        "name": "Native text includes the requested book and opening",
+        "pass": true,
+        "native_read_regex_hits": {
+          "Pride and [Pp]rejudice": true,
+          "truth universally acknowledged": true
+        },
+        "last_read_is_current_page": true,
+        "last_read_scope": {
+          "target_id": "49F12A9D602C11B41403156ECBA43756",
+          "url": "https://www.gutenberg.org/cache/epub/1342/pg1342-images.html",
+          "title": "Pride and prejudice | Project Gutenberg",
+          "viewport": [
+            1280,
+            900
+          ],
+          "readyState": "interactive",
+          "language": "en-US",
+          "timezone": "UTC"
+        },
+        "current_scope": {
+          "target_id": "49F12A9D602C11B41403156ECBA43756",
+          "url": "https://www.gutenberg.org/cache/epub/1342/pg1342-images.html",
+          "title": "Pride and prejudice | Project Gutenberg",
+          "viewport": [
+            1280,
+            900
+          ],
+          "readyState": "interactive",
+          "language": "en-US",
+          "timezone": "UTC"
+        }
+      }
+    ],
+    "recovery_operations": 0,
+    "completed_steps": 14,
+    "final_native_active_target_id": "49F12A9D602C11B41403156ECBA43756",
+    "final_pages": [
+      {
+        "url": "https://www.gutenberg.org/cache/epub/1342/pg1342-images.html",
+        "title": "Pride and prejudice | Project Gutenberg",
+        "viewport": [
+          1280,
+          900
+        ],
+        "readyState": "interactive",
+        "target_id": "49F12A9D602C11B41403156ECBA43756",
+        "active": true
+      }
+    ],
+    "adapter_operations": 22,
+    "adapter_error_operations": 0,
+    "adapter_operation_seconds": 16.705174768023426,
+    "controller_output_chars": 631664,
+    "controller_output_bytes": 638099,
+    "outcome": "success",
+    "total_seconds": 33.03992999100592
+  },
+  "decision": "retry_pass"
+}

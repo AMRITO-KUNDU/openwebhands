@@ -1,0 +1,27 @@
+name: benchmark
+
+# Measure this browser's own numbers against a deployment.
+#
+# It reports what it measures and labels what it does not: browser-use figures
+# appear as PUBLISHED numbers, never as something measured here. A benchmark that
+# blurs the two is worth less than no benchmark.
+
+on:
+  workflow_dispatch:
+    inputs:
+      base_url:
+        description: "Deployed base URL, no trailing slash"
+        required: true
+        default: "https://openwebhands-production.up.railway.app"
+
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: measure over MCP
+        env:
+          BASE: ${{ inputs.base_url }}
+          TOKEN: ${{ secrets.OPENWEBHANDS_HTTP_TOKEN }}
+        run: python3 scripts/benchmark.py

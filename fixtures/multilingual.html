@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <title>多言語チェックアウトのテスト</title>
+</head>
+<body>
+  <h1>ご注文</h1>
+  <section id="step-1">
+    <h2>お届け先</h2>
+    <label for="name">お名前</label>
+    <input id="name" autocomplete="name">
+    <label for="address">住所</label>
+    <input id="address" autocomplete="street-address">
+    <button id="next" type="button">次へ</button>
+  </section>
+  <section id="step-2" hidden>
+    <h2>確認</h2>
+    <label for="confirmation">確認コード</label>
+    <input id="confirmation">
+    <button id="place-order" type="button">注文を確定</button>
+    <p id="done" hidden>ご注文を受け付けました。</p>
+  </section>
+  <script>
+    document.getElementById('next').addEventListener('click', () => {
+      document.getElementById('step-1').hidden = true;
+      document.getElementById('step-2').hidden = false;
+    });
+    document.getElementById('place-order').addEventListener('click', () => {
+      window.__order = {
+        name: document.getElementById('name').value,
+        address: document.getElementById('address').value,
+        confirmation: document.getElementById('confirmation').value,
+      };
+      window.__ordered = true;
+      document.getElementById('done').hidden = false;
+    });
+  </script>
+</body>
+</html>

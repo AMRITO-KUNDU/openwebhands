@@ -1,0 +1,2 @@
+browser_mode: chrome
+cdp_url: ws://127.0.0.1:9222

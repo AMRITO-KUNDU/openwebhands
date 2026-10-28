@@ -1,0 +1,3 @@
+openwebhands test receipt
+order: AB-12345
+total: 42.00

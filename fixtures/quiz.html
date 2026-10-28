@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>openwebhands quiz fixture</title></head>
+<body>
+  <h1>Practice test</h1>
+  <!-- A mock test: choose options, submit, read the score. -->
+  <form id="quiz">
+    <fieldset>
+      <legend>1. Which is a browser engine?</legend>
+      <label><input type="radio" name="q1" value="blink"> Blink</label>
+      <label><input type="radio" name="q1" value="flask"> Flask</label>
+    </fieldset>
+    <fieldset>
+      <legend>2. Which is a CSS property?</legend>
+      <label><input type="radio" name="q2" value="display"> display</label>
+      <label><input type="radio" name="q2" value="listen"> listen</label>
+    </fieldset>
+    <button id="mark" type="submit">Submit answers</button>
+  </form>
+  <p id="score" hidden></p>
+  <script>
+    document.getElementById('quiz').addEventListener('submit', e => {
+      e.preventDefault();
+      const f = new FormData(e.target);
+      let score = 0;
+      if (f.get('q1') === 'blink') score++;
+      if (f.get('q2') === 'display') score++;
+      const el = document.getElementById('score');
+      el.textContent = 'Score: ' + score + '/2';
+      el.hidden = false;
+      window.__score = score;
+    });
+  </script>
+</body>
+</html>

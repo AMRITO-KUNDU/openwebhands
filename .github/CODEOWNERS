@@ -1,0 +1,13 @@
+# Default owner for everything in the repository.
+*       @AMRITO-KUNDU
+
+# The constitution is governance: review it deliberately.
+/docs/CONSTITUTION.md        @AMRITO-KUNDU
+/GOVERNANCE.md               @AMRITO-KUNDU
+
+# The contracts are the architecture; changes ripple everywhere.
+/contracts/                  @AMRITO-KUNDU
+/kernel/                     @AMRITO-KUNDU
+
+# The agent-facing surface.
+/skills/                     @AMRITO-KUNDU

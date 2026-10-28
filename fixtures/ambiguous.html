@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>openwebhands ambiguity fixture</title></head>
+<body>
+  <h1>Two forms, two identical buttons</h1>
+
+  <p>Both buttons say "Submit". A person would look at the surrounding form to
+     tell them apart, and so must the framework — guessing here is a misclick.</p>
+
+  <form id="newsletter">
+    <h2>Newsletter</h2>
+    <label for="nl-email">Email</label>
+    <input id="nl-email" name="nl-email" type="email" placeholder="you@example.com">
+    <button id="nl-submit" type="submit">Submit</button>
+  </form>
+
+  <form id="feedback">
+    <h2>Feedback</h2>
+    <label for="fb-text">Comment</label>
+    <input id="fb-text" name="fb-text" type="text" placeholder="Say something">
+    <button id="fb-submit" type="submit">Submit</button>
+  </form>
+
+  <script>
+    document.getElementById('newsletter').addEventListener('submit', e => {
+      e.preventDefault(); window.__submitted = 'newsletter';
+    });
+    document.getElementById('feedback').addEventListener('submit', e => {
+      e.preventDefault(); window.__submitted = 'feedback';
+    });
+  </script>
+</body>
+</html>

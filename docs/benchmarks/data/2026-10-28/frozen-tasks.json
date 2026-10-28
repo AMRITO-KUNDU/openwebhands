@@ -1,0 +1,1021 @@
+{
+  "name": "OpenWebHands vs Browser Use — public live-site browser-interface workflows",
+  "version": "3.0-frozen",
+  "scope": "Same deterministic external task controller; browser-only adapters; no autonomous Agent or LLM",
+  "task_authoring": "Neutral live pilots and excluded v1/v2 integrity audits corrected test-layer schema, viewport, read-budget, assertion scope and stable-ID ordering. All excluded evidence is retained. The v3 site task plans are unchanged from v2; no v3 scored run is used to tune plans or products.",
+  "safety": "Anonymous public browsing and search only. No account login, purchases, downloads, submissions of personal records, content posting, or gate evasion.",
+  "common_policy": "Native semantic names/roles and explicit ordinals; unique target or refusal; one refresh then at most five 650px scan steps; fixed 1s settle then native look after mutation; 45s per adapter await/RPC and 240s soft task budget; held viewport1280x900 is independently validated.",
+  "measurement": "All native-current-target checkpoints and most-recent current-page read checks must pass. Measured output is exact controller-visible adapter output, not raw API traffic, tokens or cost. Operation timing excludes startup, score-only metadata, fixed waits and final evidence; total task time includes shared waits/checks. Compare speed/output only for matched successful pairs.",
+  "tasks": [
+    {
+      "id": "arxiv-boolean",
+      "site": "arxiv.org",
+      "title": "Build a two-term paper query with subject/year limits and inspect the abstract",
+      "timeout_seconds": 240,
+      "steps": [
+        {
+          "op": "navigate",
+          "url": "https://arxiv.org/search/advanced"
+        },
+        {
+          "op": "fill",
+          "query": "Search term",
+          "name": "Search term",
+          "roles": [
+            "textbox",
+            "searchbox",
+            "combobox"
+          ],
+          "value": "Vaswani"
+        },
+        {
+          "op": "select",
+          "query": "Field to search",
+          "name": "Field to search",
+          "roles": [
+            "combobox"
+          ],
+          "value": "author"
+        },
+        {
+          "op": "click",
+          "query": "Add another term",
+          "name": "Add another term",
+          "roles": [
+            "button"
+          ]
+        },
+        {
+          "op": "fill",
+          "roles": [
+            "textbox",
+            "searchbox",
+            "combobox"
+          ],
+          "query": "textbox",
+          "by": "role",
+          "nth": 1,
+          "value": "\"Attention Is All You Need\""
+        },
+        {
+          "op": "check",
+          "query": "Computer Science (cs)",
+          "name": "Computer Science (cs)",
+          "roles": [
+            "checkbox"
+          ],
+          "checked": true
+        },
+        {
+          "op": "click",
+          "query": "Specific year",
+          "name": "Specific year",
+          "roles": [
+            "radio"
+          ]
+        },
+        {
+          "op": "fill",
+          "query": "Enter four digit year",
+          "name": "Enter four digit year",
+          "roles": [
+            "textbox",
+            "searchbox",
+            "combobox"
+          ],
+          "value": "2017"
+        },
+        {
+          "op": "click",
+          "query": "Submission date (original)",
+          "name": "Submission date (original)",
+          "roles": [
+            "radio"
+          ]
+        },
+        {
+          "op": "select",
+          "query": "results per page",
+          "name": "results per page",
+          "roles": [
+            "combobox"
+          ],
+          "value": "50"
+        },
+        {
+          "op": "checkpoint",
+          "label": "Both terms and original-submission year filters were entered",
+          "expression": "(()=>{const v=n=>document.querySelector('[name=\"'+n+'\"]');return v('terms-0-term')?.value==='Vaswani'&&v('terms-0-field')?.value==='author'&&v('terms-1-term')?.value==='\"Attention Is All You Need\"'&&v('terms-1-field')?.value==='title'&&v('date-year')?.value==='2017'&&v('classification-computer_science')?.checked===true&&document.querySelector('[name=\"date-filter_by\"]:checked')?.value==='specific_year'&&document.querySelector('[name=\"date-date_type\"]:checked')?.value==='submitted_date_first'&&v('size')?.value==='50'})()"
+        },
+        {
+          "op": "click",
+          "query": "Search",
+          "name": "Search",
+          "roles": [
+            "button"
+          ],
+          "exact": true,
+          "nth": 0
+        },
+        {
+          "op": "checkpoint",
+          "label": "Filtered search returned the intended paper",
+          "expression": "location.pathname==='/search/advanced'&&document.body.innerText.includes('Attention Is All You Need')&&new URL(location.href).searchParams.get('terms-0-term')==='Vaswani'"
+        },
+        {
+          "op": "click",
+          "query": "arXiv:1706.03762",
+          "name": "arXiv:1706.03762",
+          "roles": [
+            "link"
+          ],
+          "exact": true
+        },
+        {
+          "op": "checkpoint",
+          "label": "Correct abstract page and paper text",
+          "expression": "location.pathname==='/abs/1706.03762'&&document.body.innerText.includes('Attention Is All You Need')&&document.body.innerText.includes('Vaswani')"
+        },
+        {
+          "op": "read",
+          "max_chars": 12000
+        },
+        {
+          "op": "read_check",
+          "label": "Native read exposed paper title, author and architecture",
+          "patterns": [
+            "Attention Is All You Need",
+            "Vaswani",
+            "Transformer"
+          ]
+        }
+      ],
+      "read_evidence_scope": "Most recent read only, same native active target and current page URL"
+    },
+    {
+      "id": "gutenberg-edition",
+      "site": "gutenberg.org",
+      "title": "Find an English Austen edition with a multi-field catalog search, then read the online book",
+      "timeout_seconds": 240,
+      "steps": [
+        {
+          "op": "navigate",
+          "url": "https://www.gutenberg.org/ebooks/"
+        },
+        {
+          "op": "fill",
+          "query": "Author",
+          "name": "Author",
+          "roles": [
+            "textbox",
+            "searchbox",
+            "combobox"
+          ],
+          "value": "Jane Austen",
+          "exact": true
+        },
+        {
+          "op": "fill",
+          "query": "Title",
+          "name": "Title",
+          "roles": [
+            "textbox",
+            "searchbox",
+            "combobox"
+          ],
+          "value": "Pride and Prejudice",
+          "exact": true
+        },
+        {
+          "op": "select",
+          "query": "Language",
+          "name": "Language",
+          "roles": [
+            "combobox"
+          ],
+          "value": "en",
+          "exact": true
+        },
+        {
+          "op": "checkpoint",
+          "label": "Author, title and language entered",
+          "expression": "document.querySelector('[name=author]')?.value==='Jane Austen'&&document.querySelector('[name=title]')?.value==='Pride and Prejudice'&&document.querySelector('[name=lang]')?.value==='en'"
+        },
+        {
+          "op": "click",
+          "query": "Search",
+          "name": "Search",
+          "roles": [
+            "button"
+          ],
+          "exact": true
+        },
+        {
+          "op": "checkpoint",
+          "label": "Catalog results contain the requested edition",
+          "expression": "location.pathname.startsWith('/ebooks/results')&&!!document.querySelector('a[href=\"/ebooks/1342\"]')&&document.body.innerText.includes('English')"
+        },
+        {
+          "op": "click",
+          "query": "Pride and Prejudice",
+          "name": "Pride and Prejudice",
+          "roles": [
+            "link"
+          ],
+          "exact": true,
+          "nth": 0
+        },
+        {
+          "op": "checkpoint",
+          "label": "Canonical book record reached",
+          "expression": "location.pathname==='/ebooks/1342'&&document.body.innerText.includes('Jane Austen')"
+        },
+        {
+          "op": "read",
+          "max_chars": 8000
+        },
+        {
+          "op": "click",
+          "query": "Read online now",
+          "name": "Read online now",
+          "roles": [
+            "link"
+          ],
+          "exact": true
+        },
+        {
+          "op": "checkpoint",
+          "label": "Online edition reached",
+          "expression": "location.pathname.includes('/1342/')&&document.body.innerText.toLowerCase().includes('truth universally acknowledged')"
+        },
+        {
+          "op": "read",
+          "max_chars": 40000
+        },
+        {
+          "op": "read_check",
+          "label": "Native text includes the requested book and opening",
+          "patterns": [
+            "Pride and [Pp]rejudice",
+            "truth universally acknowledged"
+          ]
+        }
+      ],
+      "read_evidence_scope": "Most recent read only, same native active target and current page URL"
+    },
+    {
+      "id": "openlibrary-catalog",
+      "site": "openlibrary.org",
+      "title": "Search title and author, open The Hobbit record, and read catalog details (access-gate challenge)",
+      "timeout_seconds": 240,
+      "steps": [
+        {
+          "op": "navigate",
+          "url": "https://openlibrary.org/advancedsearch?lang=en"
+        },
+        {
+          "op": "fill",
+          "query": "Title",
+          "name": "Title",
+          "roles": [
+            "textbox",
+            "searchbox",
+            "combobox"
+          ],
+          "value": "The Hobbit",
+          "exact": true
+        },
+        {
+          "op": "fill",
+          "query": "Author",
+          "name": "Author",
+          "roles": [
+            "textbox",
+            "searchbox",
+            "combobox"
+          ],
+          "value": "Tolkien",
+          "exact": true
+        },
+        {
+          "op": "checkpoint",
+          "label": "Both catalog query fields entered",
+          "expression": "document.querySelector('[name=title]')?.value==='The Hobbit'&&document.querySelector('[name=author]')?.value==='Tolkien'"
+        },
+        {
+          "op": "click",
+          "query": "Search",
+          "name": "Search",
+          "roles": [
+            "button"
+          ],
+          "exact": true,
+          "nth": -1
+        },
+        {
+          "op": "checkpoint",
+          "label": "Search results, not a human-verification page",
+          "expression": "location.pathname==='/search'&&!document.body.innerText.includes('Please verify you are human')&&document.body.innerText.toLowerCase().includes('hobbit')"
+        },
+        {
+          "op": "read",
+          "max_chars": 6000
+        },
+        {
+          "op": "click",
+          "query": "The Hobbit",
+          "name": "The Hobbit",
+          "roles": [
+            "link"
+          ],
+          "exact": true,
+          "nth": 0,
+          "scan_screens": 1
+        },
+        {
+          "op": "checkpoint",
+          "label": "Book record and author reached",
+          "expression": "/^\\/(works|books)\\//.test(location.pathname)&&document.body.innerText.toLowerCase().includes('hobbit')&&document.body.innerText.toLowerCase().includes('tolkien')"
+        },
+        {
+          "op": "read",
+          "max_chars": 12000
+        },
+        {
+          "op": "read_check",
+          "label": "Native catalog text contains title and author",
+          "patterns": [
+            "Hobbit",
+            "Tolkien"
+          ]
+        }
+      ],
+      "read_evidence_scope": "Most recent read only, same native active target and current page URL"
+    },
+    {
+      "id": "wikipedia-research",
+      "site": "wikipedia.org",
+      "title": "Research Chandrayaan-3, follow its landing-site article, return, and inspect revision history",
+      "timeout_seconds": 240,
+      "steps": [
+        {
+          "op": "navigate",
+          "url": "https://en.wikipedia.org/wiki/Main_Page"
+        },
+        {
+          "op": "fill",
+          "query": "Search Wikipedia",
+          "name": "Search Wikipedia",
+          "roles": [
+            "textbox",
+            "searchbox",
+            "combobox"
+          ],
+          "value": "Chandrayaan-3",
+          "exact": true
+        },
+        {
+          "op": "keys",
+          "keys": "Enter"
+        },
+        {
+          "op": "checkpoint",
+          "label": "Requested mission article reached",
+          "expression": "location.pathname==='/wiki/Chandrayaan-3'&&document.querySelector('#firstHeading')?.innerText==='Chandrayaan-3'"
+        },
+        {
+          "op": "read",
+          "max_chars": 12000
+        },
+        {
+          "op": "click",
+          "query": "Statio Shiv Shakti",
+          "name": "Statio Shiv Shakti",
+          "roles": [
+            "link"
+          ],
+          "exact": true,
+          "nth": 0
+        },
+        {
+          "op": "checkpoint",
+          "label": "Related landing-site article reached",
+          "expression": "location.pathname==='/wiki/Statio_Shiv_Shakti'&&document.body.innerText.includes('Chandrayaan')"
+        },
+        {
+          "op": "read",
+          "max_chars": 12000
+        },
+        {
+          "op": "read_check",
+          "label": "Native read includes mission and named landing site",
+          "patterns": [
+            "Chandrayaan-3",
+            "Statio Shiv Shakti"
+          ]
+        },
+        {
+          "op": "back"
+        },
+        {
+          "op": "checkpoint",
+          "label": "History back restored mission article",
+          "expression": "location.pathname==='/wiki/Chandrayaan-3'"
+        },
+        {
+          "op": "click",
+          "query": "View history",
+          "name": "View history",
+          "roles": [
+            "link"
+          ],
+          "exact": true
+        },
+        {
+          "op": "checkpoint",
+          "label": "Read-only revision history reached",
+          "expression": "new URL(location.href).searchParams.get('action')==='history'&&new URL(location.href).searchParams.get('title')==='Chandrayaan-3'&&document.body.innerText.includes('Revision history')"
+        },
+        {
+          "op": "read",
+          "max_chars": 8000
+        }
+      ],
+      "read_evidence_scope": "Most recent read only, same native active target and current page URL"
+    },
+    {
+      "id": "github-triage",
+      "site": "github.com",
+      "title": "Filter historical closed CPython bugs by label and comment count, inspect the selected bug, then return",
+      "timeout_seconds": 240,
+      "steps": [
+        {
+          "op": "navigate",
+          "url": "https://github.com/python/cpython/issues"
+        },
+        {
+          "op": "fill",
+          "query": "Search issues",
+          "name": "Search issues",
+          "roles": [
+            "textbox",
+            "searchbox",
+            "combobox"
+          ],
+          "value": "is:issue is:closed label:type-bug created:<2024-01-01 sort:comments-desc",
+          "exact": true
+        },
+        {
+          "op": "keys",
+          "keys": "Enter"
+        },
+        {
+          "op": "keys",
+          "keys": "Enter"
+        },
+        {
+          "op": "checkpoint",
+          "label": "Issue query and closed historical results loaded",
+          "expression": "location.pathname==='/python/cpython/issues'&&new URL(location.href).searchParams.get('q')===\"is:issue is:closed label:type-bug created:<2024-01-01 sort:comments-desc\"&&document.body.innerText.includes('Closed')"
+        },
+        {
+          "op": "click",
+          "query": "Python 3.5 running on Linux kernel 3.17+ can block at startup or on importing the random module on getrandom()",
+          "name": "Python 3.5 running on Linux kernel 3.17+ can block at startup or on importing the random module on getrandom()",
+          "roles": [
+            "link"
+          ],
+          "nth": 0
+        },
+        {
+          "op": "checkpoint",
+          "label": "The selected historical bug detail is loaded",
+          "expression": "location.pathname==='/python/cpython/issues/71026'&&Array.from(document.querySelectorAll('h1')).some(e=>e.getBoundingClientRect().height>0&&e.innerText.includes(\"Python 3.5 running on Linux kernel 3.17+ can block at startup or \"))&&document.body.innerText.includes('Closed')"
+        },
+        {
+          "op": "read",
+          "max_chars": 16000
+        },
+        {
+          "op": "scroll",
+          "dy": 750
+        },
+        {
+          "op": "read",
+          "max_chars": 10000
+        },
+        {
+          "op": "read_check",
+          "label": "Native issue text includes its identity and closed status",
+          "patterns": [
+            "Python\\ 3\\.5\\ running\\ on\\ Linux\\ kernel\\ 3\\.17\\+\\ can\\ block\\ at\\ s",
+            "Closed"
+          ]
+        },
+        {
+          "op": "back"
+        },
+        {
+          "op": "checkpoint",
+          "label": "Back restored the original filtered issue query",
+          "expression": "location.pathname==='/python/cpython/issues'&&new URL(location.href).searchParams.get('q')===\"is:issue is:closed label:type-bug created:<2024-01-01 sort:comments-desc\""
+        }
+      ],
+      "read_evidence_scope": "Most recent read only, same native active target and current page URL"
+    },
+    {
+      "id": "pypi-release-audit",
+      "site": "pypi.org",
+      "title": "Inspect an older HTTPX release, release files and file-integrity details",
+      "timeout_seconds": 240,
+      "steps": [
+        {
+          "op": "navigate",
+          "url": "https://pypi.org/project/httpx/"
+        },
+        {
+          "op": "click",
+          "query": "Release history",
+          "name": "Release history",
+          "roles": [
+            "link",
+            "tab"
+          ]
+        },
+        {
+          "op": "checkpoint",
+          "label": "Release history panel active",
+          "expression": "location.hash==='#history'&&document.body.innerText.includes('0.27.2')"
+        },
+        {
+          "op": "click",
+          "query": "0.27.2",
+          "name": "0.27.2",
+          "roles": [
+            "link"
+          ],
+          "nth": 0
+        },
+        {
+          "op": "checkpoint",
+          "label": "Requested historical release reached",
+          "expression": "location.pathname==='/project/httpx/0.27.2/'&&document.body.innerText.includes('httpx 0.27.2')"
+        },
+        {
+          "op": "read",
+          "max_chars": 10000
+        },
+        {
+          "op": "click",
+          "query": "Files",
+          "name": "Files",
+          "roles": [
+            "link",
+            "tab"
+          ],
+          "nth": 0
+        },
+        {
+          "op": "checkpoint",
+          "label": "Release files for the correct version visible",
+          "expression": "location.hash==='#files'&&document.body.innerText.includes('httpx-0.27.2')"
+        },
+        {
+          "op": "read",
+          "max_chars": 16000
+        },
+        {
+          "op": "click",
+          "query": "Details",
+          "name": "Details",
+          "roles": [
+            "link",
+            "button"
+          ],
+          "exact": true,
+          "nth": 0
+        },
+        {
+          "op": "checkpoint",
+          "label": "File integrity details reached",
+          "expression": "location.href.includes('0.27.2')&&document.body.innerText.includes('SHA-256')"
+        },
+        {
+          "op": "read",
+          "max_chars": 16000
+        },
+        {
+          "op": "read_check",
+          "label": "Native release/file text exposes version and hashes",
+          "patterns": [
+            "0\\.27\\.2",
+            "SHA-256"
+          ]
+        }
+      ],
+      "read_evidence_scope": "Most recent read only, same native active target and current page URL"
+    },
+    {
+      "id": "mdn-api-research",
+      "site": "developer.mozilla.org",
+      "title": "Use site search to find AbortController, inspect abort() and browser compatibility",
+      "timeout_seconds": 240,
+      "steps": [
+        {
+          "op": "navigate",
+          "url": "https://developer.mozilla.org/en-US/"
+        },
+        {
+          "op": "click",
+          "query": "Search the site",
+          "name": "Search the site",
+          "roles": [
+            "button"
+          ],
+          "exact": true
+        },
+        {
+          "op": "fill",
+          "query": "Search",
+          "name": "Search",
+          "roles": [
+            "textbox",
+            "searchbox",
+            "combobox"
+          ],
+          "value": "AbortController",
+          "exact": true
+        },
+        {
+          "op": "keys",
+          "keys": "Enter"
+        },
+        {
+          "op": "checkpoint",
+          "label": "Search reached results or the relevant autocomplete destination",
+          "expression": "(location.pathname.includes('/search')||location.pathname.includes('/Web/API/AbortController'))&&document.body.innerText.includes('AbortController')"
+        },
+        {
+          "op": "click",
+          "query": "AbortController",
+          "name": "AbortController",
+          "roles": [
+            "link"
+          ],
+          "exact": true,
+          "nth": 0
+        },
+        {
+          "op": "checkpoint",
+          "label": "API reference reached",
+          "expression": "location.pathname.endsWith('/Web/API/AbortController')&&document.body.innerText.includes('signal')"
+        },
+        {
+          "op": "read",
+          "max_chars": 12000
+        },
+        {
+          "op": "click",
+          "query": "AbortController.abort()",
+          "name": "AbortController.abort()",
+          "roles": [
+            "link"
+          ],
+          "exact": true,
+          "nth": 0
+        },
+        {
+          "op": "checkpoint",
+          "label": "Abort method reference reached",
+          "expression": "location.pathname.endsWith('/Web/API/AbortController/abort')&&document.body.innerText.includes('AbortError')"
+        },
+        {
+          "op": "read",
+          "max_chars": 12000
+        },
+        {
+          "op": "click",
+          "query": "Browser compatibility",
+          "name": "Browser compatibility",
+          "roles": [
+            "link"
+          ],
+          "exact": true,
+          "nth": 0
+        },
+        {
+          "op": "checkpoint",
+          "label": "Compatibility section selected",
+          "expression": "location.pathname.endsWith('/Web/API/AbortController/abort')&&location.hash==='#browser_compatibility'"
+        },
+        {
+          "op": "read",
+          "max_chars": 16000
+        },
+        {
+          "op": "read_check",
+          "label": "Native API text explains abort and signal behavior",
+          "patterns": [
+            "AbortController",
+            "abort",
+            "signal"
+          ]
+        }
+      ],
+      "read_evidence_scope": "Most recent read only, same native active target and current page URL"
+    },
+    {
+      "id": "govuk-public-research",
+      "site": "gov.uk",
+      "title": "Reject optional cookies, find the adult passport renewal guide and inspect the linked fee page",
+      "timeout_seconds": 240,
+      "steps": [
+        {
+          "op": "navigate",
+          "url": "https://www.gov.uk/search/all"
+        },
+        {
+          "op": "click",
+          "query": "Reject additional cookies",
+          "name": "Reject additional cookies",
+          "roles": [
+            "button"
+          ],
+          "exact": true
+        },
+        {
+          "op": "fill",
+          "query": "all content",
+          "name": "all content",
+          "roles": [
+            "textbox",
+            "searchbox",
+            "combobox"
+          ],
+          "value": "renew passport"
+        },
+        {
+          "op": "keys",
+          "keys": "Enter"
+        },
+        {
+          "op": "checkpoint",
+          "label": "Government search returned the renewal guide",
+          "expression": "new URL(location.href).searchParams.get('keywords')==='renew passport'&&document.body.innerText.includes('Renew or replace your adult passport')"
+        },
+        {
+          "op": "click",
+          "query": "Renew or replace your adult passport",
+          "name": "Renew or replace your adult passport",
+          "roles": [
+            "link"
+          ],
+          "exact": true
+        },
+        {
+          "op": "checkpoint",
+          "label": "Public renewal guide reached without starting an application",
+          "expression": "location.pathname.includes('renew-adult-passport')&&document.body.innerText.includes('passport')"
+        },
+        {
+          "op": "read",
+          "max_chars": 12000
+        },
+        {
+          "op": "click",
+          "query": "passport fees",
+          "name": "passport fees",
+          "roles": [
+            "link"
+          ],
+          "nth": 0
+        },
+        {
+          "op": "checkpoint",
+          "label": "Public passport fees page reached",
+          "expression": "location.pathname.includes('passport-fees')&&document.body.innerText.toLowerCase().includes('online')"
+        },
+        {
+          "op": "read",
+          "max_chars": 12000
+        },
+        {
+          "op": "read_check",
+          "label": "Native public guidance includes renewal and fee information",
+          "patterns": [
+            "passport",
+            "online",
+            "paper"
+          ]
+        }
+      ],
+      "read_evidence_scope": "Most recent read only, same native active target and current page URL"
+    },
+    {
+      "id": "hackernews-archive",
+      "site": "news.ycombinator.com",
+      "title": "Navigate year/month archive controls, paginate, inspect a discussion, and return to the archived list",
+      "timeout_seconds": 240,
+      "steps": [
+        {
+          "op": "navigate",
+          "url": "https://news.ycombinator.com/"
+        },
+        {
+          "op": "click",
+          "query": "past",
+          "name": "past",
+          "roles": [
+            "link"
+          ],
+          "exact": true
+        },
+        {
+          "op": "click",
+          "query": "year",
+          "name": "year",
+          "roles": [
+            "link"
+          ],
+          "exact": true,
+          "nth": 0
+        },
+        {
+          "op": "click",
+          "query": "month",
+          "name": "month",
+          "roles": [
+            "link"
+          ],
+          "exact": true,
+          "nth": 0
+        },
+        {
+          "op": "checkpoint",
+          "label": "Historical year/month archive selected",
+          "expression": "location.pathname==='/front'&&new URL(location.href).searchParams.get('day')==='2025-09-26'"
+        },
+        {
+          "op": "click",
+          "query": "More",
+          "name": "More",
+          "roles": [
+            "link"
+          ],
+          "exact": true
+        },
+        {
+          "op": "checkpoint",
+          "label": "Historical second page reached",
+          "expression": "location.pathname==='/front'&&new URL(location.href).searchParams.get('day')==='2025-09-26'&&new URL(location.href).searchParams.get('p')==='2'"
+        },
+        {
+          "op": "click",
+          "roles": [
+            "link"
+          ],
+          "query": "comments",
+          "name_regex": "^\\d+\\s+comments?$",
+          "nth": 0
+        },
+        {
+          "op": "checkpoint",
+          "label": "Real discussion with comment tree opened",
+          "expression": "location.pathname==='/item'&&!!new URL(location.href).searchParams.get('id')&&document.querySelectorAll('.comtr').length>0"
+        },
+        {
+          "op": "read",
+          "max_chars": 16000
+        },
+        {
+          "op": "read_check",
+          "label": "Native discussion text includes comment navigation",
+          "patterns": [
+            "comment",
+            "reply"
+          ]
+        },
+        {
+          "op": "back"
+        },
+        {
+          "op": "checkpoint",
+          "label": "History back restored the same archived second page",
+          "expression": "location.pathname==='/front'&&new URL(location.href).searchParams.get('day')==='2025-09-26'&&new URL(location.href).searchParams.get('p')==='2'"
+        },
+        {
+          "op": "read",
+          "max_chars": 6000
+        }
+      ],
+      "read_evidence_scope": "Most recent read only, same native active target and current page URL"
+    },
+    {
+      "id": "nasa-filter-research",
+      "site": "nasa.gov",
+      "title": "Configure agency search filter controls, submit them, and inspect the Artemis II Q&A article",
+      "timeout_seconds": 240,
+      "steps": [
+        {
+          "op": "navigate",
+          "url": "https://www.nasa.gov/"
+        },
+        {
+          "op": "fill",
+          "query": "Search",
+          "name": "Search",
+          "roles": [
+            "textbox",
+            "searchbox",
+            "combobox"
+          ],
+          "value": "Artemis II",
+          "exact": true,
+          "nth": 0
+        },
+        {
+          "op": "keys",
+          "keys": "Enter"
+        },
+        {
+          "op": "checkpoint",
+          "label": "Agency search accepted the query",
+          "expression": "new URL(location.href).searchParams.get('search')==='Artemis II'&&document.body.innerText.includes('Search Results')"
+        },
+        {
+          "op": "check",
+          "query": "Articles",
+          "name": "Articles",
+          "roles": [
+            "checkbox"
+          ],
+          "checked": true,
+          "exact": true
+        },
+        {
+          "op": "check",
+          "query": "Artemis 2",
+          "name": "Artemis 2",
+          "roles": [
+            "checkbox"
+          ],
+          "checked": true
+        },
+        {
+          "op": "click",
+          "query": "English",
+          "name": "English",
+          "roles": [
+            "radio"
+          ],
+          "exact": true
+        },
+        {
+          "op": "click",
+          "query": "Apply Filters",
+          "name": "Apply Filters",
+          "roles": [
+            "button"
+          ],
+          "exact": true
+        },
+        {
+          "op": "checkpoint",
+          "label": "Selected filter controls persist after submission (UI state, not backend ranking)",
+          "expression": "document.body.innerText.includes('Artemis II')&&document.querySelector('input[name=\"content-type\"]:checked')?.value==='Articles'&&document.querySelector('input[name=categories]:checked')?.value==='Artemis 2'&&document.querySelector('input[name=language]:checked')?.value==='English'"
+        },
+        {
+          "op": "click",
+          "query": "NASA Answers Your Most Pressing Artemis II Questions",
+          "name": "NASA Answers Your Most Pressing Artemis II Questions",
+          "roles": [
+            "link"
+          ],
+          "nth": 0
+        },
+        {
+          "op": "checkpoint",
+          "label": "Official Q&A article reached",
+          "expression": "location.pathname.includes('nasa-answers-your-most-pressing-artemis-ii-questions')&&document.body.innerText.includes('Artemis II')"
+        },
+        {
+          "op": "read",
+          "max_chars": 16000
+        },
+        {
+          "op": "read_check",
+          "label": "Native official article text includes mission and lunar context",
+          "patterns": [
+            "Artemis II",
+            "Moon",
+            "Questions"
+          ]
+        }
+      ],
+      "read_evidence_scope": "Most recent read only, same native active target and current page URL",
+      "success_scope": "Filter UI state and article retrieval; backend ranking/filter accuracy is not asserted."
+    }
+  ],
+  "frozen_at_utc": "2026-10-27T13:44:46.445324+00:00",
+  "common_post_action_settle_seconds": 1.0
+}
