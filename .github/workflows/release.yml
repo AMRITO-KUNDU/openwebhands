@@ -86,7 +86,7 @@ jobs:
       # git repository (or any of the parent directories): .git". The download
       # step does not need this; the publish step does.
       - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           # dist-* only. With no pattern this downloads EVERY artifact in the run,
           # and the docker/build-push-action leaves a temporary
