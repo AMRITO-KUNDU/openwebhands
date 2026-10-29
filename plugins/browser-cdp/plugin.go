@@ -1632,6 +1632,9 @@ func (t *CDPTab) DeepScan(ctx context.Context) ([]contracts.DeepElement, error) 
 }
 
 func (t *CDPTab) scanFrame(ctx context.Context, page *rod.Page, frameSels []string, depth int, out *[]contracts.DeepElement) error {
+	if page == nil {
+		return fmt.Errorf("scanning a nil frame")
+	}
 	if depth > 4 || len(*out) >= 80 {
 		return nil
 	}
@@ -1662,11 +1665,11 @@ func (t *CDPTab) scanFrame(ctx context.Context, page *rod.Page, frameSels []stri
 	// before controls inside an iframe are reached.
 	for _, fsel := range res.Frames {
 		ifr, err := page.Context(ctx).Element(fsel)
-		if err != nil {
+		if err != nil || ifr == nil {
 			continue // a frame that vanished is not a scan failure
 		}
 		child, err := ifr.Frame()
-		if err != nil {
+		if err != nil || child == nil {
 			continue
 		}
 		next := make([]string, len(frameSels), len(frameSels)+1)

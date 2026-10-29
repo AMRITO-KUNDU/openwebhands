@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="assets/logo.png" alt="OpenWebHands geometric logo mark" width="84" height="84">
+<img src="assets/logo.png" alt="OpenWebHands open portal logo mark" width="84" height="84">
 
 # OpenWebHands
 
@@ -83,7 +83,7 @@ One engine, four entry points. No cloud account or model-provider API key requir
 ## Install
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/AMRITO-KUNDU/openwebhands/master/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/AMRITO-KUNDU/openwebhands/main/install.sh | sh
 ```
 
 The installer downloads a prebuilt binary for Linux (amd64 or arm64), verifies its published checksum, and stops if verification fails. No compiler or Go toolchain is needed.

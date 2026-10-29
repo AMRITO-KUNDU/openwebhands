@@ -158,7 +158,7 @@ $repoDir = "$env:USERPROFILE\openwebhands"
 if (Test-Path $repoDir) {
     Write-Host "$Yellow⚠️  openwebhands directory already exists. Pulling latest changes...$Reset" -ForegroundColor Yellow
     Set-Location $repoDir
-    git pull origin master
+    git pull origin main
 } else {
     Write-Host "$Yellow📤 Cloning repository...$Reset" -ForegroundColor Yellow
     git clone https://github.com/AMRITO-KUNDU/openwebhands.git $repoDir
@@ -235,9 +235,9 @@ Write-Host "$Yellow To start openwebhands:$Reset" -ForegroundColor Yellow
 Write-Host "  cd $repoDir"
 Write-Host "  .\openwebhands"
 Write-Host "`n"
-Write-Host "$Yellow To run the example:$Reset" -ForegroundColor Yellow
+Write-Host "$Yellow To run the demo:$Reset" -ForegroundColor Yellow
 Write-Host "  cd $repoDir"
-Write-Host "  python examples\login.py"
+Write-Host "  .\openwebhands demo"
 Write-Host "`n"
 Write-Host "$Yellow Documentation:$Reset" -ForegroundColor Yellow
 Write-Host "  Full documentation: $repoDir\README.md"

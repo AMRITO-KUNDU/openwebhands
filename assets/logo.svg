@@ -1,6 +1,16 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-labelledby="title">
-  <title id="title">OpenWebHands geometric logo</title>
-  <rect width="512" height="512" fill="#ffffff"/>
-  <path fill="#171717" fill-rule="evenodd" d="M256 56 429 156v200L256 456 83 356V156L256 56Zm0 92-93 54v108l93 54 93-54V202l-93-54Z"/>
-  <path fill="#e9470b" d="M256 56 429 156l-80 46-93-54Z"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-labelledby="title desc">
+  <title id="title">OpenWebHands open portal logo</title>
+  <desc id="desc">A violet open circular portal surrounds a small browser window, with a mint cursor entering through the opening.</desc>
+  <path d="M365 143 A160 160 0 1 1 365 369" fill="none" stroke="#5145E5" stroke-width="58" stroke-linecap="round"/>
+  <g>
+    <rect x="177" y="194" width="158" height="124" rx="27" fill="#F4F1FF"/>
+    <path d="M204 194h104a27 27 0 0 1 27 27v10H177v-10a27 27 0 0 1 27-27Z" fill="#5145E5"/>
+    <circle cx="202" cy="215" r="5" fill="#FFF4DC"/>
+    <circle cx="219" cy="215" r="5" fill="#29D3B4"/>
+    <circle cx="236" cy="215" r="5" fill="#FFF4DC"/>
+    <path d="M222 252h70a10 10 0 0 1 10 10v27a10 10 0 0 1-10 10h-70a10 10 0 0 1-10-10v-27a10 10 0 0 1 10-10Z" fill="#DCD8FF"/>
+    <path d="M248 260v31l9-8 7 13 7-4-7-13 12-2-28-17Z" fill="#5145E5"/>
+  </g>
+  <path d="M407 226 439 256l-32 30-30-30 30-30Z" fill="#29D3B4"/>
+  <path d="m399 245 18 11-18 11v-22Z" fill="#173B4F"/>
 </svg>

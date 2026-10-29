@@ -43,7 +43,7 @@ services:
       OPENWEBHANDS_WORKSPACE_IDLE_MINUTES: "30"
     ports:
       - "8080:8080"          # MCP over HTTP, /healthz, /readyz
-      - "9090:9090"          # Prometheus metrics
+      - "127.0.0.1:9090:9090" # Prometheus metrics (local only by default)
     read_only: true
     tmpfs:
       - /tmp

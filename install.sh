@@ -1,7 +1,7 @@
 #!/bin/sh
 # openwebhands installer — one command, no toolchain.
 #
-#   curl -fsSL https://raw.githubusercontent.com/AMRITO-KUNDU/openwebhands/master/install.sh | sh
+#   curl -fsSL https://raw.githubusercontent.com/AMRITO-KUNDU/openwebhands/main/install.sh | sh
 #
 # Downloads the prebuilt binary for this platform from the latest release. It does
 # not install Go, clone the repository, or build anything: a stranger's first

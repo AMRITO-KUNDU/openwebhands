@@ -2,9 +2,9 @@ name: build
 
 on:
   push:
-    branches: [ master ]
+    branches: [ main ]
   pull_request:
-    branches: [ master ]
+    branches: [ main ]
 
 jobs:
   build:
@@ -31,7 +31,7 @@ jobs:
         run: go build -ldflags "-X main.Version=ci" -o openwebhands ./apps/cli
 
       - name: Smoke test (version)
-        run: ./openwebhands --version
+        run: ./openwebhands version
 
       - name: Python SDK import check
         run: python3 -c "import sys; sys.path.insert(0, 'sdk/python'); from openwebhands import BrowserClient; print('ok')"
