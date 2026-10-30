@@ -1,4 +1,5 @@
-const repositoryUrl = "https://github.com/AMRITO-KUNDU/openwebhands";
+import Image from "next/image";
+import { navigationLinks, projectLinks } from "../data/siteLinks";
 
 export default function SiteHeader() {
   return (
@@ -7,19 +8,16 @@ export default function SiteHeader() {
       <header className="site-header">
         <div className="wrap header-row">
           <a className="brand" href="#top" aria-label="OpenWebHands home">
-            <img src="/assets/logo.svg" alt="" />
+            <Image src="/assets/logo.svg" alt="" width={32} height={32} unoptimized />
             <b>openwebhands</b>
           </a>
           <nav className="nav-links" aria-label="Main navigation">
-            <a href="#how">How it fits</a>
-            <a href="#why">Page changes</a>
-            <a href="#capabilities">Capabilities</a>
-            <a href="#connect">Connect</a>
-            <a href="#proof">Evidence</a>
-            <a href="#faq">FAQ</a>
+            {navigationLinks.map(({ id, label, href }) => (
+              <a href={href} key={id}>{label}</a>
+            ))}
           </nav>
           <div className="header-actions">
-            <a className="header-github" href={repositoryUrl} target="_blank" rel="noreferrer">
+            <a className="header-github" href={projectLinks.repository} target="_blank" rel="noopener noreferrer">
               GitHub <span aria-hidden="true">↗</span>
             </a>
             <a className="button primary header-cta" href="#install">
@@ -31,7 +29,7 @@ export default function SiteHeader() {
       <div className="top-note">
         <span className="note-tag">OPEN SOURCE</span>
         <span>Self-hosted · Your harness keeps the judgment · Apache-2.0</span>
-        <a href={repositoryUrl} target="_blank" rel="noreferrer">Explore the source ↗</a>
+        <a href={projectLinks.repository} target="_blank" rel="noopener noreferrer">Explore the source ↗</a>
       </div>
     </>
   );

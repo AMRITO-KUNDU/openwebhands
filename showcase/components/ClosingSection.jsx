@@ -1,15 +1,16 @@
-const repositoryUrl = "https://github.com/AMRITO-KUNDU/openwebhands";
+import { closing } from "../data/siteContent";
+import { projectLinks } from "../data/siteLinks";
 
 export default function ClosingSection() {
   return (
     <section className="closing">
       <div className="wrap closing-row">
-        <h2>Keep the agent you chose.<br /><em>Add the browser it needs.</em></h2>
+        <h2>{closing.titleLead}<br /><em>{closing.titleAccent}</em></h2>
         <div className="closing-actions">
-          <a className="button primary" href={repositoryUrl} target="_blank" rel="noreferrer">
-            Explore OpenWebHands <span className="arrow">↗</span>
+          <a className="button primary" href={projectLinks.repository} target="_blank" rel="noopener noreferrer">
+            {closing.primaryAction} <span className="arrow" aria-hidden="true">↗</span>
           </a>
-          <a className="button" href="#install">Start locally <span className="arrow">↑</span></a>
+          <a className="button" href="#install">{closing.secondaryAction} <span className="arrow" aria-hidden="true">↑</span></a>
         </div>
       </div>
     </section>

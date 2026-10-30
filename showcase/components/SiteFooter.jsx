@@ -1,31 +1,6 @@
-const repositoryUrl = "https://github.com/AMRITO-KUNDU/openwebhands";
-
-const linkGroups = [
-  {
-    title: "Build",
-    links: [
-      ["Source code", repositoryUrl],
-      ["Quickstart", `${repositoryUrl}/blob/main/README.md`],
-      ["API reference", `${repositoryUrl}/blob/main/docs/API.md`],
-    ],
-  },
-  {
-    title: "Operate",
-    links: [
-      ["Deployment", `${repositoryUrl}/blob/main/docs/DEPLOYMENT.md`],
-      ["Harness guide", `${repositoryUrl}/blob/main/docs/HARNESS.md`],
-      ["Runbook", `${repositoryUrl}/blob/main/docs/RUNBOOK.md`],
-    ],
-  },
-  {
-    title: "Understand",
-    links: [
-      ["Benchmark methods", `${repositoryUrl}/blob/main/docs/benchmarks/2026-10-28-partial-live-task-snapshot.md`],
-      ["Contributing", `${repositoryUrl}/blob/main/CONTRIBUTING.md`],
-      ["Apache-2.0 license", `${repositoryUrl}/blob/main/LICENSE`],
-    ],
-  },
-];
+import Image from "next/image";
+import { footerDescription } from "../data/siteContent";
+import { footerLinkGroups } from "../data/siteLinks";
 
 export default function SiteFooter() {
   return (
@@ -34,17 +9,17 @@ export default function SiteFooter() {
         <div className="footer-top">
           <div className="footer-brand">
             <a className="brand" href="#top">
-              <img src="/assets/logo.svg" alt="" />
+              <Image src="/assets/logo.svg" alt="" width={32} height={32} unoptimized />
               <b>openwebhands</b>
             </a>
-            <p>A self-hosted browser layer for external agent harnesses. Apache-2.0. Built for people who want to run the browser themselves.</p>
+            <p>{footerDescription}</p>
           </div>
           <div className="footer-links">
-            {linkGroups.map((group) => (
+            {footerLinkGroups.map((group) => (
               <div className="footer-col" key={group.title}>
                 <h3>{group.title}</h3>
-                {group.links.map(([label, href]) => (
-                  <a href={href} key={label} target="_blank" rel="noreferrer">{label}</a>
+                {group.links.map(({ label, href }) => (
+                  <a href={href} key={label} target="_blank" rel="noopener noreferrer">{label}</a>
                 ))}
               </div>
             ))}

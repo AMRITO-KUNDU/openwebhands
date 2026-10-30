@@ -9,7 +9,7 @@ npm install
 npm run dev
 ```
 
-Open the local URL printed by Next.js. The page is divided into reusable components under `components/`, integration examples under `data/`, and the shared stylesheet under `styles/`.
+Open the local URL printed by Next.js. Presentational sections live under `components/`. Keep reviewed page copy and repeatable content records in `data/siteContent.js`, canonical repository/documentation destinations and navigation in `data/siteLinks.js`, and integration examples in `data/integrations.js`. Prefer stable item IDs and explicit optional fields over array-position checks so content edits do not silently change behavior.
 
 ## Build and verify
 
@@ -17,7 +17,7 @@ Open the local URL printed by Next.js. The page is divided into reusable compone
 npm run build
 ```
 
-Next.js writes the static export to `out/`.
+Next.js writes the static export to `out/`. Check the page at desktop and narrow mobile widths after changing layout or copy; the header stays sticky and the page uses anchor navigation.
 
 ## Deploy with Vercel
 

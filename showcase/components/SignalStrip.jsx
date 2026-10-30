@@ -1,21 +1,18 @@
-const facts = [
-  ["01 / ENGINE", "A real Chrome or Chromium browser"],
-  ["02 / INTERFACE", "MCP · CLI · Go · Python client"],
-  ["03 / OWNERSHIP", "Run it on infrastructure you manage"],
-  ["04 / SCOPE", "Browser I/O—not agent planning"],
-];
+import { projectFacts } from "../data/siteContent";
 
 export default function SignalStrip() {
   return (
-    <div className="signal-strip" aria-label="Project facts">
-      <div className="wrap signal-grid">
-        {facts.map(([label, value]) => (
-          <div className="signal" key={label}>
-            <strong>{label}</strong>
-            <span>{value}</span>
-          </div>
-        ))}
+    <section className="signal-strip" aria-label="OpenWebHands at a glance">
+      <div className="wrap">
+        <ul className="signal-grid">
+          {projectFacts.map((fact) => (
+            <li className="signal" key={fact.id}>
+              <strong>{fact.label}</strong>
+              <span>{fact.value}</span>
+            </li>
+          ))}
+        </ul>
       </div>
-    </div>
+    </section>
   );
 }
