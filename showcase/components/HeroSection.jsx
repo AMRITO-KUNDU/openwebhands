@@ -5,26 +5,26 @@ export default function HeroSection() {
     <section className="hero">
       <div className="wrap hero-grid">
         <div className="hero-copy">
-          <div className="eyebrow">A browser layer for external agents</div>
+          <div className="eyebrow">Self-hosted browser I/O for agent harnesses</div>
           <h1 className="display">
             Your agent has the plan.<br />
             <span className="second-line">Give it a browser.</span>
           </h1>
           <p className="lead">
-            OpenWebHands gives the agent you already run a real Chrome or Chromium browser—self-hosted,
-            under your control, and ready over MCP, CLI, Go, or Python.
+            OpenWebHands connects the agent you already run to a real Chrome or Chromium browser—on
+            infrastructure you control. Keep your model, planner, credentials, and control loop.
           </p>
           <div className="hero-actions">
             <a className="button primary" href="#install">
-              Get started <span className="arrow">↘</span>
+              Get started <span className="arrow">↗</span>
             </a>
-            <a className="button" href={repositoryUrl} target="_blank" rel="noreferrer">
-              Explore the source <span className="arrow">↗</span>
+            <a className="button" href="#connect">
+              Connect your harness <span className="arrow">↓</span>
             </a>
           </div>
           <div className="hero-truth">
             <span className="dash" />
-            <span>Not another agent. Not a hosted browser service.</span>
+            <span>No built-in agent. No hosted browser account.</span>
           </div>
         </div>
         <div className="hero-visual">
@@ -59,7 +59,7 @@ export default function HeroSection() {
             </figcaption>
           </figure>
           <div className="side-note">
-            <small>THE BOUNDARY</small>Your agent decides what to do next. OpenWebHands handles browser I/O.
+            <small>THE BOUNDARY</small>Your agent chooses the next action. OpenWebHands handles browser I/O.
           </div>
         </div>
       </div>

@@ -1,14 +1,14 @@
 import "../styles/site.css";
 
 export const metadata = {
-  title: "OpenWebHands — a browser for the agent you already run",
+  title: "OpenWebHands — give your agent a browser",
   description:
-    "OpenWebHands gives the AI agent you already run a self-hosted Chrome or Chromium browser over MCP, CLI, Go, and Python. The agent keeps the judgment; you run the browser.",
+    "A self-hosted browser layer for external agent harnesses. OpenWebHands gives the agent you already run a real Chrome or Chromium browser over MCP, CLI, Go, and Python.",
   applicationName: "OpenWebHands",
   openGraph: {
-    title: "OpenWebHands — a browser for the agent you already run",
+    title: "OpenWebHands — give your agent a browser",
     description:
-      "Self-hosted browser I/O for external agent harnesses. Your agent decides. OpenWebHands perceives and acts.",
+      "Self-hosted browser I/O for external agent harnesses. Your agent decides; OpenWebHands handles the browser.",
     type: "website",
   },
   icons: {
@@ -19,7 +19,7 @@ export const metadata = {
 export const viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: "#f6f6f1",
+  themeColor: "#080b10",
 };
 
 export default function RootLayout({ children }) {
