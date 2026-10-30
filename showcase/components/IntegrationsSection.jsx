@@ -1,42 +1,18 @@
-"use client";
-
-import { useState } from "react";
-import CopyButton from "./CopyButton";
-import { defaultIntegrationKey, integrations } from "../data/integrations";
 import { ArrowIcon } from "./Icon";
 
-const tabKeys = Object.keys(integrations);
-
 export default function IntegrationsSection() {
-  const [activeKey, setActiveKey] = useState(defaultIntegrationKey);
-  const active = integrations[activeKey] ?? integrations[defaultIntegrationKey];
-
-  function handleTabKeyDown(event, currentIndex) {
-    let nextIndex;
-    if (event.key === "ArrowRight") nextIndex = (currentIndex + 1) % tabKeys.length;
-    else if (event.key === "ArrowLeft") nextIndex = (currentIndex - 1 + tabKeys.length) % tabKeys.length;
-    else if (event.key === "Home") nextIndex = 0;
-    else if (event.key === "End") nextIndex = tabKeys.length - 1;
-    else return;
-
-    event.preventDefault();
-    const nextKey = tabKeys[nextIndex];
-    setActiveKey(nextKey);
-    document.getElementById(`integration-tab-${nextKey}`)?.focus();
-  }
-
   return (
     <section className="section ways-section" id="connect" aria-labelledby="connect-title">
       <div className="wrap">
         <div className="section-head">
           <div>
             <div className="eyebrow section-kicker">One browser layer. Flexible interfaces.</div>
-            <h2 id="connect-title">Connect through the interface <em>your stack already uses.</em></h2>
+            <h2 id="connect-title">Keep the stack <em>you already use.</em></h2>
           </div>
-          <p className="section-intro">An MCP-first boundary keeps the browser layer separate from the harness. The model, policies, and decision loop remain yours.</p>
+          <p className="section-intro">The integration design keeps the browser layer separate from your harness. Client-specific setup will follow only after the release paths are tested.</p>
         </div>
-        <p className="integration-disclaimer" role="note">Design preview only. These examples describe the intended integration shape; they are not supported public setup instructions. Verified OpenClaw, Claude Code, and other client guides are coming soon.</p>
-        <div className="architecture" aria-label="Your harness sends actions to OpenWebHands, which controls Chrome or Chromium">
+        <p className="integration-disclaimer" role="note">Coming soon. The diagram and status cards describe development direction only; they are not public installation instructions. No client setup guide or release date has been announced.</p>
+        <div className="architecture" aria-label="Your harness connects through OpenWebHands to Chrome or Chromium">
           <div className="architecture-node">
             <span className="architecture-label">Your harness</span>
             <strong>Model, policies, decisions</strong>
@@ -54,42 +30,26 @@ export default function IntegrationsSection() {
         </div>
         <div className="ways-grid">
           <div className="ways-copy">
-            <div className="eyebrow section-kicker">Integration direction</div>
-            <h3>One engine.<br />Choose your interface.</h3>
-            <p>Connect through MCP, the CLI, Go, or Python when the public release is ready. Client-specific setup should stay outside the browser core.</p>
+            <div className="eyebrow section-kicker">Integration status</div>
+            <h3>One engine.<br />No client lock-in.</h3>
+            <p>MCP is the planned common boundary. The model, policies, and decision loop stay in the harness you already operate.</p>
             <a className="text-link" href="#availability">
-              Public setup guides coming soon <ArrowIcon size={14} />
+              See project status <ArrowIcon size={14} />
             </a>
           </div>
-          <div className="tool-content">
-            <div className="tool-tabs" role="tablist" aria-label="Illustrative OpenWebHands integration examples">
-              {tabKeys.map((key, index) => (
-                <button
-                  id={`integration-tab-${key}`}
-                  key={key}
-                  type="button"
-                  role="tab"
-                  aria-selected={activeKey === key}
-                  aria-controls="integration-panel"
-                  tabIndex={activeKey === key ? 0 : -1}
-                  onClick={() => setActiveKey(key)}
-                  onKeyDown={(event) => handleTabKeyDown(event, index)}
-                >
-                  {integrations[key].name}
-                </button>
-              ))}
-            </div>
-            <div className="code-panel" id="integration-panel" role="tabpanel" aria-labelledby={`integration-tab-${activeKey}`} tabIndex={0}>
-              <div className="code-top">
-                <span>{active.label}</span>
-                <CopyButton text={active.code} label="Copy" ariaLabel={`Copy the ${active.name} design example`} />
-              </div>
-              <pre><code>{active.code}</code></pre>
-              <p className="code-footnote">{active.note}</p>
-              <a className="text-link integration-guide" href={active.guide.href}>
-                {active.guide.label} <ArrowIcon size={14} />
-              </a>
-            </div>
+          <div className="availability-grid integration-status-grid" aria-label="Planned integration status">
+            <article className="availability-card">
+              <span>Common interface</span>
+              <strong>MCP-first · guide coming soon</strong>
+            </article>
+            <article className="availability-card">
+              <span>OpenClaw + Claude Code</span>
+              <strong>Guides planned · not verified</strong>
+            </article>
+            <article className="availability-card">
+              <span>CLI · Go SDK · Python</span>
+              <strong>Pre-release source only</strong>
+            </article>
           </div>
         </div>
       </div>

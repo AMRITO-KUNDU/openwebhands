@@ -9,15 +9,15 @@ npm install
 npm run dev
 ```
 
-Open the local URL printed by Next.js. Presentational sections live under `components/`. Product and Coming Soon copy lives in `data/siteContent.js`, on-page footer links in `data/siteLinks.js`, and illustrative integration snippets in `data/integrations.js`.
+Open the local URL printed by Next.js. Presentational sections live under `components/`. Product and Coming Soon copy lives in `data/siteContent.js`, on-page footer links in `data/siteLinks.js`, and the planned-integration status cards in `components/IntegrationsSection.jsx`.
 
 ## Product status and visual system
 
-The public page is a pre-release design preview. Keep the Coming Soon status, planned-versus-verified distinction, and absence of a launch date clear. Do not link visitors to private repository documents or present an illustrative snippet as a supported installation guide. Add client-specific instructions only after the named client/version has been tested.
+The public page is a pre-release design preview. Keep the Coming Soon status, planned-versus-verified distinction, and absence of a launch date clear. Do not link visitors to private repository documents or show executable setup instructions before the relevant client/version has been tested and released.
 
 The interface uses framed sections, pale blue-gray hairlines, orange headline highlights, original pixel-textured artwork, and locally hosted Inter typography. Shared responsive styles live in `styles/site.css`. The two original WebP illustrations are in `public/assets/`; the Inter webfont and its SIL Open Font License are in `public/fonts/`.
 
-The browser example is an explicitly labelled illustration, not a live browser session. Its observe/action/review tabs and integration-example tabs support keyboard navigation. The header includes desktop dropdowns and a mobile menu; copy controls report their result; FAQ disclosures use native HTML.
+The browser example is an explicitly labelled illustration, not a live browser session. Its observe/action/review tabs support keyboard navigation. The header includes desktop dropdowns and a mobile menu; FAQ disclosures use native HTML.
 
 ## Build and verify
 
@@ -26,7 +26,7 @@ npm run build
 python3 -m http.server 3000 --directory out
 ```
 
-The second command serves the actual production export. Check desktop and narrow phone widths for horizontal overflow, legible copy, loaded illustrations and fonts, and sticky-header anchor placement. Exercise the desktop dropdowns, mobile navigation, observe/action/review examples, integration tabs and their keyboard controls, copy buttons, and FAQ disclosures. A successful build alone does not verify browser interaction.
+The second command serves the actual production export. Check desktop and narrow phone widths for horizontal overflow, legible copy, loaded illustrations and fonts, and sticky-header anchor placement. Exercise the desktop dropdowns, mobile navigation, observe/action/review examples, project-status cards, and FAQ disclosures. A successful build alone does not verify browser interaction.
 
 The static export should include the canonical homepage metadata, `robots.txt`, and the one-page sitemap. Check `out/index.html`, `out/robots.txt`, and `out/sitemap.xml` after each production build.
 

@@ -235,20 +235,6 @@ p { margin-bottom: 18px; }
 .ways-copy h3 { margin: 18px 0; font-size: 25px; line-height: 1.15; letter-spacing: -.04em; }
 .ways-copy p { color: #67727f; font-size: 13px; }
 .ways-copy .text-link { margin-top: 15px; font-size: 14px; }
-.tool-content { min-width: 0; }
-.tool-tabs { display: flex; align-items: center; gap: 8px; padding: 17px 20px; border-bottom: 1px solid var(--line); overflow-x: auto; }
-.tool-tabs button { padding: 9px 17px; border: 0; border-radius: 0; background: #edf2f6; color: #5a7087; cursor: pointer; font: 600 12px/1.2 var(--sans); white-space: nowrap; }
-.tool-tabs button[aria-selected="true"] { background: #111; color: #fff; }
-.tool-tabs button:hover { background: #d7e5ef; color: #111; }
-.code-panel { min-width: 0; padding: 22px; }
-.code-top { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 15px; color: #718195; font: 9px/1.5 var(--mono); letter-spacing: .035em; }
-.code-top > span { min-width: 0; overflow-wrap: anywhere; }
-.copy-button { flex-shrink: 0; max-width: 55%; padding: 7px 10px; border: 1px solid #c4d1de; border-radius: 0; background: #fff; color: #34495e; cursor: pointer; font: 600 11px/1.35 var(--sans); white-space: normal; }
-.copy-button:hover { border-color: var(--orange); background: #fff0e8; color: #be400c; }
-.copy-button span { display: block; }
-pre { max-width: 100%; margin: 0; padding: 20px; overflow-x: auto; border: 1px solid #dbe4ec; background: #f5f8fb; color: #365574; font: 11px/1.8 var(--mono); tab-size: 2; }
-.code-footnote { margin: 13px 0 0; color: #738294; font-size: 11px; line-height: 1.6; }
-.integration-guide { margin-top: 11px; font-size: 12px; }
 .integration-disclaimer { margin: -30px 0 38px; padding: 14px 17px; border-left: 3px solid var(--orange); background: #fff6f0; color: #6b4c3d; font-size: 13px; line-height: 1.55; }
 
 .availability-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
@@ -472,13 +458,6 @@ pre { max-width: 100%; margin: 0; padding: 20px; overflow-x: auto; border: 1px s
   .ways-copy { padding: 25px 20px; }
   .ways-copy h3 { font-size: 24px; }
   .ways-copy p { font-size: 12px; }
-  .tool-tabs { gap: 6px; padding: 13px 12px; }
-  .tool-tabs button { padding: 9px 12px; font-size: 9px; }
-  .code-panel { padding: 17px 13px; }
-  .code-top { font-size: 7px; gap: 10px; }
-  .copy-button { padding: 5px 6px; font-size: 7px; }
-  pre { padding: 14px; font-size: 9px; line-height: 1.8; }
-  .code-footnote { font-size: 10px; }
   .availability-grid { grid-template-columns: 1fr; }
   .availability-card { min-height: 100px; padding: 16px; }
   .availability-card strong { font-size: 16px; }
