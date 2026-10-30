@@ -1,34 +1,32 @@
-const repositoryUrl = "https://github.com/AMRITO-KUNDU/openwebhands";
-
 export default function HeroSection() {
   return (
-    <section className="hero">
+    <section className="hero" aria-labelledby="hero-title">
       <div className="wrap hero-grid">
         <div className="hero-copy">
           <div className="eyebrow">Self-hosted browser I/O for agent harnesses</div>
-          <h1 className="display">
+          <h1 className="display" id="hero-title">
             Your agent has the plan.<br />
             <span className="second-line">Give it a browser.</span>
           </h1>
           <p className="lead">
-            OpenWebHands connects the agent you already run to a real Chrome or Chromium browser—on
-            infrastructure you control. Keep your model, planner, credentials, and control loop.
+            Connect the agent and control loop you already run to real Chrome or Chromium on infrastructure you manage.
+            OpenWebHands handles browser I/O; your harness decides what happens next.
           </p>
           <div className="hero-actions">
             <a className="button primary" href="#install">
-              Get started <span className="arrow">↗</span>
+              Install the binary <span className="arrow" aria-hidden="true">↗</span>
             </a>
             <a className="button" href="#connect">
-              Connect your harness <span className="arrow">↓</span>
+              Choose an interface <span className="arrow" aria-hidden="true">↓</span>
             </a>
           </div>
           <div className="hero-truth">
-            <span className="dash" />
-            <span>No built-in agent. No hosted browser account.</span>
+            <span className="dash" aria-hidden="true" />
+            <span>No built-in model. No hosted browser account.</span>
           </div>
         </div>
         <div className="hero-visual">
-          <span className="demo-label">ILLUSTRATIVE UI · NOT A LIVE SESSION</span>
+          <span className="demo-label">ILLUSTRATIVE FLOW · NOT A LIVE SESSION</span>
           <figure
             className="visual-plate"
             aria-label="Conceptual illustration of a page description, an action by accessible name, and a resulting state update."

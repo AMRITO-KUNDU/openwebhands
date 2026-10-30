@@ -3,6 +3,7 @@ const repositoryUrl = "https://github.com/AMRITO-KUNDU/openwebhands";
 export default function SiteHeader() {
   return (
     <>
+      <a className="skip-link" href="#top">Skip to content</a>
       <header className="site-header">
         <div className="wrap header-row">
           <a className="brand" href="#top" aria-label="OpenWebHands home">
@@ -10,8 +11,9 @@ export default function SiteHeader() {
             <b>openwebhands</b>
           </a>
           <nav className="nav-links" aria-label="Main navigation">
-            <a href="#why">Why this layer</a>
-            <a href="#how">How it works</a>
+            <a href="#how">How it fits</a>
+            <a href="#why">Page changes</a>
+            <a href="#capabilities">Capabilities</a>
             <a href="#connect">Connect</a>
             <a href="#proof">Evidence</a>
             <a href="#faq">FAQ</a>
@@ -21,7 +23,7 @@ export default function SiteHeader() {
               GitHub <span aria-hidden="true">↗</span>
             </a>
             <a className="button primary header-cta" href="#install">
-              Get started <span className="arrow">↗</span>
+              Get started <span className="arrow" aria-hidden="true">↗</span>
             </a>
           </div>
         </div>
