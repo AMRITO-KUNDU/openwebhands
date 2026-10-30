@@ -22,8 +22,8 @@ export default function HomePage() {
         <DeltaSection />
         <CapabilitiesSection />
         <IntegrationsSection />
-        <ProofSection />
         <InstallSection />
+        <ProofSection />
         <FaqSection />
         <ClosingSection />
       </main>

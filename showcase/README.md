@@ -9,16 +9,25 @@ npm install
 npm run dev
 ```
 
-Open the local URL printed by Next.js. Presentational sections live under `components/`. Keep reviewed page copy and repeatable content records in `data/siteContent.js`, canonical repository/documentation destinations and navigation in `data/siteLinks.js`, and integration examples in `data/integrations.js`. Prefer stable item IDs and explicit optional fields over array-position checks so content edits do not silently change behavior.
+Open the local URL printed by Next.js. Presentational sections live under `components/`. Keep reviewed page copy and repeatable content records in `data/siteContent.js`, canonical repository/documentation destinations in `data/siteLinks.js`, and integration examples in `data/integrations.js`.
+
+## Visual system and product boundary
+
+The interface uses white framed sections, pale blue-gray hairlines, orange headline highlights, black pill buttons, original pixel-textured artwork, and locally hosted Inter typography. Shared responsive styles live in `styles/site.css`. The two original WebP illustrations are in `public/assets/`; the Inter webfont and its SIL Open Font License are in `public/fonts/`.
+
+The browser example is an explicitly labelled illustration, not a live browser session. Its observe/action/review tabs and the four integration-example tabs support keyboard navigation. The header includes desktop dropdowns and a mobile menu; copy controls report their actual result; FAQ disclosures use native HTML.
+
+Keep OpenWebHands' scope explicit: it is a self-hosted browser-I/O layer, not an autonomous agent or hosted browser service. The external harness owns decisions. Preserve installation prerequisites, HTTP bearer-token requirements, and the measured benchmark's adjacent limitations when editing copy. Do not add customer endorsements or generalized performance claims without evidence.
 
 ## Build and verify
 
 ```bash
 npm run build
+python3 -m http.server 3000 --directory out
 ```
 
-Next.js writes the static export to `out/`. Check the page at desktop and narrow mobile widths after changing layout or copy; the header stays sticky and the page uses anchor navigation.
+The second command serves the actual production export. Check desktop and narrow phone widths for horizontal overflow, legible copy, loaded illustrations and fonts, and sticky-header anchor placement. Exercise the desktop dropdowns, mobile navigation, observe/action/review examples, all four integration tabs and their keyboard controls, copy buttons, and FAQ disclosures. A successful build alone does not verify browser interaction.
 
 ## Deploy with Vercel
 
-If you choose to deploy this showcase, set the Vercel project's **Root Directory** to `showcase` and use the Next.js framework preset. Vercel can then run the default install and build commands. The static export is configured in `next.config.mjs`.
+For an existing or new Vercel project, set **Root Directory** to `showcase` and use the Next.js framework preset. The default install and build commands work with the static-export configuration in `next.config.mjs`.

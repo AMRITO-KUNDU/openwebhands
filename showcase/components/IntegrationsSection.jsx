@@ -31,17 +31,33 @@ export default function IntegrationsSection() {
         <div className="section-head">
           <div>
             <div className="eyebrow section-kicker">One engine. Choose your interface.</div>
-            <h2 id="connect-title">Connect through the tools<br /><em>your harness already uses.</em></h2>
+            <h2 id="connect-title">One browser engine.<br /><em>Four ways to connect.</em></h2>
           </div>
           <p className="section-intro">
             Use MCP, the CLI, Go interfaces or the lightweight Python client. The browser capability stays in the layer you operate.
           </p>
         </div>
+        <div className="architecture" aria-label="Your harness chooses actions, OpenWebHands handles browser I/O, and Chrome or Chromium is the real browser">
+          <div className="architecture-node">
+            <span className="architecture-label">Your harness</span>
+            <strong>Model, planner, policies</strong>
+          </div>
+          <span className="architecture-connector" aria-hidden="true">→</span>
+          <div className="architecture-node focus">
+            <span className="architecture-label">OpenWebHands</span>
+            <strong>Self-hosted browser I/O</strong>
+          </div>
+          <span className="architecture-connector" aria-hidden="true">→</span>
+          <div className="architecture-node">
+            <span className="architecture-label">Chrome or Chromium</span>
+            <strong>Your real browser</strong>
+          </div>
+        </div>
         <div className="ways-grid">
           <div className="ways-copy">
             <div className="eyebrow section-kicker">Four ways to connect</div>
             <h3>One browser layer.<br />Your choice of interface.</h3>
-            <p>Pick the entry point that fits your stack. OpenWebHands returns browser results to your caller; it does not take over the agent's decision loop.</p>
+            <p>Pick the entry point that fits your stack. OpenWebHands returns browser results to your caller; it does not take over the agent&apos;s decision loop.</p>
             <a className="text-link" href={projectLinks.api} target="_blank" rel="noopener noreferrer">
               See the current MCP tool catalog <span aria-hidden="true">↗</span>
             </a>

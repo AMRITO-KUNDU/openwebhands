@@ -4,12 +4,10 @@ import { projectLinks } from "../data/siteLinks";
 export default function FaqSection() {
   return (
     <section className="section" id="faq" aria-labelledby="faq-title">
-      <div className="wrap">
-        <div className="section-head">
-          <div>
-            <div className="eyebrow section-kicker">Clear answers before you wire it in</div>
-            <h2 id="faq-title">Good questions.<br /><em>Plain answers.</em></h2>
-          </div>
+      <div className="wrap faq-grid">
+        <div className="faq-heading">
+          <div className="eyebrow section-kicker">Clear answers before you wire it in</div>
+          <h2 id="faq-title">A few things<br /><em>worth knowing.</em></h2>
         </div>
         <div className="faq-list">
           {faqItems.map((item) => (

@@ -6,21 +6,23 @@ export const siteDescription =
   "Connect an external agent harness to real Chrome or Chromium on infrastructure you manage. OpenWebHands handles browser I/O; your harness decides what happens next.";
 
 export const hero = {
-  eyebrow: "Self-hosted browser I/O for agent harnesses",
-  titleLead: "Your agent decides.",
-  titleAccent: "OpenWebHands handles the browser.",
+  eyebrow: "Self-hosted browser I/O · Open source",
+  titleLead: "Give your agent",
+  titleAccent: "hands for the web.",
   description:
-    "Connect the agent harness you already run to real Chrome or Chromium on infrastructure you manage. OpenWebHands describes pages and carries out requested browser actions; your harness chooses what happens next.",
-  primaryAction: "Read the quickstart",
-  secondaryAction: "See how it fits",
-  boundary: "No built-in agent. No hosted browser account.",
+    "OpenWebHands connects your harness to real Chrome or Chromium. Your agent decides. We handle the browser.",
+  primaryAction: "Start locally",
+  secondaryAction: "See how it works",
+  boundary: "Your infrastructure. Your decision loop. No built-in agent.",
 };
 
 export const projectFacts = [
-  { id: "engine", label: "01 / ENGINE", value: "Real Chrome or Chromium" },
-  { id: "interfaces", label: "02 / INTERFACES", value: "MCP · CLI · Go · Python client" },
-  { id: "ownership", label: "03 / OWNERSHIP", value: "Runs on infrastructure you manage" },
-  { id: "scope", label: "04 / SCOPE", value: "Browser I/O—not agent planning" },
+  { id: "mcp", label: "MCP", value: "Stdio + HTTP" },
+  { id: "cli", label: "CLI", value: "Shell + daemon" },
+  { id: "go", label: "Go", value: "Embeddable SDK" },
+  { id: "python", label: "Python", value: "Lightweight client" },
+  { id: "browser", label: "Chromium", value: "Real browser I/O" },
+  { id: "license", label: "Apache 2.0", value: "Open source" },
 ];
 
 export const flowStages = [
@@ -98,6 +100,18 @@ export const capabilityCards = [
     index: "06 / HAND OFF",
     title: "Bring a person in when needed",
     description: "Live view and handoff can help with supported challenges; human intervention is not guaranteed.",
+  },
+  {
+    id: "batches",
+    index: "07 / COMPOSE",
+    title: "Make steps composable",
+    description: "Send a typed action batch. Each step resolves against the current page and returns its result.",
+  },
+  {
+    id: "diagnose",
+    index: "08 / INSPECT",
+    title: "Inspect your browser runs",
+    description: "Use session recording, browser events, and device or network emulation in your own setup.",
   },
 ];
 
