@@ -333,3 +333,27 @@ details a { color: #d3d6fb; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; }
 }
+
+
+/* Square-corner treatment requested for interface controls and panels. */
+.button,
+.note-tag,
+.demo-label,
+.visual-plate,
+.window-state,
+.visual-action,
+.side-note,
+.delta-card,
+.flow-card,
+.flow-icon,
+.boundary-note,
+.ways-grid,
+.copy-button,
+pre,
+.capabilities,
+.proof-badges span,
+.install-box,
+.detail-chip,
+summary::after {
+  border-radius: 0;
+}
