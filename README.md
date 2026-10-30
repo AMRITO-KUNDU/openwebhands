@@ -4,101 +4,69 @@
 
 # OpenWebHands
 
-**Real browser access for the agents you already run.**
+**Coming soon — private pre-release development preview.**
 
-Connect an external agent harness to Chrome or Chromium on infrastructure you manage. OpenWebHands handles browser I/O; your harness keeps control of the model, policies, and next step.
+A self-hosted browser I/O layer is being built for agent harnesses you already use. The public source release and verified setup guides are planned; no launch date has been announced.
 
-[Get started](#get-started) · [How it works](#how-it-works) · [Integrations](#integrations) · [Documentation](#documentation) · [Source code](https://github.com/AMRITO-KUNDU/openwebhands)
+[How it works](#how-it-works) · [Integration direction](#integration-direction) · [Local development](#local-development) · [Documentation](#documentation)
 
-**Self-hosted · Open source · Apache-2.0**
+**Self-hosted by design · Apache-2.0 license file · not publicly released yet**
 
-<img src="assets/demo.gif" alt="OpenWebHands observing a page, acting on a requested control, and returning the page update" width="86%">
+<img src="assets/demo.gif" alt="Illustration of a browser interaction: observe a page, request an action, and review the update" width="86%">
 
 </div>
 
 ---
 
-## Browser I/O, not another agent
+## What OpenWebHands is being built to do
 
-OpenWebHands is a self-hosted browser layer for agent systems. It connects your harness to a real Chrome or Chromium session through MCP, a CLI, a Go SDK, or a lightweight Python client.
+OpenWebHands is intended to provide browser I/O between an external agent harness and Chrome or Chromium running in an environment you control. The harness keeps the model, policies, goal, and decision loop; OpenWebHands handles browser observation and the actions the harness requests.
 
-The boundary is deliberate: OpenWebHands observes pages and performs the browser actions your harness requests. It does not provide a model, plan a task, or decide what to do next.
+The product is not a hosted browser service or an autonomous agent. The diagrams and examples in this repository describe a pre-release design and are not a supported public installation guide.
 
 ## How it works
 
-1. **Observe.** Get a structured description of the page, including accessible names, roles, and states.
-2. **Act.** Request browser actions against the controls your harness has chosen. Ambiguous targets are not guessed.
-3. **Review.** The first observation describes the page; later observations report page-state changes for your harness to evaluate.
+1. **Observe.** Return a structured description of page controls, accessible names, roles, and states.
+2. **Act.** Carry out an action the harness explicitly requests. Ambiguous targets are not guessed.
+3. **Review.** Return page-state changes for the harness to evaluate before it chooses what to do next.
 
-OpenWebHands also supports common browser interactions such as navigation, forms, scrolling, keyboard input, hover, drag, file transfers, and tools a site exposes through WebMCP. Challenge answers can be handed to a person; authenticated HTTP tenants can also pause agent calls and operate accessible controls in the same workspace through `/takeover`. That remote panel is limited to named controls, expires after 15 minutes, and is not available to stdio-only sessions.
+## Integration direction
 
-## Get started
+The project is being designed around a small MCP-facing boundary, alongside source-level CLI, Go SDK, and Python client surfaces. That should let a compatible harness use the browser layer without adding its own model or decision loop.
 
-Install the published Linux binary:
+OpenClaw and Claude Code are planned integration targets, not verified or supported releases. Their setup guides will be published after the connection paths are tested against a release. See [Integration architecture](docs/INTEGRATIONS.md) for the intended boundary and current status, and [Plugin boundaries](docs/PLUGINS.md) for the separate, compile-time Go extension model.
 
-```bash
-curl -fsSL https://raw.githubusercontent.com/AMRITO-KUNDU/openwebhands/main/install.sh | sh
-```
+## Local development
 
-Initialize a private configuration, then start the MCP server:
+These commands are for an authorized source checkout, not a published binary install. Go 1.25.5 is required.
 
 ```bash
-openwebhands init
-openwebhands start
+go build -o ./openwebhands ./apps/cli
+./openwebhands --version
+python3 scripts/mcp-smoke.py ./openwebhands
 ```
 
-`init` generates the bearer token used by HTTP MCP. The server binds to loopback by default. Chrome or Chromium must be available on the machine running OpenWebHands. See the [deployment guide](docs/DEPLOYMENT.md) before exposing the server beyond loopback.
-
-## Use the CLI
-
-The CLI sends commands to a local daemon. Start it in one terminal and leave it running:
+The MCP smoke test checks the local stdio server initialization and tool listing; it does not require Chrome. `make check` runs the Go workspace build, vet, and tests. Browser-backed fixture testing is separate and requires Chromium:
 
 ```bash
-openwebhands serve
+make check
+make task-success
 ```
 
-Then, from a second terminal, open a page and issue browser commands:
-
-```bash
-openwebhands open https://example.com
-openwebhands look
-openwebhands click --target "Sign in"
-```
-
-## Integrations
-
-Choose the interface that fits your stack; each connects to the same browser layer.
-
-| Interface | Use it to |
-|---|---|
-| **MCP** | Connect an MCP-capable external harness over stdio or protected HTTP. |
-| **CLI** | Drive browser operations from a terminal, script, or agent tool. |
-| **Go SDK** | Embed the browser interfaces from the repository's Go workspace. |
-| **Python client** | Connect to the OpenWebHands binary from Python. |
-
-See the [quickstart](docs/HARNESS.md), [API reference](docs/API.md), [Go SDK guide](docs/GO_SDK.md), and [Python client guide](sdk/python/README.md) for setup details and examples.
-
-## Run it on your infrastructure
-
-OpenWebHands and Chrome or Chromium run in an environment you choose. No hosted browser account or model-provider API key is required. HTTP MCP requires a bearer token even on loopback; `openwebhands init` creates a private configuration with a token. The browser makes requests to the sites you direct it to, and optional integrations can have their own data flows.
-
-Read the [deployment guide](docs/DEPLOYMENT.md) and [production runbook](docs/RUNBOOK.md) before deploying beyond a local development environment.
-
-## Project status
-
-OpenWebHands is pre-1.0, and interfaces may evolve. Browser behavior depends on the site and the environment; validate your own workflows before relying on them in production.
+Interfaces may change before the public release. Validate your own workflows; do not rely on this preview in production.
 
 ## Documentation
 
-- [Deployment and configuration](docs/DEPLOYMENT.md)
+These are developer and design references for the pre-release source, not public product setup instructions:
+
+- [Integration architecture and target clients](docs/INTEGRATIONS.md)
+- [Plugin boundaries and lifecycle](docs/PLUGINS.md)
+- [Harness contract](docs/HARNESS.md)
 - [API reference](docs/API.md)
-- [Harness integration guide](docs/HARNESS.md)
-- [Production runbook](docs/RUNBOOK.md)
-- [Plugin architecture](docs/PLUGINS.md)
+- [Deployment design](docs/DEPLOYMENT.md)
+- [Operations runbook](docs/RUNBOOK.md)
 - [Development and testing](docs/DEVELOPMENT.md)
 
-## Contributing and license
+## Project status and license
 
-Contributions are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md), and report security issues using the process in [SECURITY.md](SECURITY.md).
-
-OpenWebHands is licensed under [Apache-2.0](LICENSE).
+The repository is not publicly released. The source release is planned, but timing and compatibility guarantees have not been announced. The repository contains an Apache-2.0 license file; public source availability will be announced separately.

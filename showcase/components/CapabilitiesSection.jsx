@@ -1,6 +1,4 @@
 import { capabilityCards } from "../data/siteContent";
-import { projectLinks } from "../data/siteLinks";
-import { ArrowIcon } from "./Icon";
 
 function CapabilityArt({ kind }) {
   const content = {
@@ -18,7 +16,7 @@ export default function CapabilitiesSection() {
       <div className="wrap">
         <div className="section-head">
           <h2 id="capabilities-title">The essentials for <em>real browser work.</em></h2>
-          <p>Structured observations and explicit actions, designed to fit the agent stack you already run.</p>
+          <p>These are the product behaviors being developed. Public API and setup documentation will follow with a tested release.</p>
         </div>
         <div className="capabilities">
           {capabilityCards.map((item) => (
@@ -26,9 +24,6 @@ export default function CapabilitiesSection() {
               <CapabilityArt kind={item.id} />
               <h3>{item.title}</h3>
               <p>{item.description}</p>
-              <a className="text-link" href={projectLinks.api} target="_blank" rel="noopener noreferrer" aria-label={`Explore the API for ${item.title.toLowerCase()}`}>
-                API details <ArrowIcon direction="external" size={14} />
-              </a>
             </article>
           ))}
         </div>

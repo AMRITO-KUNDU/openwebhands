@@ -1,26 +1,24 @@
-import { projectLinks } from "./siteLinks";
-
-export const siteTitle = "OpenWebHands — real browser access for AI agents";
-
+export const siteUrl = "https://openwebhands.vercel.app";
+export const siteTitle = "OpenWebHands — Self-hosted browser I/O for agents | Coming soon";
 export const siteDescription =
-  "Connect the agents you already run to Chrome or Chromium on infrastructure you control. OpenWebHands handles browser I/O while your harness stays in charge.";
+  "OpenWebHands is building a self-hosted Chrome and Chromium browser I/O layer for agent harnesses. OpenClaw, Claude Code, and other MCP integration guides are planned; public release timing has not been announced.";
 
 export const hero = {
-  eyebrow: "REAL BROWSER ACCESS · SELF-HOSTED",
+  eyebrow: "IN DEVELOPMENT · SELF-HOSTED BROWSER I/O",
   titleLead: "A real browser for",
   titleAccent: "the agents you run.",
   description:
-    "Connect your existing harness to Chrome or Chromium on infrastructure you control. OpenWebHands handles browser I/O; your harness stays in charge.",
-  primaryAction: "Install locally",
-  secondaryAction: "How it works",
-  boundary: "MCP · CLI · Go SDK · Python client",
+    "A self-hosted browser I/O layer designed to fit the agent stack you already use—not replace it. The public release and tested integration guides are still in development.",
+  primaryAction: "Coming soon",
+  secondaryAction: "Explore the integration design",
+  boundary: "Planned: MCP-first · OpenClaw · Claude Code · other harnesses",
 };
 
 export const projectFacts = [
-  { id: "browser", label: "Chrome / Chromium", value: "Real browser sessions" },
-  { id: "deployment", label: "Self-hosted", value: "Run on your infrastructure" },
-  { id: "protocol", label: "MCP + CLI", value: "Connect to your harness" },
-  { id: "libraries", label: "Go + Python", value: "Integrate with your stack" },
+  { id: "status", label: "Project status", value: "In development" },
+  { id: "integration", label: "Integration direction", value: "MCP-first" },
+  { id: "deployment", label: "Deployment model", value: "Self-hosted" },
+  { id: "release", label: "Public source release", value: "Planned" },
 ];
 
 export const capabilityCards = [
@@ -46,61 +44,61 @@ export const capabilityCards = [
   },
 ];
 
-export const install = {
-  eyebrow: "Start on infrastructure you control",
-  titleLead: "Install the browser layer.",
-  titleAccent: "Keep your harness in charge.",
+export const availability = {
+  eyebrow: "PROJECT STATUS",
+  titleLead: "Coming soon.",
+  titleAccent: "Built for the stack you already run.",
   description:
-    "Install the binary, initialize a private configuration, then connect through MCP, the CLI, Go, or Python.",
-  commandLabel: "LINUX INSTALL · THEN INITIALIZE",
-  commands: `# Install the published binary\ncurl -fsSL ${projectLinks.installScript} | sh\n\n# Create a private config, then start the server\nopenwebhands init\nopenwebhands start`,
-  details: [
-    { id: "browser", title: "Browser", text: "Chrome or Chromium on the machine running OpenWebHands" },
-    { id: "security", title: "HTTP MCP", text: "Bearer token required; loopback is the default bind" },
-    { id: "control", title: "Control", text: "Your harness chooses the model and next action" },
+    "OpenWebHands is still being built. We are simplifying local setup and validating the connector examples before a public release. No launch date has been announced.",
+  cards: [
+    { id: "release", title: "Public release", value: "Planned; date not announced" },
+    { id: "connectors", title: "OpenClaw + Claude Code", value: "Integration guides planned" },
+    { id: "local", title: "Local run and test", value: "Being simplified" },
   ],
-  safetyNote:
-    "OpenWebHands runs in the environment you choose. Review the deployment guide before exposing the HTTP server beyond loopback.",
+  note:
+    "The examples on this page explain the intended design; they are not a supported installation guide. There is no public waitlist or signup form yet.",
 };
 
 export const faqItems = [
   {
-    id: "agent",
+    id: "availability",
     initiallyOpen: true,
-    question: "Does OpenWebHands include an AI agent?",
+    question: "Can I install and use it now?",
     answer:
-      "No. It provides browser I/O for an external harness. Your system supplies the model, policies, and decision loop.",
+      "Not as a public release. The local setup and tested integration guides are still being refined. No release date has been announced.",
   },
   {
-    id: "browser-location",
-    question: "Where does the browser run?",
+    id: "agent",
+    question: "What is OpenWebHands meant to do?",
     answer:
-      "You run OpenWebHands and Chrome or Chromium in an environment you manage. There is no hosted browser service to sign up for.",
+      "It is being built as a self-hosted browser I/O layer for an external agent harness. The harness keeps the model, policies, and decision loop; OpenWebHands handles browser observation and requested actions.",
   },
   {
     id: "integrations",
-    question: "How can I connect my harness?",
+    question: "Which tools are planned?",
     answer:
-      "Choose MCP, the CLI, the Go SDK, or the Python client. The interface tabs link to setup guidance for each one.",
-    link: { label: "Read the harness guide", hrefKey: "quickstart" },
-    afterLink: " for the MCP control loop.",
+      "The integration direction is MCP-first, so the browser layer can fit into existing agent stacks. OpenClaw and Claude Code setup guides are planned, but are not published or verified as a public release yet.",
   },
   {
-    id: "http-security",
-    question: "How is the HTTP server protected?",
+    id: "browser-location",
+    question: "Where is the browser intended to run?",
     answer:
-      "HTTP MCP requires a bearer token, including on loopback. The openwebhands init command creates a private configuration and generates a token; the default bind is loopback.",
-    link: { label: "Read the deployment guide", hrefKey: "deployment" },
-    afterLink: " before exposing the server beyond loopback.",
+      "The design is self-hosted: OpenWebHands and Chrome or Chromium run in an environment you control. It is not a hosted browser service.",
+  },
+  {
+    id: "waitlist",
+    question: "Is there a launch date or waitlist?",
+    answer:
+      "No launch date or waitlist is published. This page will be updated when a tested release is ready.",
   },
 ];
 
 export const footerDescription =
-  "A self-hosted browser layer for the agent systems you already run. Apache-2.0.";
+  "A self-hosted browser I/O layer under active development. A public source release is planned.";
 
 export const closing = {
-  titleLead: "Give your agent a browser.",
-  titleAccent: "Keep control of the stack.",
-  primaryAction: "View the source",
-  secondaryAction: "Read the quickstart",
+  titleLead: "Keep the stack you already use.",
+  titleAccent: "Add browser I/O when it is ready.",
+  primaryAction: "Coming soon",
+  secondaryAction: "Explore planned integrations",
 };

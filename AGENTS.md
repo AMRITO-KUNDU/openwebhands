@@ -33,7 +33,7 @@ Resilience (waits, retries, re-resolution) is in scope; evasion is not.
 
 ## Build, test, vet
 
-The workspace root is a `go.work` over 24 modules. Two things behave differently
+The workspace root is a `go.work` over 25 modules. Two things behave differently
 from a normal single-module repo:
 
 ```bash
@@ -81,11 +81,11 @@ kernel/        the plugin interface, the dependency set, the event bus, the
 plugins/       one directory per capability:
   browser-cdp/   the rod/CDP browser, events, frames, emulation
   mapper-zerodom/       page → elements with stable refs; snapshot, read, find
-  action-*/             click, fill, form, navigate, wait, auth
+  action-*/             click, fill, form, navigate, auth
   dispatcher-default/   binds actions to a mapper; adds the delta
   observer-*/           events, metrics, network
   session-state/        cookies + storage
-  protocol-*/           mcp (stdio), http (Streamable), socket (CLI daemon), stdio
+  protocol-*/           mcp (stdio), http (Streamable), socket (CLI daemon)
 apps/cli/      the binary: config, wiring, CLI verbs, recipes
 sdk/           the embeddable Go library (package openwebhands)
 docs/          the constitution, design, API, runbook, audits

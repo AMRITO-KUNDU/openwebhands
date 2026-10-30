@@ -19,15 +19,15 @@ export default function SiteFooter() {
               <div className="footer-col" key={group.title}>
                 <h3>{group.title}</h3>
                 {group.links.map(({ label, href }) => (
-                  <a href={href} key={label} target={href.startsWith("#") ? undefined : "_blank"} rel={href.startsWith("#") ? undefined : "noopener noreferrer"}>{label}</a>
+                  <a href={href} key={label}>{label}</a>
                 ))}
               </div>
             ))}
           </div>
         </div>
         <div className="footer-bottom">
-          <span>OPENWEBHANDS · REAL BROWSER ACCESS</span>
-          <span>Self-hosted · Open source · Apache-2.0</span>
+          <span>OPENWEBHANDS · IN DEVELOPMENT</span>
+          <span>Public source release planned · no launch date announced</span>
         </div>
       </div>
     </footer>

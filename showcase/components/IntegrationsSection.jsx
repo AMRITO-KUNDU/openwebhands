@@ -3,7 +3,6 @@
 import { useState } from "react";
 import CopyButton from "./CopyButton";
 import { defaultIntegrationKey, integrations } from "../data/integrations";
-import { projectLinks } from "../data/siteLinks";
 import { ArrowIcon } from "./Icon";
 
 const tabKeys = Object.keys(integrations);
@@ -31,11 +30,12 @@ export default function IntegrationsSection() {
       <div className="wrap">
         <div className="section-head">
           <div>
-            <div className="eyebrow section-kicker">One browser layer. Four interfaces.</div>
+            <div className="eyebrow section-kicker">One browser layer. Flexible interfaces.</div>
             <h2 id="connect-title">Connect through the interface <em>your stack already uses.</em></h2>
           </div>
-          <p className="section-intro">Choose MCP, the CLI, Go, or Python. Your harness sends the action; OpenWebHands works with the browser you run.</p>
+          <p className="section-intro">An MCP-first boundary keeps the browser layer separate from the harness. The model, policies, and decision loop remain yours.</p>
         </div>
+        <p className="integration-disclaimer" role="note">Design preview only. These examples describe the intended integration shape; they are not supported public setup instructions. Verified OpenClaw, Claude Code, and other client guides are coming soon.</p>
         <div className="architecture" aria-label="Your harness sends actions to OpenWebHands, which controls Chrome or Chromium">
           <div className="architecture-node">
             <span className="architecture-label">Your harness</span>
@@ -54,15 +54,15 @@ export default function IntegrationsSection() {
         </div>
         <div className="ways-grid">
           <div className="ways-copy">
-            <div className="eyebrow section-kicker">Pick your integration</div>
+            <div className="eyebrow section-kicker">Integration direction</div>
             <h3>One engine.<br />Choose your interface.</h3>
-            <p>Use the entry point that fits your workflow. The agent loop stays with your harness.</p>
-            <a className="text-link" href={projectLinks.api} target="_blank" rel="noopener noreferrer">
-              Explore the API <ArrowIcon direction="external" size={14} />
+            <p>Connect through MCP, the CLI, Go, or Python when the public release is ready. Client-specific setup should stay outside the browser core.</p>
+            <a className="text-link" href="#availability">
+              Public setup guides coming soon <ArrowIcon size={14} />
             </a>
           </div>
           <div className="tool-content">
-            <div className="tool-tabs" role="tablist" aria-label="OpenWebHands integration examples">
+            <div className="tool-tabs" role="tablist" aria-label="Illustrative OpenWebHands integration examples">
               {tabKeys.map((key, index) => (
                 <button
                   id={`integration-tab-${key}`}
@@ -82,12 +82,12 @@ export default function IntegrationsSection() {
             <div className="code-panel" id="integration-panel" role="tabpanel" aria-labelledby={`integration-tab-${activeKey}`} tabIndex={0}>
               <div className="code-top">
                 <span>{active.label}</span>
-                <CopyButton text={active.code} label="Copy" ariaLabel={`Copy the ${active.name} example`} />
+                <CopyButton text={active.code} label="Copy" ariaLabel={`Copy the ${active.name} design example`} />
               </div>
               <pre><code>{active.code}</code></pre>
               <p className="code-footnote">{active.note}</p>
-              <a className="text-link integration-guide" href={active.guide.href} target="_blank" rel="noopener noreferrer">
-                {active.guide.label} <ArrowIcon direction="external" size={14} />
+              <a className="text-link integration-guide" href={active.guide.href}>
+                {active.guide.label} <ArrowIcon size={14} />
               </a>
             </div>
           </div>

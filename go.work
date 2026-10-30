@@ -12,7 +12,6 @@ use (
 	./plugins/action-navigate
 	./plugins/dispatcher-default
 	./plugins/extract-trafilatura
-	./plugins/action-wait
 	./plugins/browser-cdp
 	./plugins/captcha-solver
 	./plugins/mapper-zerodom
@@ -26,7 +25,6 @@ use (
 	./plugins/protocol-mcp
 	./plugins/protocol-http
 	./plugins/protocol-socket
-	./plugins/protocol-stdio
 	./plugins/record
 )
 

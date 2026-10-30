@@ -2,8 +2,6 @@
 
 import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
-import { hero } from "../data/siteContent";
-import { projectLinks } from "../data/siteLinks";
 import { ArrowIcon, ChevronIcon, MenuIcon } from "./Icon";
 
 const menus = [
@@ -17,21 +15,21 @@ const menus = [
     ],
   },
   {
-    id: "developers",
-    label: "Developers",
+    id: "integrations",
+    label: "Integrations",
     links: [
-      { label: "Integrations", description: "MCP, CLI, Go, and Python", href: "#connect" },
-      { label: "Quickstart", description: "Connect a harness and verify browser actions", href: projectLinks.quickstart },
-      { label: "API reference", description: "Explore the current interface", href: projectLinks.api },
+      { label: "Integration design", description: "MCP-first, built for existing stacks", href: "#connect" },
+      { label: "Availability", description: "Public release is coming soon", href: "#availability" },
+      { label: "Common questions", description: "Status and planned compatibility", href: "#faq" },
     ],
   },
   {
-    id: "resources",
-    label: "Resources",
+    id: "project",
+    label: "Project",
     links: [
-      { label: "Deployment guide", description: "Configuration and security", href: projectLinks.deployment },
-      { label: "Production runbook", description: "Operating your deployment", href: projectLinks.runbook },
-      { label: "FAQ", description: "Answers to common questions", href: "#faq" },
+      { label: "Coming soon", description: "No launch date has been announced", href: "#availability" },
+      { label: "Design principles", description: "Your harness stays in control", href: "#why" },
+      { label: "FAQ", description: "Availability and product scope", href: "#faq" },
     ],
   },
 ];
@@ -92,7 +90,7 @@ export default function SiteHeader() {
                     <a key={link.label} href={link.href} onClick={closeNavigation}>
                       <strong>
                         {link.label}
-                        <ArrowIcon direction={link.href.startsWith("#") ? "right" : "external"} size={14} />
+                        <ArrowIcon direction="right" size={14} />
                       </strong>
                       <span>{link.description}</span>
                     </a>
@@ -100,13 +98,10 @@ export default function SiteHeader() {
                 </div>
               </div>
             ))}
-            <a className="nav-docs" href={projectLinks.api} target="_blank" rel="noopener noreferrer">API reference</a>
+            <a className="nav-docs" href="#availability" onClick={closeNavigation}>Project status</a>
           </nav>
           <div className="header-actions">
-            <a className="header-github" href={projectLinks.repository} target="_blank" rel="noopener noreferrer">GitHub</a>
-            <a className="button primary header-cta" href="#install" onClick={closeNavigation}>
-              {hero.primaryAction} <ArrowIcon />
-            </a>
+            <span className="header-status" role="status">Coming soon</span>
             <button
               className="mobile-menu-button"
               type="button"

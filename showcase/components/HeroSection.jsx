@@ -23,8 +23,10 @@ export default function HeroSection() {
         </h1>
         <p className="lead">{hero.description}</p>
         <div className="hero-actions">
-          <a className="button primary" href="#install">{hero.primaryAction}<ArrowIcon /></a>
-          <a className="button secondary" href="#how">{hero.secondaryAction}<ArrowIcon /></a>
+          <span className="status-badge" role="status">{hero.primaryAction}</span>
+          <a className="button secondary" href="#connect">
+            {hero.secondaryAction}<ArrowIcon />
+          </a>
         </div>
         <p className="hero-truth">{hero.boundary}</p>
       </div>

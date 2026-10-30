@@ -1,5 +1,4 @@
 import { closing } from "../data/siteContent";
-import { projectLinks } from "../data/siteLinks";
 import { ArrowIcon } from "./Icon";
 
 export default function ClosingSection() {
@@ -7,13 +6,11 @@ export default function ClosingSection() {
     <section className="closing">
       <div className="wrap closing-row">
         <h2>{closing.titleLead}<br /><em>{closing.titleAccent}</em></h2>
-        <p className="closing-description">Self-hosted browser access for the agent system you already run.</p>
+        <p className="closing-description">OpenWebHands is in development. The public release and verified setup guides are coming soon.</p>
         <div className="closing-actions">
-          <a className="button primary" href={projectLinks.repository} target="_blank" rel="noopener noreferrer">
-            {closing.primaryAction} <ArrowIcon direction="external" />
-          </a>
-          <a className="button" href={projectLinks.quickstart} target="_blank" rel="noopener noreferrer">
-            {closing.secondaryAction} <ArrowIcon direction="external" />
+          <span className="status-badge" role="status">{closing.primaryAction}</span>
+          <a className="button" href="#connect">
+            {closing.secondaryAction} <ArrowIcon />
           </a>
         </div>
       </div>

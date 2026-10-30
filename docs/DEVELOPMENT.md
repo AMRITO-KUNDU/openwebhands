@@ -11,9 +11,9 @@ This guide points contributors to the commands and references that match the cur
 
 ## Set up and build
 
+The public source release is not available yet. These steps assume you already have an authorized checkout; run them from its repository root.
+
 ```bash
-git clone https://github.com/AMRITO-KUNDU/openwebhands.git
-cd openwebhands
 go build all
 go build -o openwebhands ./apps/cli
 ./openwebhands --version

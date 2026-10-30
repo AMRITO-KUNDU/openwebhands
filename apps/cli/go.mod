@@ -67,8 +67,6 @@ replace openwebhands/plugins/action-navigate => ../../plugins/action-navigate
 
 replace openwebhands/plugins/dispatcher-default => ../../plugins/dispatcher-default
 
-replace openwebhands/plugins/action-wait => ../../plugins/action-wait
-
 replace openwebhands/plugins/observer-network => ../../plugins/observer-network
 
 replace openwebhands/plugins/observer-events => ../../plugins/observer-events
@@ -86,8 +84,6 @@ replace openwebhands/plugins/protocol-mcp => ../../plugins/protocol-mcp
 replace openwebhands/plugins/protocol-http => ../../plugins/protocol-http
 
 replace openwebhands/plugins/protocol-socket => ../../plugins/protocol-socket
-
-replace openwebhands/plugins/protocol-stdio => ../../plugins/protocol-stdio
 
 replace openwebhands/plugins/record => ../../plugins/record
 

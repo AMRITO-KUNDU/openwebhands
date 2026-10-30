@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { projectLinks } from "../data/siteLinks";
 import { ArrowIcon } from "./Icon";
 
 const steps = [
@@ -74,7 +73,7 @@ export default function FlowSection() {
             <div className="demo-command"><span>{steps[active].label}</span><code><i aria-hidden="true">$</i> {steps[active].command}</code></div>
           </div>
         </div>
-        <p className="demo-footnote">Your harness decides what happens next. <a href={projectLinks.harness} target="_blank" rel="noopener noreferrer">Read the harness guide <ArrowIcon direction="external" size={13} /></a></p>
+        <p className="demo-footnote">Your harness decides what happens next. Public client integration guides are coming soon.</p>
       </div>
     </section>
   );

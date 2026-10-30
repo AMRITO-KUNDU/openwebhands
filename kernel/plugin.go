@@ -13,8 +13,9 @@ type Plugin interface {
 	Stop(ctx context.Context) error
 }
 
-// Dependencies is the dependency-injection surface handed to every plugin at
-// Init. Add a capability here and any plugin can consume it.
+// Dependencies is a shared wiring container for trusted in-process plugins.
+// It is not a sandbox or per-plugin permission boundary; expose only the
+// narrow contracts needed by each implementation.
 type Dependencies struct {
 	Browser    contracts.Browser
 	Mapper     contracts.PageMapper
