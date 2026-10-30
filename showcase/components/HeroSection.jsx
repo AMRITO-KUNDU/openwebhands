@@ -1,5 +1,6 @@
 import Image from "next/image";
 import { hero } from "../data/siteContent";
+import { ArrowIcon } from "./Icon";
 
 export default function HeroSection() {
   return (
@@ -22,8 +23,8 @@ export default function HeroSection() {
         </h1>
         <p className="lead">{hero.description}</p>
         <div className="hero-actions">
-          <a className="button primary" href="#install">{hero.primaryAction}<span aria-hidden="true">›</span></a>
-          <a className="button secondary" href="#how">{hero.secondaryAction}<span aria-hidden="true">↓</span></a>
+          <a className="button primary" href="#install">{hero.primaryAction}<ArrowIcon /></a>
+          <a className="button secondary" href="#how">{hero.secondaryAction}<ArrowIcon /></a>
         </div>
         <p className="hero-truth">{hero.boundary}</p>
       </div>

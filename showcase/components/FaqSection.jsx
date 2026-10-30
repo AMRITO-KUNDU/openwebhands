@@ -6,8 +6,8 @@ export default function FaqSection() {
     <section className="section" id="faq" aria-labelledby="faq-title">
       <div className="wrap faq-grid">
         <div className="faq-heading">
-          <div className="eyebrow section-kicker">Clear answers before you wire it in</div>
-          <h2 id="faq-title">A few things<br /><em>worth knowing.</em></h2>
+          <div className="eyebrow section-kicker">Before you get started</div>
+          <h2 id="faq-title">Common <em>questions.</em></h2>
         </div>
         <div className="faq-list">
           {faqItems.map((item) => (

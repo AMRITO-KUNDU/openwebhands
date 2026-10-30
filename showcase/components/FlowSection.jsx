@@ -2,11 +2,12 @@
 
 import { useState } from "react";
 import { projectLinks } from "../data/siteLinks";
+import { ArrowIcon } from "./Icon";
 
 const steps = [
-  { id: "observe", title: "Read the page", description: "Get a page description in reading order, with roles, states, and available actions. Give your harness useful structure—not another wall of HTML.", command: "openwebhands look", label: "FIRST LOOK · PAGE DESCRIPTION" },
-  { id: "act", title: "Request an action", description: "Target a control by its accessible name, in the page's original language. Ambiguous matches are refused rather than guessed.", command: 'openwebhands click --target "Continue"', label: "EXPLICIT ACTION · CHOSEN BY YOUR HARNESS" },
-  { id: "review", title: "See what changed", description: "After the first look, later observations report page-state changes. Your harness reviews the update and chooses what happens next.", command: "openwebhands look", label: "NEXT LOOK · PAGE-STATE UPDATE" },
+  { id: "observe", title: "Observe the page", description: "Get a structured description with accessible names, roles, and states.", command: "openwebhands look", label: "FIRST LOOK · PAGE DESCRIPTION" },
+  { id: "act", title: "Request an action", description: "Your harness selects the action and target. Ambiguous matches are not guessed.", command: 'openwebhands click --target "Continue"', label: "EXPLICIT ACTION · CHOSEN BY YOUR HARNESS" },
+  { id: "review", title: "Review the change", description: "See the page-state update; your harness decides what happens next.", command: "openwebhands look", label: "NEXT LOOK · PAGE-STATE UPDATE" },
 ];
 
 function BrowserDemo({ active }) {
@@ -14,7 +15,7 @@ function BrowserDemo({ active }) {
   return (
     <div className={`demo-scene scene-${steps[active].id}`} aria-hidden="true">
       <div className="demo-browser">
-        <div className="demo-browser-bar"><span className="browser-dots"><i /><i /><i /></span><span>example.test / account</span><span>↗</span></div>
+        <div className="demo-browser-bar"><span className="browser-dots"><i /><i /><i /></span><span>example.test / account</span><ArrowIcon direction="external" size={13} /></div>
         <div className="demo-browser-body">
           <aside className="demo-sidebar"><span className="demo-app-mark">a</span><span className="sidebar-line active" /><span className="sidebar-line" /><span className="sidebar-line short" /></aside>
           <div className="demo-account">
@@ -23,7 +24,7 @@ function BrowserDemo({ active }) {
             <p>{changed ? "Review your account information." : "Continue to the next page."}</p>
             <div className="demo-field"><small>E-mail</small><span>alex@example.test</span></div>
             <div className="demo-field"><small>Workspace</small><span>My workspace</span></div>
-            {changed ? <div className="demo-success"><span>✓</span> Page state updated</div> : <span className="demo-continue">Continue <span>→</span></span>}
+            {changed ? <div className="demo-success"><span>✓</span> Page state updated</div> : <span className="demo-continue">Continue <ArrowIcon size={12} /></span>}
           </div>
         </div>
       </div>
@@ -58,12 +59,12 @@ export default function FlowSection() {
   return (
     <section className="section demo-section frame" id="how" aria-labelledby="flow-title">
       <div className="wrap">
-        <div className="section-head"><h2 id="flow-title">See what a browser layer <em>can do.</em></h2><p>Read the page. Request an action. Review the change.</p></div>
+        <div className="section-head"><h2 id="flow-title">Observe. Act. <em>Review.</em></h2><p>A clear browser workflow, with the next decision left to your harness.</p></div>
         <div className="demo-layout">
           <div className="demo-tabs" role="tablist" aria-label="Browser interaction examples" aria-orientation="vertical">
             {steps.map((step, index) => (
               <button type="button" role="tab" id={`demo-tab-${step.id}`} aria-controls="browser-demo-panel" aria-selected={active === index} tabIndex={active === index ? 0 : -1} onClick={() => setActive(index)} onKeyDown={(event) => handleKeyDown(event, index)} key={step.id}>
-                <span className="demo-tab-number">0{index + 1}</span><strong>{step.title}</strong><span className="demo-tab-description">{step.description}</span><span className="demo-tab-link">VIEW EXAMPLE <span aria-hidden="true">▸</span></span>
+                <span className="demo-tab-number">0{index + 1}</span><strong>{step.title}</strong><span className="demo-tab-description">{step.description}</span><span className="demo-tab-link">View example <ArrowIcon size={13} /></span>
               </button>
             ))}
           </div>
@@ -73,7 +74,7 @@ export default function FlowSection() {
             <div className="demo-command"><span>{steps[active].label}</span><code><i aria-hidden="true">$</i> {steps[active].command}</code></div>
           </div>
         </div>
-        <p className="demo-footnote">Your harness owns the decision loop. OpenWebHands provides browser I/O. <a href={projectLinks.harness} target="_blank" rel="noopener noreferrer">Read the harness guide <span aria-hidden="true">↗</span></a></p>
+        <p className="demo-footnote">Your harness decides what happens next. <a href={projectLinks.harness} target="_blank" rel="noopener noreferrer">Read the harness guide <ArrowIcon direction="external" size={13} /></a></p>
       </div>
     </section>
   );

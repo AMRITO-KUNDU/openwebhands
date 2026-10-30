@@ -4,6 +4,7 @@ import { useState } from "react";
 import CopyButton from "./CopyButton";
 import { defaultIntegrationKey, integrations } from "../data/integrations";
 import { projectLinks } from "../data/siteLinks";
+import { ArrowIcon } from "./Icon";
 
 const tabKeys = Object.keys(integrations);
 
@@ -30,36 +31,34 @@ export default function IntegrationsSection() {
       <div className="wrap">
         <div className="section-head">
           <div>
-            <div className="eyebrow section-kicker">One engine. Choose your interface.</div>
-            <h2 id="connect-title">One browser engine.<br /><em>Four ways to connect.</em></h2>
+            <div className="eyebrow section-kicker">One browser layer. Four interfaces.</div>
+            <h2 id="connect-title">Connect through the interface <em>your stack already uses.</em></h2>
           </div>
-          <p className="section-intro">
-            Use MCP, the CLI, Go interfaces or the lightweight Python client. The browser capability stays in the layer you operate.
-          </p>
+          <p className="section-intro">Choose MCP, the CLI, Go, or Python. Your harness sends the action; OpenWebHands works with the browser you run.</p>
         </div>
-        <div className="architecture" aria-label="Your harness chooses actions, OpenWebHands handles browser I/O, and Chrome or Chromium is the real browser">
+        <div className="architecture" aria-label="Your harness sends actions to OpenWebHands, which controls Chrome or Chromium">
           <div className="architecture-node">
             <span className="architecture-label">Your harness</span>
-            <strong>Model, planner, policies</strong>
+            <strong>Model, policies, decisions</strong>
           </div>
-          <span className="architecture-connector" aria-hidden="true">→</span>
+          <ArrowIcon className="architecture-connector" />
           <div className="architecture-node focus">
             <span className="architecture-label">OpenWebHands</span>
             <strong>Self-hosted browser I/O</strong>
           </div>
-          <span className="architecture-connector" aria-hidden="true">→</span>
+          <ArrowIcon className="architecture-connector" />
           <div className="architecture-node">
             <span className="architecture-label">Chrome or Chromium</span>
-            <strong>Your real browser</strong>
+            <strong>The browser you run</strong>
           </div>
         </div>
         <div className="ways-grid">
           <div className="ways-copy">
-            <div className="eyebrow section-kicker">Four ways to connect</div>
-            <h3>One browser layer.<br />Your choice of interface.</h3>
-            <p>Pick the entry point that fits your stack. OpenWebHands returns browser results to your caller; it does not take over the agent&apos;s decision loop.</p>
+            <div className="eyebrow section-kicker">Pick your integration</div>
+            <h3>One engine.<br />Choose your interface.</h3>
+            <p>Use the entry point that fits your workflow. The agent loop stays with your harness.</p>
             <a className="text-link" href={projectLinks.api} target="_blank" rel="noopener noreferrer">
-              See the current MCP tool catalog <span aria-hidden="true">↗</span>
+              Explore the API <ArrowIcon direction="external" size={14} />
             </a>
           </div>
           <div className="tool-content">
@@ -83,7 +82,7 @@ export default function IntegrationsSection() {
             <div className="code-panel" id="integration-panel" role="tabpanel" aria-labelledby={`integration-tab-${activeKey}`} tabIndex={0}>
               <div className="code-top">
                 <span>{active.label}</span>
-                <CopyButton text={active.code} ariaLabel={`Copy the ${active.name} example`} />
+                <CopyButton text={active.code} label="Copy" ariaLabel={`Copy the ${active.name} example`} />
               </div>
               <pre><code>{active.code}</code></pre>
               <p className="code-footnote">{active.note}</p>

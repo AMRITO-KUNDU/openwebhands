@@ -1,24 +1,25 @@
 import CopyButton from "./CopyButton";
 import { install } from "../data/siteContent";
 import { projectLinks } from "../data/siteLinks";
+import { ArrowIcon } from "./Icon";
 
 const setupSteps = [
   {
     number: "01",
-    title: "Install the CLI",
-    description: "Install the binary on infrastructure you manage, then initialize its private configuration.",
+    title: "Install OpenWebHands",
+    description: "Install the binary in the environment where the browser will run.",
     art: "terminal",
   },
   {
     number: "02",
-    title: "Keep config private",
-    description: "Initialization writes a private config and generates the bearer token used to protect HTTP MCP.",
+    title: "Initialize configuration",
+    description: "Create a private config and generate a token for HTTP MCP.",
     art: "config",
   },
   {
     number: "03",
     title: "Connect your harness",
-    description: "Choose MCP, CLI, Go or the Python client and point it at the Chrome or Chromium browser you run.",
+    description: "Choose MCP, the CLI, Go, or Python and use your Chrome or Chromium browser.",
     art: "browser",
   },
 ];
@@ -72,20 +73,19 @@ export default function InstallSection() {
             </article>
           ))}
         </div>
-        <p className="setup-note">Illustrations are conceptual; use the exact commands and requirements below.</p>
         <div className="install-grid">
           <div className="install-copy">
             <div className="eyebrow section-kicker">{install.eyebrow}</div>
             <h3>Install locally.<br />Connect your harness.</h3>
-            <p className="section-intro">Chrome or Chromium must be available on the machine running OpenWebHands. The browser layer does not use a model-provider API key.</p>
+            <p className="section-intro">Chrome or Chromium must be available on the machine running OpenWebHands.</p>
             <a className="text-link" href={projectLinks.deployment} target="_blank" rel="noopener noreferrer">
-              See deployment and configuration choices <span aria-hidden="true">↗</span>
+              Review deployment options <ArrowIcon direction="external" size={14} />
             </a>
           </div>
           <div className="install-box">
             <div className="code-top">
               <span>{install.commandLabel}</span>
-              <CopyButton text={install.commands} label="COPY COMMANDS" ariaLabel="Copy the displayed install and startup commands" />
+              <CopyButton text={install.commands} label="Copy commands" ariaLabel="Copy the displayed install and startup commands" />
             </div>
             <pre><code>{install.commands}</code></pre>
             <div className="install-details">

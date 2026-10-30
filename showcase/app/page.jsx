@@ -5,7 +5,6 @@ import FlowSection from "../components/FlowSection";
 import DeltaSection from "../components/DeltaSection";
 import CapabilitiesSection from "../components/CapabilitiesSection";
 import IntegrationsSection from "../components/IntegrationsSection";
-import ProofSection from "../components/ProofSection";
 import InstallSection from "../components/InstallSection";
 import FaqSection from "../components/FaqSection";
 import ClosingSection from "../components/ClosingSection";
@@ -23,7 +22,6 @@ export default function HomePage() {
         <CapabilitiesSection />
         <IntegrationsSection />
         <InstallSection />
-        <ProofSection />
         <FaqSection />
         <ClosingSection />
       </main>

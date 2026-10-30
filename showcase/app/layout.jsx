@@ -11,7 +11,7 @@ export const metadata = {
     type: "website",
   },
   icons: {
-    icon: "/assets/logo.svg",
+    icon: "/assets/logo.png",
   },
 };
 

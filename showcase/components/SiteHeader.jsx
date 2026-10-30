@@ -3,33 +3,34 @@
 import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 import { projectLinks } from "../data/siteLinks";
+import { ArrowIcon, ChevronIcon, MenuIcon } from "./Icon";
 
 const menus = [
   {
-    id: "platform",
-    label: "Platform",
+    id: "product",
+    label: "Product",
     links: [
-      { label: "How it works", description: "Look, act, and review the change", href: "#how" },
-      { label: "The browser layer", description: "A clear boundary for your harness", href: "#why" },
-      { label: "Capabilities", description: "The tools behind a real browser session", href: "#capabilities" },
+      { label: "How it works", description: "Observe, act, and review", href: "#how" },
+      { label: "Capabilities", description: "Browser I/O for your harness", href: "#capabilities" },
+      { label: "Architecture", description: "A browser layer, not an agent", href: "#why" },
     ],
   },
   {
     id: "developers",
     label: "Developers",
     links: [
-      { label: "Connect your harness", description: "MCP, CLI, Go, and Python", href: "#connect" },
-      { label: "Quickstart", description: "Install and run it yourself", href: "#install" },
-      { label: "API reference", description: "Explore the current tool surface", href: projectLinks.api },
+      { label: "Integrations", description: "MCP, CLI, Go, and Python", href: "#connect" },
+      { label: "Quickstart", description: "Install and run it yourself", href: projectLinks.quickstart },
+      { label: "API reference", description: "Explore the current interface", href: projectLinks.api },
     ],
   },
   {
     id: "resources",
     label: "Resources",
     links: [
-      { label: "Evidence", description: "A measured snapshot, with its limits", href: "#proof" },
-      { label: "FAQ", description: "The useful details before you start", href: "#faq" },
-      { label: "Deployment guide", description: "Configuration and authentication", href: projectLinks.deployment },
+      { label: "Deployment guide", description: "Configuration and security", href: projectLinks.deployment },
+      { label: "Production runbook", description: "Operating your deployment", href: projectLinks.runbook },
+      { label: "FAQ", description: "Answers to common questions", href: "#faq" },
     ],
   },
 ];
@@ -69,7 +70,7 @@ export default function SiteHeader() {
       <header className="site-header" ref={headerRef} onKeyDown={handleEscape}>
         <div className="header-row wrap">
           <a className="brand" href="#top" aria-label="OpenWebHands home" onClick={closeNavigation}>
-            <Image src="/assets/logo.svg" alt="" width={38} height={38} unoptimized priority />
+            <Image src="/assets/logo.png" alt="" width={38} height={38} unoptimized priority />
             <b>OpenWebHands</b>
           </a>
           <nav className={`nav-links${mobileOpen ? " is-open" : ""}`} id="main-navigation" aria-label="Main navigation">
@@ -83,12 +84,15 @@ export default function SiteHeader() {
                   aria-controls={`nav-panel-${menu.id}`}
                   onClick={() => setOpenMenu(openMenu === menu.id ? null : menu.id)}
                 >
-                  {menu.label}<span className="nav-chevron" aria-hidden="true">⌄</span>
+                  {menu.label}<ChevronIcon open={openMenu === menu.id} />
                 </button>
                 <div className="nav-popover" id={`nav-panel-${menu.id}`} hidden={openMenu !== menu.id}>
                   {menu.links.map((link) => (
                     <a key={link.label} href={link.href} onClick={closeNavigation}>
-                      <strong>{link.label}<span aria-hidden="true">↗</span></strong>
+                      <strong>
+                        {link.label}
+                        <ArrowIcon direction={link.href.startsWith("#") ? "right" : "external"} size={14} />
+                      </strong>
                       <span>{link.description}</span>
                     </a>
                   ))}
@@ -99,7 +103,9 @@ export default function SiteHeader() {
           </nav>
           <div className="header-actions">
             <a className="header-github" href={projectLinks.repository} target="_blank" rel="noopener noreferrer">GitHub</a>
-            <a className="button primary header-cta" href="#install" onClick={closeNavigation}>Get started <span aria-hidden="true">›</span></a>
+            <a className="button primary header-cta" href="#install" onClick={closeNavigation}>
+              Start building <ArrowIcon />
+            </a>
             <button
               className="mobile-menu-button"
               type="button"
@@ -108,7 +114,9 @@ export default function SiteHeader() {
               aria-controls="main-navigation"
               aria-label={mobileOpen ? "Close navigation" : "Open navigation"}
               onClick={() => { setMobileOpen(!mobileOpen); setOpenMenu(null); }}
-            ><span aria-hidden="true">{mobileOpen ? "−" : "+"}</span></button>
+            >
+              <MenuIcon open={mobileOpen} />
+            </button>
           </div>
         </div>
       </header>
