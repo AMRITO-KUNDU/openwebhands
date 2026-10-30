@@ -78,9 +78,14 @@ export default function InstallSection() {
             <div className="eyebrow section-kicker">{install.eyebrow}</div>
             <h3>Install locally.<br />Connect your harness.</h3>
             <p className="section-intro">Chrome or Chromium must be available on the machine running OpenWebHands.</p>
-            <a className="text-link" href={projectLinks.deployment} target="_blank" rel="noopener noreferrer">
-              Review deployment options <ArrowIcon direction="external" size={14} />
-            </a>
+            <div className="install-resources">
+              <a className="text-link" href={projectLinks.installation} target="_blank" rel="noopener noreferrer">
+                Read installation instructions <ArrowIcon direction="external" size={14} />
+              </a>
+              <a className="text-link" href={projectLinks.deployment} target="_blank" rel="noopener noreferrer">
+                Review deployment options <ArrowIcon direction="external" size={14} />
+              </a>
+            </div>
           </div>
           <div className="install-box">
             <div className="code-top">

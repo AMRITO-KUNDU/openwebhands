@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
+import { hero } from "../data/siteContent";
 import { projectLinks } from "../data/siteLinks";
 import { ArrowIcon, ChevronIcon, MenuIcon } from "./Icon";
 
@@ -20,7 +21,7 @@ const menus = [
     label: "Developers",
     links: [
       { label: "Integrations", description: "MCP, CLI, Go, and Python", href: "#connect" },
-      { label: "Quickstart", description: "Install and run it yourself", href: projectLinks.quickstart },
+      { label: "Quickstart", description: "Connect a harness and verify browser actions", href: projectLinks.quickstart },
       { label: "API reference", description: "Explore the current interface", href: projectLinks.api },
     ],
   },
@@ -99,12 +100,12 @@ export default function SiteHeader() {
                 </div>
               </div>
             ))}
-            <a className="nav-docs" href={projectLinks.quickstart} target="_blank" rel="noopener noreferrer">Docs</a>
+            <a className="nav-docs" href={projectLinks.api} target="_blank" rel="noopener noreferrer">API reference</a>
           </nav>
           <div className="header-actions">
             <a className="header-github" href={projectLinks.repository} target="_blank" rel="noopener noreferrer">GitHub</a>
             <a className="button primary header-cta" href="#install" onClick={closeNavigation}>
-              Start building <ArrowIcon />
+              {hero.primaryAction} <ArrowIcon />
             </a>
             <button
               className="mobile-menu-button"

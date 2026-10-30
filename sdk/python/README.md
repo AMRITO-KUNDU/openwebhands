@@ -32,7 +32,7 @@ with BrowserClient("./openwebhands") as client:
 ## Notes
 
 - Build the binary first: `go build -o openwebhands ./apps/cli`.
-- The binary needs a running CDP endpoint (launch Chrome with `--remote-debugging-port`).
+- The binary defaults to launch mode and starts its own browser; Chrome or Chromium must be installed and available locally. To reuse an existing browser/login, set `BROWSER_LAUNCH_MODE=attach` and `CDP_URL` before running the client, and start Chrome with `--remote-debugging-port`.
 - Use visible names as they appear on the page, including non-English labels: `client.browser_click(target="次へ")`.
 - `browser_map()` remains as a compatibility alias for `browser_look()`; use `browser_look()` in new code.
 - This Python client connects over stdio, not Streamable HTTP.

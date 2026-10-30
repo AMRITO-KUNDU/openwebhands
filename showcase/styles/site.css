@@ -92,7 +92,7 @@ p { margin-bottom: 18px; }
 .display > span { padding: 1px 10px 5px; background: var(--orange); color: #fff; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
 .lead { max-width: 620px; margin: 0 auto; font-size: 20px; line-height: 1.35; font-weight: 530; letter-spacing: -.015em; text-wrap: balance; }
 .hero-actions { display: flex; justify-content: center; flex-wrap: wrap; gap: 10px; margin-top: 28px; }
-.hero-truth { max-width: 620px; margin: 17px auto 0; font: 10px/1.5 var(--mono); }
+.hero-truth { max-width: 620px; margin: 17px auto 0; font: 12px/1.5 var(--mono); }
 .signal-strip { padding: 44px 0 72px; }
 .signal-strip h2 { margin-bottom: 24px; font-size: 19px; line-height: 1.4; letter-spacing: -.025em; }
 .signal-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; margin: 0; padding: 0; list-style: none; }
@@ -100,7 +100,7 @@ p { margin-bottom: 18px; }
 .signal strong { font-size: 22px; font-weight: 600; letter-spacing: -.055em; }
 .signal:nth-child(3) strong { color: #007b9d; }
 .signal:nth-child(4) strong { color: #415b77; }
-.signal span { color: #777b80; font: 9px/1.4 var(--mono); }
+.signal span { color: #777b80; font: 11px/1.4 var(--mono); }
 
 /* The page examples are deliberately labelled, keyboard-accessible illustrations. */
 .demo-layout { display: grid; grid-template-columns: .34fr .66fr; gap: 25px; align-items: stretch; }
@@ -245,6 +245,8 @@ p { margin-bottom: 18px; }
 .copy-button span { display: block; }
 pre { max-width: 100%; margin: 0; padding: 20px; overflow-x: auto; border: 1px solid #dbe4ec; background: #f5f8fb; color: #365574; font: 11px/1.8 var(--mono); tab-size: 2; }
 .code-footnote { margin: 13px 0 0; color: #738294; font-size: 11px; line-height: 1.6; }
+.integration-guide { margin-top: 11px; font-size: 12px; }
+.install-resources { display: flex; flex-wrap: wrap; gap: 12px 20px; margin-top: 15px; }
 
 .setup-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; }
 .setup-card { min-width: 0; }
@@ -271,7 +273,7 @@ pre { max-width: 100%; margin: 0; padding: 20px; overflow-x: auto; border: 1px s
 .install-grid > * { min-width: 0; }
 .install-copy h2 { font-size: clamp(30px, 2.6vw, 38px); }
 .install-copy h3 { margin-bottom: 20px; font-size: 30px; line-height: 1.18; letter-spacing: -.035em; }
-.install-copy .text-link { margin-top: 15px; font-size: 14px; }
+.install-copy .text-link { font-size: 14px; }
 .install-box { padding: 22px; border: 1px solid var(--line); background: #f7f9fb; }
 .install-box pre { background: #fff; font-size: 10px; }
 .install-details { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 20px; }
@@ -423,13 +425,13 @@ pre { max-width: 100%; margin: 0; padding: 20px; overflow-x: auto; border: 1px s
   .hero-actions { margin-top: 23px; gap: 7px; }
   .hero-actions .button { min-height: 38px; padding: 9px 13px; font-size: 11px; gap: 7px; }
   .hero-actions .button .icon { width: 13px; height: 13px; }
-  .hero-truth { max-width: 290px; margin-top: 16px; font-size: 8px; line-height: 1.65; }
+  .hero-truth { max-width: 290px; margin-top: 16px; font-size: 11px; line-height: 1.55; }
   .signal-strip { padding: 30px 0 45px; }
   .signal-strip h2 { max-width: 300px; font-size: 17px; }
   .signal-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .signal { min-height: 81px; padding-inline: 4px; gap: 7px; }
   .signal strong { font-size: 14px; }
-  .signal span { font-size: 9px; }
+  .signal span { font-size: 12px; }
   .section { padding: 50px 0; }
   h2 { font-size: 29px; line-height: 1.17; }
   .section-head { margin-bottom: 32px; }

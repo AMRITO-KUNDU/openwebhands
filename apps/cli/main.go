@@ -51,7 +51,7 @@ type Config struct {
 	PinchTabURL string
 	Headless    bool
 	MetricsPort int
-	// Mode is "attach" (default) or "launch".
+	// Mode is "launch" (default) or "attach".
 	Mode string
 	// Proxy and UserAgent are optional; Proxy needs launch mode.
 	Proxy     string
@@ -92,7 +92,7 @@ func defaults() Config {
 	return Config{
 		BrowserMode: "chrome",
 		CDPURL:      "ws://127.0.0.1:9222",
-		PinchTabURL: "http://127.0.0.1:8080",
+		PinchTabURL: "",
 		Headless:    true,
 		MetricsPort: 9090,
 		Mode:        "launch",

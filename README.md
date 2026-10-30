@@ -49,7 +49,15 @@ openwebhands start
 
 `init` generates the bearer token used by HTTP MCP. The server binds to loopback by default. Chrome or Chromium must be available on the machine running OpenWebHands. See the [deployment guide](docs/DEPLOYMENT.md) before exposing the server beyond loopback.
 
-To use the CLI directly:
+## Use the CLI
+
+The CLI sends commands to a local daemon. Start it in one terminal and leave it running:
+
+```bash
+openwebhands serve
+```
+
+Then, from a second terminal, open a page and issue browser commands:
 
 ```bash
 openwebhands open https://example.com
@@ -65,10 +73,10 @@ Choose the interface that fits your stack; each connects to the same browser lay
 |---|---|
 | **MCP** | Connect an MCP-capable external harness over stdio or protected HTTP. |
 | **CLI** | Drive browser operations from a terminal, script, or agent tool. |
-| **Go SDK** | Embed the browser interfaces in a Go application. |
+| **Go SDK** | Embed the browser interfaces from the repository's Go workspace. |
 | **Python client** | Connect to the OpenWebHands binary from Python. |
 
-See the [quickstart](docs/HARNESS.md), [API reference](docs/API.md), and [Python client guide](sdk/python/README.md) for setup details and examples.
+See the [quickstart](docs/HARNESS.md), [API reference](docs/API.md), [Go SDK guide](docs/GO_SDK.md), and [Python client guide](sdk/python/README.md) for setup details and examples.
 
 ## Run it on your infrastructure
 

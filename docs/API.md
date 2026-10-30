@@ -52,7 +52,7 @@ For integrations, use an MCP SDK that supports the protocol version and transpor
 
 ## Go interfaces and embedded use
 
-The embeddable Go package lives under [`sdk/`](../sdk/). Shared interfaces and data types live under [`contracts/`](../contracts/), and plugin lifecycle/wiring lives under [`kernel/`](../kernel/). Go documentation is generated from those source packages; use their exported declarations as the signature reference.
+The embeddable Go package lives under [`sdk/`](../sdk/). Shared interfaces and data types live under [`contracts/`](../contracts/), and plugin lifecycle/wiring lives under [`kernel/`](../kernel/). The SDK is part of this repository's multi-module workspace and uses local sibling modules; see the [Go SDK guide](GO_SDK.md) for a runnable example and workspace details. Go documentation is generated from those source packages; use their exported declarations as the signature reference.
 
 The project is a multi-module Go workspace. From the repository root, build with:
 

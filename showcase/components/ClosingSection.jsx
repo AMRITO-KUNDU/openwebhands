@@ -12,7 +12,9 @@ export default function ClosingSection() {
           <a className="button primary" href={projectLinks.repository} target="_blank" rel="noopener noreferrer">
             {closing.primaryAction} <ArrowIcon direction="external" />
           </a>
-          <a className="button" href="#install">{closing.secondaryAction} <ArrowIcon /></a>
+          <a className="button" href={projectLinks.quickstart} target="_blank" rel="noopener noreferrer">
+            {closing.secondaryAction} <ArrowIcon direction="external" />
+          </a>
         </div>
       </div>
     </section>

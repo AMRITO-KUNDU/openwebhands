@@ -7,7 +7,7 @@ browser_mode: chrome              # the engine: Chrome/Chromium, driven over CDP
 # removed: it could not take a real screenshot and could not click, because
 # hit-testing needs a layout engine.
 cdp_url: ws://127.0.0.1:9222      # Chrome DevTools Protocol endpoint
-pinchtab_url: http://127.0.0.1:8080
+pinchtab_url: ""                  # optional; empty uses the built-in DOM mapper
 headless: true
 # launch = openwebhands starts and owns its own browser: no debug port to open, no
 # CDP_URL to copy, nothing to set up. It uses a browser already installed, and

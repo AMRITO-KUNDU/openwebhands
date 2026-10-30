@@ -1,23 +1,23 @@
-export const repositoryUrl = "https://github.com/AMRITO-KUNDU/openwebhands";
+export const repositorySlug = "AMRITO-KUNDU/openwebhands";
+export const repositoryBranch = "main";
+export const repositoryUrl = `https://github.com/${repositorySlug}`;
+const rawRepositoryUrl = `https://raw.githubusercontent.com/${repositorySlug}/${repositoryBranch}`;
 
 export const projectLinks = {
   repository: repositoryUrl,
-  installScript: "https://raw.githubusercontent.com/AMRITO-KUNDU/openwebhands/main/install.sh",
-  quickstart: `${repositoryUrl}/blob/main/README.md#get-started`,
-  api: `${repositoryUrl}/blob/main/docs/API.md`,
-  deployment: `${repositoryUrl}/blob/main/docs/DEPLOYMENT.md`,
-  harness: `${repositoryUrl}/blob/main/docs/HARNESS.md`,
-  runbook: `${repositoryUrl}/blob/main/docs/RUNBOOK.md`,
-  contributing: `${repositoryUrl}/blob/main/CONTRIBUTING.md`,
-  license: `${repositoryUrl}/blob/main/LICENSE`,
+  installScript: `${rawRepositoryUrl}/install.sh`,
+  installation: `${repositoryUrl}/blob/${repositoryBranch}/README.md#get-started`,
+  quickstart: `${repositoryUrl}/blob/${repositoryBranch}/docs/HARNESS.md`,
+  cliGuide: `${repositoryUrl}/blob/${repositoryBranch}/README.md#use-the-cli`,
+  goSdkGuide: `${repositoryUrl}/blob/${repositoryBranch}/docs/GO_SDK.md`,
+  pythonGuide: `${repositoryUrl}/blob/${repositoryBranch}/sdk/python/README.md`,
+  api: `${repositoryUrl}/blob/${repositoryBranch}/docs/API.md`,
+  deployment: `${repositoryUrl}/blob/${repositoryBranch}/docs/DEPLOYMENT.md`,
+  harness: `${repositoryUrl}/blob/${repositoryBranch}/docs/HARNESS.md`,
+  runbook: `${repositoryUrl}/blob/${repositoryBranch}/docs/RUNBOOK.md`,
+  contributing: `${repositoryUrl}/blob/${repositoryBranch}/CONTRIBUTING.md`,
+  license: `${repositoryUrl}/blob/${repositoryBranch}/LICENSE`,
 };
-
-export const navigationLinks = [
-  { id: "fit", label: "How it works", href: "#how" },
-  { id: "capabilities", label: "Capabilities", href: "#capabilities" },
-  { id: "connect", label: "Integrations", href: "#connect" },
-  { id: "install", label: "Get started", href: "#install" },
-];
 
 export const footerLinkGroups = [
   {

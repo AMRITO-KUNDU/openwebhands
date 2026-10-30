@@ -86,6 +86,9 @@ export default function IntegrationsSection() {
               </div>
               <pre><code>{active.code}</code></pre>
               <p className="code-footnote">{active.note}</p>
+              <a className="text-link integration-guide" href={active.guide.href} target="_blank" rel="noopener noreferrer">
+                {active.guide.label} <ArrowIcon direction="external" size={14} />
+              </a>
             </div>
           </div>
         </div>

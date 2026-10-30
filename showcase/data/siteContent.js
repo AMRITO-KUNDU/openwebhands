@@ -11,7 +11,7 @@ export const hero = {
   titleAccent: "the agents you run.",
   description:
     "Connect your existing harness to Chrome or Chromium on infrastructure you control. OpenWebHands handles browser I/O; your harness stays in charge.",
-  primaryAction: "Start building",
+  primaryAction: "Install locally",
   secondaryAction: "How it works",
   boundary: "MCP · CLI · Go SDK · Python client",
 };
@@ -81,8 +81,9 @@ export const faqItems = [
     id: "integrations",
     question: "How can I connect my harness?",
     answer:
-      "Use MCP, the CLI, the Go SDK, or the lightweight Python client. See the quickstart for setup examples.",
-    link: { label: "Open the quickstart", hrefKey: "quickstart" },
+      "Choose MCP, the CLI, the Go SDK, or the Python client. The interface tabs link to setup guidance for each one.",
+    link: { label: "Read the harness guide", hrefKey: "quickstart" },
+    afterLink: " for the MCP control loop.",
   },
   {
     id: "http-security",
@@ -101,5 +102,5 @@ export const closing = {
   titleLead: "Give your agent a browser.",
   titleAccent: "Keep control of the stack.",
   primaryAction: "View the source",
-  secondaryAction: "Start building",
+  secondaryAction: "Read the quickstart",
 };

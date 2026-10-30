@@ -122,6 +122,7 @@ environment.
 | Variable | Default | Meaning |
 |---|---|---|
 | `CDP_URL` | `ws://127.0.0.1:9222` | Where Chrome listens. |
+| `PINCHTAB_URL` | *(empty)* | Optional PinchTab mapper endpoint; empty uses the built-in DOM mapper. |
 | `OPENWEBHANDS_HTTP_TOKEN` | *(empty)* | Single-tenant bearer token for `/mcp`. **Set this**, or use the next row. |
 | `OPENWEBHANDS_TOKENS` | *(empty)* | `tok1:team-a,tok2:team-b` — many tenants on one daemon. Takes precedence over `OPENWEBHANDS_HTTP_TOKEN`. |
 | `OPENWEBHANDS_HTTP_FILE_ROOT` | `$XDG_CACHE_HOME/openwebhands/http-files` or the user's cache directory | Writable parent for per-tenant HTTP upload directories. |
@@ -132,7 +133,7 @@ environment.
 | `OPENWEBHANDS_WORKSPACE_IDLE_MINUTES` | `30` | Idle workspaces are freed and their tabs closed. |
 | `OPENWEBHANDS_MAX_REQUESTS_PER_MINUTE` | `600` (`0` = off) | Per-tenant token-bucket request limit; burst may reach the configured limit. |
 | `OPENWEBHANDS_MAX_CONCURRENT` | `20` (`0` = off) | Per-tenant requests in flight. |
-| `BROWSER_LAUNCH_MODE` | `attach` | `attach` to `CDP_URL`, or `launch` our own browser. |
+| `BROWSER_LAUNCH_MODE` | `launch` | `launch` an owned browser, or `attach` to the browser at `CDP_URL`. |
 | `PROXY_URL` | *(empty)* | Egress proxy (launch mode only). |
 | `USER_AGENT` | *(empty)* | Override the user agent. |
 | `HEADLESS` | `true` | Launch mode only. |

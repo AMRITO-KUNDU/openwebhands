@@ -6,7 +6,7 @@ export default function FaqSection() {
     <section className="section" id="faq" aria-labelledby="faq-title">
       <div className="wrap faq-grid">
         <div className="faq-heading">
-          <div className="eyebrow section-kicker">Before you get started</div>
+          <div className="eyebrow section-kicker">Installation and operations</div>
           <h2 id="faq-title">Common <em>questions.</em></h2>
         </div>
         <div className="faq-list">
