@@ -49,7 +49,7 @@ A batch executes only the steps the caller sent. It does not decide what to do n
 4. Inspect the returned delta and verify the outcome. If the page changed in an unexpected way, observe again rather than blindly retrying.
 5. Have your harness decide the next step.
 
-The default MCP profile provides 13 core browsing tools. Set `OPENWEBHANDS_TOOLS=all` to expose the complete tool surface; query `tools/list` for the exact schemas enabled by a server. See [API Reference](API.md) for the broader contracts and [Deployment Guide](DEPLOYMENT.md) for transports and authentication.
+The default MCP profile provides 15 core browsing tools, including tenant-scoped `browser_pause` and `browser_resume`. These controls work only over authenticated HTTP; stdio-only clients cannot open the tenant-bound remote takeover panel. The expanded profile adds `browser_run_record`, which returns an inline redacted before/action/after diff and caller-supplied check without persisting it. Set `OPENWEBHANDS_TOOLS=all` to expose the complete tool surface; query `tools/list` for the exact schemas enabled by a server. See [API Reference](API.md) for the contracts and [Deployment Guide](DEPLOYMENT.md) for transports and authentication.
 
 ## Tested boundary
 

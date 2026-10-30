@@ -10,12 +10,14 @@ sequence of real steps against real fixtures, and success is a deterministic
 signal the page itself sets (`window.__loggedIn`, a visible `#done`, and so on).
 
 It is not comparable to a WebVoyager number, and it does not claim to be. It is
-the framework's own success rate on the flows it exists to make reliable: log in,
-fill a multi-step form, submit, refuse an ambiguous click, act through inert
-paint, refuse a real cover, survive a re-render, open a new tab, extract a field.
+the framework's own repeatable success rate on authored browser flows: log in,
+fill a multi-step form, refuse and recover from ambiguity, survive a re-render,
+verify a redacted run record, and more. It reports verified completion and recovery
+separately; every attempt uses local fixtures, not a live website.
 
-    python3 scripts/task-success.py            # serves fixtures/ locally
-    OPENWEBHANDS_BIN=./openwebhands python3 scripts/task-success.py
+    python3 scripts/task-success.py            # 3 repeats; serves fixtures/ locally
+    WORKFLOW_REPEATS=1 TASK_ONLY=login python3 scripts/task-success.py
+    WORKFLOW_RESULTS_JSON=/tmp/results.json python3 scripts/task-success.py
 """
 import http.server, json, os, queue, socketserver, subprocess, sys, threading, time
 
@@ -49,7 +51,7 @@ class MCP:
         env = dict(os.environ)
         env.setdefault("OPENWEBHANDS_ALLOW_LOCALHOST", "true")
         # These authored regression flows intentionally exercise assertion,
-        # tabs and extraction tools outside the default 13-tool profile.
+        # tabs and extraction tools outside the default core-tool profile.
         env["OPENWEBHANDS_TOOLS"] = "all"
         self.p = subprocess.Popen([BIN], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                   stderr=subprocess.DEVNULL, text=True, bufsize=1, env=env)
@@ -94,14 +96,19 @@ class MCP:
         self.p.stdin.write(json.dumps({"jsonrpc": "2.0", "method": "notifications/initialized"}, ensure_ascii=False) + "\n")
         self.p.stdin.flush()
 
-    def call(self, tool, args=None):
-        """Return (text, is_error)."""
+    def call(self, tool, args=None, allow_error=False):
+        """Return text and error status; fail a workflow on unexpected tool errors."""
         r = self._rpc("tools/call", {"name": tool, "arguments": args or {}})
         if not r or "result" not in r:
-            return "", True
+            if allow_error:
+                return "", True
+            raise RuntimeError(f"{tool} returned no MCP result")
         res = r["result"]
         txt = "\n".join(c.get("text", "") for c in res.get("content", []) if c.get("type") == "text")
-        return txt, bool(res.get("isError"))
+        is_error = bool(res.get("isError"))
+        if is_error and not allow_error:
+            raise RuntimeError(f"{tool} failed: {txt[:240]}")
+        return txt, is_error
 
     def close(self):
         try:
@@ -208,7 +215,7 @@ def t_quiz(m):
 
 def t_ambiguous_refused(m):
     m.call("browser_navigate", {"url": f"{BASE}/ambiguous.html"})
-    txt, err = m.call("browser_click", {"target": "Submit"})
+    txt, err = m.call("browser_click", {"target": "Submit"}, allow_error=True)
     # Two buttons say "Submit". The right outcome is a refusal, not a coin flip.
     txt2, _ = m.call("browser_assert", {"condition": "window.__submitted === undefined"})
     refused = err or "ambig" in txt.lower() or "more than one" in txt.lower() or "refus" in txt.lower()
@@ -224,7 +231,7 @@ def t_occlusion_inert(m):
 
 def t_occlusion_real(m):
     m.call("browser_navigate", {"url": f"{BASE}/occluded.html"})
-    txt, err = m.call("browser_click", {"target": "Blocked"})
+    txt, err = m.call("browser_click", {"target": "Blocked"}, allow_error=True)
     txt2, _ = m.call("browser_assert", {"condition": "window.__blockedClicked === undefined"})
     refused = err or "cover" in txt.lower() or "block" in txt.lower() or "refus" in txt.lower()
     return (refused and "PASS" in txt2), "refuse a button under a real cover"
@@ -232,11 +239,15 @@ def t_occlusion_real(m):
 
 def t_rerender_heal(m):
     m.call("browser_navigate", {"url": f"{BASE}/rerender.html"})
-    m.call("browser_look")
+    found, _ = m.call("browser_find", {"query": "Continue"})
+    ref = found.split("]", 1)[0].strip().lstrip("[") if "]" in found else ""
+    if not ref:
+        return False, "could not capture the pre-render Continue handle"
     m.call("browser_click", {"target": "Shuffle"})
-    m.call("browser_click", {"target": "Continue"})
+    clicked, click_err = m.call("browser_click", {"handle": ref})
     txt, _ = m.call("browser_assert", {"condition": "window.__continued === true"})
-    return ("PASS" in txt), "act on a button whose handle died in a re-render"
+    recovered = "re-found" in clicked.lower()
+    return (not click_err and recovered and "PASS" in txt), "stale handle is re-found after re-render and page state is verified"
 
 
 def t_new_tab(m):
@@ -256,48 +267,160 @@ def t_extract(m):
     return ("zoe@example.com" in txt and "Sign in" in txt), "deterministic extract by CSS selector"
 
 
+def t_batch_recovery(m):
+    m.call("browser_navigate", {"url": f"{BASE}/ambiguous.html"})
+    refused = m._rpc("tools/call", {"name": "browser_act", "arguments": {
+        "steps": [{"action": "click", "target": "Submit"}]
+    }})
+    result = (refused or {}).get("result", {})
+    state = result.get("structuredContent", {})
+    unchanged, _ = m.call("browser_assert", {"condition": "window.__submitted === undefined"})
+    if result.get("isError") or state.get("status") != "stopped" or state.get("steps_completed") != 0:
+        return False, "ambiguous action was not safely stopped before recovery"
+    objects, _ = m.call("browser_objects", {"targets_only": True})
+    page = json.loads(objects)
+    target = next((node for node in page.get("nodes", [])
+                   if node.get("role") == "button" and node.get("name") == "Submit"
+                   and "Newsletter" in node.get("attrs", {}).get("context", "")), None)
+    if not target or not target.get("handle"):
+        return False, "could not identify the newsletter Submit by its form context"
+    clicked, click_err = m.call("browser_click", {"handle": target["handle"]})
+    verified, _ = m.call("browser_assert", {"condition": "window.__submitted === 'newsletter'"})
+    ok = "PASS" in unchanged and not click_err and "PASS" in verified
+    return ok, "ambiguity refused, caller chose Newsletter by context, and final page state was verified"
+
+
+def t_run_record(m):
+    m.call("browser_navigate", {"url": f"{BASE}/login.html"})
+    email = "run-record-email-sentinel@example.test"
+    password = "run-record-password-sentinel"
+    condition = "window.__loggedIn === true && document.title !== 'run-record-condition-sentinel'"
+    reply = m._rpc("tools/call", {"name": "browser_run_record", "arguments": {
+        "steps": [
+            {"action": "fill", "target": "Email", "value": email},
+            {"action": "fill", "target": "Password", "value": password},
+            {"action": "click", "target": "Sign in"},
+        ],
+        "condition": condition,
+    }})
+    result = (reply or {}).get("result", {})
+    record = result.get("structuredContent", {})
+    body = json.dumps(record, ensure_ascii=False)
+    if result.get("isError"):
+        return False, "run-record tool returned an MCP error"
+    if any(secret in body for secret in (email, password, "run-record-condition-sentinel")):
+        return False, "run record exposed an action value or assertion source"
+    changed = record.get("diff", {}).get("changed", [])
+    ok = (
+        record.get("version") == 1 and record.get("status") == "PASS"
+        and record.get("check", {}).get("status") == "PASS"
+        and len(record.get("actions", [])) == 3
+        and len(record.get("action_results", [])) == 3
+        and record.get("before", {}).get("url", "").endswith("/login.html")
+        and bool(record.get("after", {}).get("targets"))
+        and any("value_changed" in change.get("fields", []) for change in changed)
+        and len(record.get("digest_sha256", "")) == 64
+    )
+    return ok, "versioned before/action/after diff/check record, redaction, and digest verified"
+
+
 TASKS = [
     ("login", t_login),
     ("wizard (multi-step)", t_wizard),
     ("multilingual batch (Japanese)", t_multilingual_batch),
     ("batch ambiguity refused", t_batch_ambiguity),
+    ("ambiguity then explicit recovery", t_batch_recovery),
     ("quiz (choose + submit)", t_quiz),
     ("ambiguous target refused", t_ambiguous_refused),
     ("act through inert paint", t_occlusion_inert),
     ("refuse a real cover", t_occlusion_real),
     ("survive a re-render", t_rerender_heal),
     ("extract by selector", t_extract),
+    ("verifiable run record", t_run_record),
     ("open a new tab", t_new_tab),
 ]
 
+RECOVERY_TASKS = {"ambiguity then explicit recovery", "survive a re-render"}
+
 
 def main():
-    m = MCP()
     try:
-        m.init()
-        only = os.environ.get("TASK_ONLY", "").strip().lower()
-        tasks = [(name, fn) for name, fn in TASKS if not only or only in name.lower()]
-        if not tasks:
-            print(f"no task name contains TASK_ONLY={only!r}")
-            return 2
-        passed = 0
-        print(f"openwebhands task-success suite — {len(tasks)} authored tasks against fixtures\n")
-        for name, fn in tasks:
+        repeats = int(os.environ.get("WORKFLOW_REPEATS", "3"))
+    except ValueError:
+        print("WORKFLOW_REPEATS must be an integer between 1 and 20")
+        return 2
+    if repeats < 1 or repeats > 20:
+        print("WORKFLOW_REPEATS must be between 1 and 20")
+        return 2
+    only = os.environ.get("TASK_ONLY", "").strip().lower()
+    tasks = [(name, fn) for name, fn in TASKS if not only or only in name.lower()]
+    if not tasks:
+        print(f"no task name contains TASK_ONLY={only!r}")
+        return 2
+
+    attempts = []
+    print(f"openwebhands workflow suite — {len(tasks)} authored tasks × {repeats} repeats against local fixtures")
+    print("Each repeat starts a new MCP process/tab; tasks share that tab within the repeat. Browser-profile cookies are not isolated by this harness.\n")
+    try:
+        for repeat in range(1, repeats + 1):
+            m = MCP()
             try:
-                ok, detail = fn(m)
-            except Exception as e:
-                ok, detail = False, f"error: {type(e).__name__}: {e}"
-            passed += ok
-            print(f"  [{'PASS' if ok else 'FAIL'}] {name:28s} {detail}")
-        pct = 100 * passed / len(tasks)
-        print(f"\n{passed}/{len(tasks)} tasks passed ({pct:.0f}%)")
-        print("Authored deterministic flows — not a WebVoyager-style LLM benchmark.")
-        return 0 if passed == len(tasks) else 1
+                m.init()
+                print(f"Repeat {repeat}/{repeats}")
+                for name, fn in tasks:
+                    started = time.monotonic()
+                    try:
+                        ok, detail = fn(m)
+                    except Exception as e:
+                        ok, detail = False, f"error: {type(e).__name__}: {e}"
+                    elapsed = time.monotonic() - started
+                    recovery = name in RECOVERY_TASKS
+                    attempts.append({
+                        "task": name,
+                        "repeat": repeat,
+                        "verified_completion": bool(ok),
+                        "elapsed_seconds": round(elapsed, 3),
+                        "recovery_attempt": recovery,
+                        "recovery_succeeded": bool(ok) if recovery else None,
+                        "failure_class": None if ok else "workflow_or_verification_failure",
+                        "detail": detail,
+                    })
+                    print(f"  [{'PASS' if ok else 'FAIL'}] {name:34s} {elapsed:6.2f}s  {detail}")
+            finally:
+                m.close()
+
+        completed = sum(1 for row in attempts if row["verified_completion"])
+        recovery_rows = [row for row in attempts if row["recovery_attempt"]]
+        recovery_passed = sum(1 for row in recovery_rows if row["recovery_succeeded"])
+        summary = {
+            "repeats": repeats,
+            "tasks_per_repeat": len(tasks),
+            "attempted": len(attempts),
+            "verified_completed": completed,
+            "completion_rate": completed / len(attempts) if attempts else 0,
+            "recovery_attempts": len(recovery_rows),
+            "recovery_succeeded": recovery_passed,
+            "recovery_rate": recovery_passed / len(recovery_rows) if recovery_rows else None,
+            "environment": "local fixture pages; new MCP process/tab per repeat; tasks share a tab within a repeat; browser-profile cookies are not isolated",
+        }
+        print(f"\nVerified completion: {completed}/{len(attempts)} ({100 * summary['completion_rate']:.0f}%)")
+        if recovery_rows:
+            print(f"Recovery workflows: {recovery_passed}/{len(recovery_rows)} ({100 * summary['recovery_rate']:.0f}%)")
+        print("Authored deterministic browser flows — not a live-site or WebVoyager-style LLM benchmark.")
+        output = {"summary": summary, "attempts": attempts}
+        rendered = json.dumps(output, ensure_ascii=False, indent=2)
+        results_path = os.environ.get("WORKFLOW_RESULTS_JSON", "").strip()
+        if results_path:
+            parent = os.path.dirname(os.path.abspath(results_path))
+            os.makedirs(parent, exist_ok=True)
+            with open(results_path, "w", encoding="utf-8") as f:
+                f.write(rendered + "\n")
+            print(f"Machine-readable results: {results_path}")
+        print("\nRESULTS_JSON=" + json.dumps(output, ensure_ascii=False, separators=(",", ":")))
+        return 0 if completed == len(attempts) else 1
     except Exception as e:
         print(f"could not start {BIN}: {e}")
         return 1
-    finally:
-        m.close()
 
 
 if __name__ == "__main__":

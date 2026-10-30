@@ -147,9 +147,14 @@ func (h *Protocol) Start(ctx context.Context) error {
 	mux := http.NewServeMux()
 	mux.Handle(h.cfg.Path, h.limitMCPBody(handler))
 	mux.HandleFunc("/healthz", h.handleHealth)
-	mux.HandleFunc("/readyz", h.handleReady)
-	mux.HandleFunc("/live", h.handleLive)
-	// The ask endpoints are how a person answers the agent. There is one ask and
+		mux.HandleFunc("/readyz", h.handleReady)
+		mux.HandleFunc("/live", h.handleLive)
+		mux.HandleFunc("/takeover", h.handleTakeoverPage)
+		mux.HandleFunc("/takeover/state", h.handleTakeoverState)
+		mux.HandleFunc("/takeover/start", h.handleTakeoverStart)
+		mux.HandleFunc("/takeover/action", h.handleTakeoverAction)
+		mux.HandleFunc("/takeover/end", h.handleTakeoverEnd)
+		// The ask endpoints are how a person answers the agent. There is one ask and
 	// one box, whatever the page wants — a code to scan, a code to type, a
 	// challenge, an approval. A person looking at a live view does not care which
 	// kind it is, so the page does not make them choose.
@@ -596,7 +601,7 @@ func (h *Protocol) withAuth(next http.Handler) http.Handler {
 		// Browser views cannot send Authorization headers from <img> and fetch
 		// elements, so their token may be supplied in the query string. Such URLs
 		// remain sensitive; responses suppress referrers.
-		queryTokenAllowed := (r.Method == http.MethodGet && (r.URL.Path == "/live" || r.URL.Path == "/" || r.URL.Path == "/ask" || r.URL.Path == "/ask.png" || r.URL.Path == "/replay" || strings.HasPrefix(r.URL.Path, "/replay/"))) || (r.Method == http.MethodPost && r.URL.Path == "/answer")
+		queryTokenAllowed := (r.Method == http.MethodGet && (r.URL.Path == "/live" || r.URL.Path == "/" || r.URL.Path == "/ask" || r.URL.Path == "/ask.png" || r.URL.Path == "/takeover" || r.URL.Path == "/takeover/state" || r.URL.Path == "/replay" || strings.HasPrefix(r.URL.Path, "/replay/"))) || (r.Method == http.MethodPost && r.URL.Path == "/answer")
 		tenant, ok := "", false
 		if queryTokenAllowed {
 			tenant, ok = h.tenantFor(r.URL.Query().Get("token"))

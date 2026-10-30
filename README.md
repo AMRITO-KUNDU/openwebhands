@@ -30,7 +30,7 @@ The boundary is deliberate: OpenWebHands observes pages and performs the browser
 2. **Act.** Request browser actions against the controls your harness has chosen. Ambiguous targets are not guessed.
 3. **Review.** The first observation describes the page; later observations report page-state changes for your harness to evaluate.
 
-OpenWebHands also supports common browser interactions such as navigation, forms, scrolling, keyboard input, hover, drag, file transfers, and tools a site exposes through WebMCP. Some challenge flows can be handed to a person with a live view; support is limited and not guaranteed.
+OpenWebHands also supports common browser interactions such as navigation, forms, scrolling, keyboard input, hover, drag, file transfers, and tools a site exposes through WebMCP. Challenge answers can be handed to a person; authenticated HTTP tenants can also pause agent calls and operate accessible controls in the same workspace through `/takeover`. That remote panel is limited to named controls, expires after 15 minutes, and is not available to stdio-only sessions.
 
 ## Get started
 

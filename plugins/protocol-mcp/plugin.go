@@ -185,6 +185,11 @@ var coreTools = map[string]bool{
 	"browser_ask": true,
 }
 
+func init() {
+	coreTools["browser_pause"] = true
+	coreTools["browser_resume"] = true
+}
+
 // allToolsEnabled reports whether the full surface was asked for.
 func allToolsEnabled() bool {
 	v := strings.ToLower(strings.TrimSpace(os.Getenv("OPENWEBHANDS_TOOLS")))
@@ -204,14 +209,37 @@ func (p *MCPProtocol) buildServer() *mcp.Server {
 	//
 	// Every tool here is the smallest set that can complete a real navigation
 	// task: see the page, act on it, wait for it, and read it.
-	addTool := func(t *mcp.Tool, h mcp.ToolHandler) { s.AddTool(t, h) }
+	registerTool := func(t *mcp.Tool, h mcp.ToolHandler) {
+		wrapped := func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+			// Pause/resume are the control plane and must remain callable while the
+			// workspace is paused. Every other tenant tool call takes a short lease,
+			// preventing new automation from racing a human takeover action.
+			if t.Name != "browser_pause" && t.Name != "browser_resume" {
+				owner := ""
+				if tenant := contracts.ClientID(ctx); tenant != "" {
+					owner = contracts.TenantWorkspaceKey(tenant)
+				}
+				release, err := contracts.BeginBrowserAction(owner)
+				if err != nil {
+					return nil, err
+				}
+				defer release()
+			}
+			return h(ctx, req)
+		}
+		s.AddTool(t, wrapped)
+	}
+	addTool := registerTool
 	if !allToolsEnabled() {
 		addTool = func(t *mcp.Tool, h mcp.ToolHandler) {
 			if coreTools[t.Name] {
-				s.AddTool(t, h)
+				registerTool(t, h)
 			}
 		}
 	}
+
+	p.addControlTools(addTool)
+	p.addRunRecordTool(addTool)
 
 	// browser_fill
 	addTool(tool("browser_fill", "Type into a field. Prefer `target` — use the field's accessible name as shown on the page, in its original language and script. The framework finds it, so there is no ref to remember. `handle` is also accepted.", str("target", "The field's accessible name as shown on the page, in its original language and script"), str("handle", "Element handle from browser_look or browser_map"), req("value", "Text to fill into the element")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {

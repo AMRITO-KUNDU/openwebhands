@@ -220,6 +220,22 @@ openwebhands ask "clear the check" # hand it to a person through the live view
 operator's own solver account, or it asks a human. A Cloudflare interstitial is
 handed to a person either way — it has no token to solve.
 
+## Pause for a human on authenticated HTTP
+
+When connected over authenticated HTTP, the MCP tools `browser_pause` and
+`browser_resume` pause new agent calls and release that pause. After pausing, open
+the tenant-authenticated `/takeover` page to view and operate the same workspace.
+The panel supports explicit actions on accessible named controls; it does not
+provide arbitrary pixel control for canvas-only or unnamed targets. A pause expires
+after 15 minutes, and the tenant must stay on the same replica. These controls are
+not available to stdio-only MCP or CLI sessions.
+
+With `OPENWEBHANDS_TOOLS=all`, `browser_run_record` runs only the steps and check
+you supplied, then returns an inline before/action/after diff and PASS/FAIL record.
+It does not persist the record, and it omits submitted values, scripts, assertion
+source, and URL query/fragment data. Visible page labels and target names still
+appear, so treat the record as page-derived information.
+
 ## Refs are stable
 
 Refs persist across commands: `map` once, then click the same refs after other

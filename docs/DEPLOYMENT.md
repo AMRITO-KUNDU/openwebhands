@@ -43,7 +43,9 @@ a metrics endpoint.**
   replace authentication because a local tunnel or proxy can expose it remotely.
   `/healthz` and `/readyz` are intentionally open. Browser-view routes can use a token
   query parameter because images and browser forms cannot set Authorization headers;
-  those URLs are sensitive and should not be shared. MCP POST bodies are capped at 10 MiB.
+  those URLs are sensitive and should not be shared. The takeover page and its state
+  view follow that rule; takeover POST controls require a bearer header. MCP POST bodies
+  are capped at 10 MiB.
 - **Tenant isolation.** Each authenticated HTTP tenant gets a separate Chrome
   incognito browser context, isolating cookies and site storage as well as its tab.
   Contexts are ephemeral: reaping a workspace closes the context and clears its
@@ -53,6 +55,14 @@ a metrics endpoint.**
   is unavailable to HTTP tenants, so they cannot list, switch to, or close one
   another's tabs. These contexts still share one Chrome process and OS account; for
   hostile trust boundaries, use a separate browser process/container per tenant.
+  The `/takeover` panel resolves controls only within the authenticated tenant's
+  workspace. `browser_pause` blocks new MCP calls, refuses to race an in-flight
+  operation, and expires after 15 minutes; the panel can click, fill, select,
+  check/uncheck, or submit accessible controls in that same tab. It does not provide
+  arbitrary coordinate control for canvas-only or unnamed targets. Pause state is
+  in-process memory, so keep the tenant pinned to the same replica and explicitly
+  resume when finished; an idle workspace can still be reaped under the configured
+  workspace TTL.
 - **Filesystem.** Authenticated HTTP uploads are read only from a private per-tenant
   directory under `OPENWEBHANDS_HTTP_FILE_ROOT` (default: the process user's cache
   directory at `openwebhands/http-files`). Mount a writable volume there if clients

@@ -69,7 +69,10 @@ A project, like a nation, is stronger when it takes the best of what already exi
 | Structured extract with schema + LLM | Stagehand, browser-use | planned (LLM as a function, never a loop) |
 | Stealth setting, proxies, and configured solver integration | browser-use, Steel, Browserbase | done; operators control configuration and use |
 | Benchmarks (WebVoyager, Online-Mind2Web) | browser-use | planned |
-| Workflow record & deterministic replay | Stagehand | planned |
+| Workflow record & deterministic replay | Stagehand | planned (persistent recording/replay remains future work) |
+| Caller-explicit inline run record (redacted before/after diff and check) | our own | done in expanded MCP profile; not persisted |
+| Tenant-scoped human pause, takeover, and same-workspace continuation | our own | partial: authenticated HTTP tenants, accessible controls, 15-minute lease |
+| Repeatable browser-workflow completion and recovery metrics | our own | done for deterministic local fixtures; not a live-site benchmark |
 
 ## Amendment
 
