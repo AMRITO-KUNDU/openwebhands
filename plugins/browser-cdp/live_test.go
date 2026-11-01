@@ -130,6 +130,7 @@ func TestLiveAccessibleNameLookupAndScrolledClick(t *testing.T) {
 			<a id="card-link" href="#article"><div><h2>Card article title</h2><p>This long summary and metadata make the full anchor name much longer than its visible heading.</p></div></a>
 			<button id="far" style="margin-top:1200px" onclick="window.__farClicked=true">Far action</button>
 			<div id="non-string-type"></div><script>document.getElementById('non-string-type').type = {};</script>
+			<div role="listbox" aria-label="Airport suggestions"><div id="airport-option" role="option" onclick="window.__airportSelected=true">Netaji Subhash Chandra Bose International Airport CCU</div></div>
 		</body></html>`
 	dataURL := "data:text/html;base64," + base64.StdEncoding.EncodeToString([]byte(html))
 	if err := tab.Navigate(ctx, dataURL); err != nil {
@@ -174,6 +175,16 @@ func TestLiveAccessibleNameLookupAndScrolledClick(t *testing.T) {
 	}
 	if !foundCard {
 		t.Fatalf("DeepScan did not expose the link with its concise heading label: %+v", deep)
+	}
+	foundAirportOption := false
+	for _, el := range deep {
+		if el.Role == "option" && el.Name == "Netaji Subhash Chandra Bose International Airport CCU" {
+			foundAirportOption = true
+			break
+		}
+	}
+	if !foundAirportOption {
+		t.Fatalf("DeepScan did not expose the visible ARIA option: %+v", deep)
 	}
 	if err := cdpTab.Act(ctx, "ax:textbox|Existing query", func(el contracts.Actable) error {
 		return el.Input(ctx, "replacement query")

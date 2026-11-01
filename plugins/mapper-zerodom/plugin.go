@@ -19,7 +19,7 @@ import (
 // interactiveRoles defines which element roles/tags are considered interactive.
 var interactiveRoles = map[string]bool{
 	"button": true, "link": true, "textbox": true, "checkbox": true,
-	"radio": true, "combobox": true, "menuitem": true, "tab": true,
+	"radio": true, "combobox": true, "menuitem": true, "option": true, "tab": true,
 	"switch": true, "slider": true, "searchbox": true, "draggable": true,
 	"a": true, "input": true, "textarea": true, "select": true,
 }

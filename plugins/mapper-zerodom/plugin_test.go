@@ -160,7 +160,83 @@ func TestResolveKeepsDuplicateExactActionableNamesAmbiguous(t *testing.T) {
 		t.Fatalf("Resolve(%q): %v", target, err)
 	}
 	if len(got) != 2 {
-		t.Fatalf("Resolve(%q) = %+v, want both exact buttons so the caller can refuse ambiguity", target, got)
+		t.Fatalf("Resolve(%q) = %+v, want both exact buttons so the caller can refuse an ambiguity", target, got)
+	}
+}
+
+func TestResolvePrefersDeepPathForObservedGenericClickTarget(t *testing.T) {
+	const target = "Close"
+	m := NewZeroDOMMapper("")
+	m.lastLook = map[string]contracts.Element{
+		"ax-close": {Handle: "ax-close", Role: "generic", Name: target},
+	}
+	deep := deepLink(target, "Modal", "#modal-footer > p")
+	deep.Role = "p"
+	tab := &deepScanTestTab{elements: []contracts.DeepElement{deep}}
+
+	got, err := m.Resolve(context.Background(), tab, target)
+	if err != nil {
+		t.Fatalf("Resolve(%q): %v", target, err)
+	}
+	if len(got) != 1 || got[0].Handle == "ax-close" {
+		t.Fatalf("Resolve(%q) = %+v, want one deep DOM target rather than an AX generic locator", target, got)
+	}
+	locator, ok := m.Locator(got[0].Handle)
+	if !ok || !strings.HasPrefix(locator, contracts.DeepPrefix) || !strings.Contains(locator, "#modal-footer") {
+		t.Fatalf("locator = %q, found=%v; want a deep locator for the modal footer", locator, ok)
+	}
+}
+
+func TestResolveKeepsDuplicateDeepGenericClickTargetsAmbiguous(t *testing.T) {
+	const target = "Close"
+	m := NewZeroDOMMapper("")
+	m.lastLook = map[string]contracts.Element{
+		"ax-close": {Handle: "ax-close", Role: "generic", Name: target},
+	}
+	one := deepLink(target, "Dialog one", "#dialog-one .close")
+	one.Role = "p"
+	two := deepLink(target, "Dialog two", "#dialog-two .close")
+	two.Role = "p"
+	tab := &deepScanTestTab{elements: []contracts.DeepElement{one, two}}
+
+	got, err := m.Resolve(context.Background(), tab, target)
+	if err != nil {
+		t.Fatalf("Resolve(%q): %v", target, err)
+	}
+	if len(got) != 2 {
+		t.Fatalf("Resolve(%q) = %+v, want both deep targets so the caller can refuse ambiguity", target, got)
+	}
+}
+
+func TestResolveDoesNotUseSingleSharedWordForLongMissingTarget(t *testing.T) {
+	const target = "Netaji Subhash Chandra Bose International Airport"
+	m := NewZeroDOMMapper("")
+	distractor := deepLink("International sites", "Footer", "#international-sites")
+	distractor.Role = "button"
+	m.lastLook = map[string]contracts.Element{
+		"international-sites": {Handle: "international-sites", Role: "button", Name: distractor.Name},
+	}
+
+	got, err := m.Resolve(context.Background(), &deepScanTestTab{elements: []contracts.DeepElement{distractor}}, target)
+	if err != nil {
+		t.Fatalf("Resolve(%q): %v", target, err)
+	}
+	if len(got) != 0 {
+		t.Fatalf("Resolve(%q) = %+v, want no match rather than an unrelated control sharing only 'International'", target, got)
+	}
+}
+
+func TestResolveStillMatchesShortDescriptionFallback(t *testing.T) {
+	const target = "the Email field"
+	m := NewZeroDOMMapper("")
+	field := deepLink("Email", "Form", "#email")
+	field.Role = "textbox"
+	got, err := m.Resolve(context.Background(), &deepScanTestTab{elements: []contracts.DeepElement{field}}, target)
+	if err != nil {
+		t.Fatalf("Resolve(%q): %v", target, err)
+	}
+	if len(got) != 1 || got[0].Name != "Email" {
+		t.Fatalf("Resolve(%q) = %+v, want the one described email field", target, got)
 	}
 }
 

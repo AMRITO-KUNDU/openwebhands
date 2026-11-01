@@ -3,6 +3,7 @@ package browser
 import (
 	"context"
 	"fmt"
+	"strings"
 	"testing"
 
 	"openwebhands/contracts"
@@ -23,6 +24,8 @@ func TestAsJSFunc(t *testing.T) {
 		{"(() => { return 1 })", "(() => { return 1 })"},
 		// An expression that merely contains an arrow is not a function.
 		{"Array.from(document.querySelectorAll('a')).map(v => v.innerText)", "() => (Array.from(document.querySelectorAll('a')).map(v => v.innerText))"},
+		// A parenthesized object literal is also an expression, not a function.
+		{"({baseline: 1})", "() => (({baseline: 1}))"},
 		// An IIFE is an expression, not a function.
 		{"(() => { const x = 1; return x; })()", "() => ((() => { const x = 1; return x; })())"},
 		{"(() => 1)()", "() => ((() => 1)())"},
@@ -38,6 +41,18 @@ func TestScanFrameRejectsNilPage(t *testing.T) {
 	var out []contracts.DeepElement
 	if err := (&CDPTab{}).scanFrame(context.Background(), nil, nil, 0, &out); err == nil {
 		t.Fatal("scanFrame(nil) should return an error")
+	}
+}
+
+func TestScanFrameIncludesLiveGenericTargetsWithoutDuplicateAncestors(t *testing.T) {
+	for _, fragment := range []string{
+		`el.getAttribute('data-owh-live') === '1'`,
+		`tag !== 'html' && tag !== 'body'`,
+		`hasSameNameLiveDescendant`,
+	} {
+		if !strings.Contains(scanFrameJS, fragment) {
+			t.Errorf("scanFrameJS is missing live-target rule %q", fragment)
+		}
 	}
 }
 

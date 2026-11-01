@@ -1208,6 +1208,38 @@ func (m *ZeroDOMMapper) Resolve(ctx context.Context, tab contracts.Tab, query st
 		}
 		if len(actionableExact) > 0 {
 			observedExact = actionableExact
+		} else {
+			// Chrome may expose a visually clickable, non-semantic target only as a
+			// generic AX node. That handle cannot be resolved by role/name at click time.
+			// Prefer an exact current deep DOM locator for such a target when available;
+			// if it is not found, retain the observed AX target rather than guessing.
+			genericExact := false
+			for _, e := range observedExact {
+				role := strings.ToLower(strings.TrimSpace(e.Role))
+				if role == "generic" || role == "statictext" {
+					genericExact = true
+					break
+				}
+			}
+			if genericExact {
+				found, findErr := m.Find(ctx, tab, q, "text")
+				if findErr == nil {
+					var deepExact []contracts.Element
+					for _, e := range found {
+						if !strings.EqualFold(strings.TrimSpace(e.Name), q) {
+							continue
+						}
+						locator, ok := m.Locator(e.Handle)
+						if ok && strings.HasPrefix(locator, contracts.DeepPrefix) {
+							deepExact = append(deepExact, e)
+						}
+					}
+					if len(deepExact) > 0 {
+						sort.SliceStable(deepExact, func(i, j int) bool { return deepExact[i].Handle < deepExact[j].Handle })
+						return deepExact, nil
+					}
+				}
+			}
 		}
 		sort.SliceStable(observedExact, func(i, j int) bool { return observedExact[i].Handle < observedExact[j].Handle })
 		return observedExact, nil
@@ -1231,13 +1263,29 @@ func (m *ZeroDOMMapper) Resolve(ctx context.Context, tab contracts.Tab, query st
 		return els, nil
 	}
 
-	// 3. Nothing matched. A caller — often a model — tends to describe the target
-	// ("the Email field", "click the Sign in button") rather than quote it, so
-	// retry on the words worth matching, longest first. Escalating here is what
-	// keeps a description from failing on a page where the thing plainly exists.
-	for _, w := range significantWords(q) {
-		if got, gerr := m.Find(ctx, tab, w, "text"); gerr == nil && len(got) > 0 {
+	// 3. Nothing matched. A caller — often a model — may describe the target
+	// ("the Email field") rather than quote it, so retry on significant words.
+	// For multiword names, require multiple independent terms to match: otherwise
+	// a missing long target such as an airport name can resolve to an unrelated
+	// control that happens to contain one common word such as "International".
+	words := significantWords(q)
+	minOverlap := requiredSignificantWordOverlap(words)
+	for _, w := range words {
+		got, gerr := m.Find(ctx, tab, w, "text")
+		if gerr != nil || len(got) == 0 {
+			continue
+		}
+		if minOverlap <= 1 {
 			return got, nil
+		}
+		var supported []contracts.Element
+		for _, candidate := range got {
+			if significantWordOverlap(candidate.Name, words) >= minOverlap {
+				supported = append(supported, candidate)
+			}
+		}
+		if len(supported) > 0 {
+			return supported, nil
 		}
 	}
 
@@ -1280,6 +1328,34 @@ func significantWords(q string) []string {
 	}
 	sort.SliceStable(out, func(i, j int) bool { return len(out[i]) > len(out[j]) })
 	return out
+}
+
+func requiredSignificantWordOverlap(words []string) int {
+	switch n := len(words); {
+	case n <= 1:
+		return n
+	case n < 5:
+		return 2
+	default:
+		return (n + 1) / 2
+	}
+}
+
+func significantWordOverlap(name string, words []string) int {
+	lowerName := strings.ToLower(name)
+	seen := make(map[string]bool, len(words))
+	matched := 0
+	for _, word := range words {
+		lowerWord := strings.ToLower(word)
+		if seen[lowerWord] {
+			continue
+		}
+		seen[lowerWord] = true
+		if strings.Contains(lowerName, lowerWord) {
+			matched++
+		}
+	}
+	return matched
 }
 
 // squeeze collapses the whitespace a landmark's name carries from the markup. An

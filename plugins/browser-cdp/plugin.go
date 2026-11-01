@@ -1492,7 +1492,7 @@ func (t *CDPTab) resolveRod(ctx context.Context, identifier string) (*rod.Elemen
 // can descend into them at the CDP level.
 const scanFrameJS = `() => {
 	const tags = new Set(['a','button','input','select','textarea','option']);
-	const roles = new Set(['button','link','textbox','checkbox','radio','combobox','menuitem','tab','switch','searchbox','slider','spinbutton']);
+	const roles = new Set(['button','link','textbox','checkbox','radio','combobox','menuitem','option','tab','switch','searchbox','slider','spinbutton']);
 	const norm = s => (s || '').trim().replace(/\s+/g, ' ');
 	const inputType = el => typeof el.type === 'string' ? el.type.toLowerCase() : '';
 	const cssPath = el => {
@@ -1604,9 +1604,24 @@ if (depth > 6 || els.length >= 2048) return;
 				const name = norm(el.getAttribute('aria-label') || labelOf(el) ||
 					el.getAttribute('placeholder') || conciseHeading || visibleActionName ||
 					el.getAttribute('title') || el.getAttribute('name') || el.value || fullText || '');
-				if ((tags.has(tag) || roles.has(role) || isDraggable) && name && isVisible(el)) {
-				els.push({ role: role, name: name, ctx: ctxOf(el), steps: steps.concat([{ t: 'e', s: cssPath(el) }]) });
-			}
+					// A visible non-semantic target can still respond to a click through a
+					// pointer cursor or a delegated framework handler. Look marks those live
+					// nodes before Find/Resolve runs. Exclude document-wide wrappers, and keep
+					// the innermost same-name live node so a footer and its label do not become
+					// two ambiguous targets; clicking the label still bubbles to its handler.
+					const liveGeneric = el.getAttribute('data-owh-live') === '1' &&
+						!tags.has(tag) && !roles.has(role) && !isDraggable && tag !== 'html' && tag !== 'body';
+					const hasSameNameLiveDescendant = liveGeneric &&
+						Array.from(el.querySelectorAll('[data-owh-live="1"]')).some(child => {
+							if (!isVisible(child)) return false;
+						const childName = norm(child.getAttribute('aria-label') || labelOf(child) ||
+							child.getAttribute('title') || child.getAttribute('name') || child.value ||
+							child.innerText || child.textContent || '');
+						return childName === name;
+						});
+					if ((tags.has(tag) || roles.has(role) || isDraggable || liveGeneric && !hasSameNameLiveDescendant) && name && isVisible(el)) {
+						els.push({ role: role, name: name, ctx: ctxOf(el), steps: steps.concat([{ t: 'e', s: cssPath(el) }]) });
+					}
 			if (el.shadowRoot) walk(el.shadowRoot, steps.concat([{ t: 's', s: cssPath(el) }]), depth + 1);
 		}
 	};
@@ -1871,7 +1886,13 @@ func isFunctionScript(c string) bool {
 	// A parenthesised function expression, "(() => {...})". An IIFE has "()"
 	// after the closing paren and is an expression, so it gets wrapped.
 	if strings.HasPrefix(c, "(") {
-		return matchingParen(c, 0) == len(c)-1
+		end := matchingParen(c, 0)
+		if end != len(c)-1 {
+			return false
+		}
+		// Parentheses alone do not make an expression callable: ({key: value}) is
+		// an object expression and must be wrapped before the CDP call path.
+		return isFunctionScript(strings.TrimSpace(c[1:end]))
 	}
 	return false
 }
