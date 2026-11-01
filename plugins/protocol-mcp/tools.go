@@ -67,10 +67,10 @@ func textResult(s string) *mcp.CallToolResult {
 
 // imageResult returns a labelled image — the caption first, then the PNG, so a
 // caller that cannot see images still learns what the picture was.
-func imageResult(caption, b64, mime string) *mcp.CallToolResult {
+func imageResult(caption string, image []byte, mime string) *mcp.CallToolResult {
 	return &mcp.CallToolResult{Content: []mcp.Content{
 		&mcp.TextContent{Text: caption},
-		&mcp.ImageContent{Data: []byte(b64), MIMEType: mime},
+		&mcp.ImageContent{Data: image, MIMEType: mime},
 	}}
 }
 

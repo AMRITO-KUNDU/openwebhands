@@ -777,7 +777,7 @@ func (p *MCPProtocol) buildServer() *mcp.Server {
 			if err != nil {
 				return nil, err
 			}
-			return imageResult("screenshot", base64.StdEncoding.EncodeToString(png), "image/png"), nil
+			return imageResult("screenshot", png, "image/png"), nil
 		}
 		// Describe the page first, so the picture carries exactly the handles the
 		// text outline carries. A vision model and the text must name the same
@@ -805,7 +805,7 @@ func (p *MCPProtocol) buildServer() *mcp.Server {
 		}
 		return imageResult(
 			fmt.Sprintf("annotated screenshot — each box is labelled with the handle to act on:\n%s", legend.String()),
-			base64.StdEncoding.EncodeToString(img), "image/png"), nil
+			img, "image/png"), nil
 	})
 
 	// browser_ask
@@ -893,7 +893,7 @@ func (p *MCPProtocol) buildServer() *mcp.Server {
 		if len(ask.Image) == 0 {
 			return textResult(caption), nil
 		}
-		return imageResult(caption, base64.StdEncoding.EncodeToString(ask.Image), "image/png"), nil
+		return imageResult(caption, ask.Image, "image/png"), nil
 	})
 
 	// browser_act

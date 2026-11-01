@@ -1,6 +1,9 @@
 package mcp
 
 import (
+	"bytes"
+	"encoding/base64"
+	"encoding/json"
 	"testing"
 
 	"openwebhands/contracts"
@@ -53,5 +56,30 @@ func TestDecodeStepsRejectsMalformedInput(t *testing.T) {
 func TestDecodeStepsRejectsNonArrayJSON(t *testing.T) {
 	if _, err := decodeSteps(`{"action":"click","target":"次へ"}`); err == nil {
 		t.Fatal("decodeSteps accepted an object where an array is required")
+	}
+}
+
+func TestImageResultEncodesPNGExactlyOnceOnMCPWire(t *testing.T) {
+	png := []byte("\x89PNG\r\n\x1a\nOWH screenshot bytes")
+	result := imageResult("screenshot", png, "image/png")
+	if len(result.Content) != 2 {
+		t.Fatalf("image result has %d content items, want caption and image", len(result.Content))
+	}
+	wire, err := json.Marshal(result.Content[1])
+	if err != nil {
+		t.Fatalf("marshal image content: %v", err)
+	}
+	var payload struct {
+		Data string `json:"data"`
+	}
+	if err := json.Unmarshal(wire, &payload); err != nil {
+		t.Fatalf("unmarshal MCP image content: %v", err)
+	}
+	decoded, err := base64.StdEncoding.DecodeString(payload.Data)
+	if err != nil {
+		t.Fatalf("decode MCP image data: %v", err)
+	}
+	if !bytes.Equal(decoded, png) {
+		t.Fatalf("one MCP base64 decode = %q, want raw PNG bytes %q", decoded, png)
 	}
 }

@@ -125,6 +125,45 @@ func TestFindMatchesAccessibleNamesInMultipleScripts(t *testing.T) {
 	}
 }
 
+func TestResolvePrefersExactCurrentLookNameOverSubstringMatches(t *testing.T) {
+	const target = "Saturday, November 14, 2026"
+	m := NewZeroDOMMapper("")
+	m.lastLook = map[string]contracts.Element{
+		"date-cell":    {Handle: "date-cell", Role: "gridcell", Name: target},
+		"date-14":      {Handle: "date-14", Role: "button", Name: target},
+		"date-generic": {Handle: "date-generic", Role: "generic", Name: target},
+	}
+	elements := make([]contracts.DeepElement, 13)
+	for i := range elements {
+		elements[i] = deepLink("14", "Date picker", fmt.Sprintf("#day-14-%02d", i))
+		elements[i].Role = "button"
+	}
+	elements = append(elements, deepLink("Dekeling Hotel ₹2,214", "Results", "#hotel-price"))
+	got, err := m.Resolve(context.Background(), &deepScanTestTab{elements: elements}, target)
+	if err != nil {
+		t.Fatalf("Resolve(%q): %v", target, err)
+	}
+	if len(got) != 1 || got[0].Handle != "date-14" {
+		t.Fatalf("Resolve(%q) = %+v, want the one exact currently observed button", target, got)
+	}
+}
+
+func TestResolveKeepsDuplicateExactActionableNamesAmbiguous(t *testing.T) {
+	const target = "Done"
+	m := NewZeroDOMMapper("")
+	m.lastLook = map[string]contracts.Element{
+		"done-1": {Handle: "done-1", Role: "button", Name: target},
+		"done-2": {Handle: "done-2", Role: "button", Name: target},
+	}
+	got, err := m.Resolve(context.Background(), &deepScanTestTab{}, target)
+	if err != nil {
+		t.Fatalf("Resolve(%q): %v", target, err)
+	}
+	if len(got) != 2 {
+		t.Fatalf("Resolve(%q) = %+v, want both exact buttons so the caller can refuse ambiguity", target, got)
+	}
+}
+
 func TestHealUsesContextAndRefusesAmbiguity(t *testing.T) {
 	old := contracts.Element{Handle: "old", Role: "link", Name: "Continue", Attrs: map[string]string{"context": "Main"}}
 	m := NewZeroDOMMapper("")

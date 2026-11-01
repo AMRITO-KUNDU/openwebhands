@@ -1186,7 +1186,34 @@ func (m *ZeroDOMMapper) Resolve(ctx context.Context, tab contracts.Tab, query st
 		return nil, fmt.Errorf("target is empty")
 	}
 
-	// 1. An exact name is a better answer than a substring, so prefer it.
+	// 1. Prefer an exact name from the most recent live accessibility look. Some
+	// trees expose the same name on a control and its gridcell/generic wrappers;
+	// prefer a known interactive role when present, but preserve duplicate
+	// actionable matches so the caller can refuse ambiguity. The DOM text scan
+	// below can also expose only a repeated piece of a control's name (for example,
+	// the day number "14"), making an otherwise exact target look ambiguous.
+	// lastLook is replaced with the complete current target set by Look.
+	var observedExact []contracts.Element
+	for _, e := range m.lastLook {
+		if e.Name != "" && strings.EqualFold(strings.TrimSpace(e.Name), q) {
+			observedExact = append(observedExact, e)
+		}
+	}
+	if len(observedExact) > 0 {
+		var actionableExact []contracts.Element
+		for _, e := range observedExact {
+			if interactiveRoles[strings.ToLower(strings.TrimSpace(e.Role))] {
+				actionableExact = append(actionableExact, e)
+			}
+		}
+		if len(actionableExact) > 0 {
+			observedExact = actionableExact
+		}
+		sort.SliceStable(observedExact, func(i, j int) bool { return observedExact[i].Handle < observedExact[j].Handle })
+		return observedExact, nil
+	}
+
+	// 2. An exact name from the deep scan is better than a substring, so prefer it.
 	els, err := m.Find(ctx, tab, q, "text")
 	if err != nil {
 		return nil, err
@@ -1204,7 +1231,7 @@ func (m *ZeroDOMMapper) Resolve(ctx context.Context, tab contracts.Tab, query st
 		return els, nil
 	}
 
-	// 2. Nothing matched. A caller — often a model — tends to describe the target
+	// 3. Nothing matched. A caller — often a model — tends to describe the target
 	// ("the Email field", "click the Sign in button") rather than quote it, so
 	// retry on the words worth matching, longest first. Escalating here is what
 	// keeps a description from failing on a page where the thing plainly exists.
@@ -1214,7 +1241,7 @@ func (m *ZeroDOMMapper) Resolve(ctx context.Context, tab contracts.Tab, query st
 		}
 	}
 
-	// 3. Last resort: the list `look` handed the caller. It says "act on any of
+	// 4. Last resort: the list `look` handed the caller. It says "act on any of
 	// these by name", so a name from that list must resolve — otherwise we
 	// advertise targets and then refuse to act on them. This runs last so it
 	// cannot make an ordinary target ambiguous; it only reaches what nothing else
