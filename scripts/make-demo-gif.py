@@ -1,116 +1,128 @@
 #!/usr/bin/env python3
-"""Draw assets/demo.gif — the terminal demo, animated.
+"""Generate the animated CLI-demo visual used by the README.
 
+Run from the repository root:
     python3 scripts/make-demo-gif.py
 
-browser-use leads its README with a demo GIF, and they are right to: the first
-screen of a README is the only one most people read, and a picture of the tool
-working beats a paragraph claiming it does. This is the same idea without a
-screen recording — the frames are drawn from the real `openwebhands demo` output,
-so the numbers in the animation are the numbers the command prints.
-
-Kept deliberately small: a limited palette, no dithering, and one frame per line
-rather than per character. A README GIF that takes ten seconds to load is worse
-than no GIF.
+This is a concise, information-stable summary of `openwebhands demo`, not a
+recording of one live run. Timings and page-dependent counts are intentionally
+omitted so the animation does not go stale as a site changes.
 """
-import os
+from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
-W, H = 1000, 664
+W, H = 1000, 640
 BG = (255, 255, 255)
 CARD = (255, 255, 255)
 BORDER = (232, 232, 232)
 BAR = (248, 248, 248)
-TXT = (0, 0, 0)
-MUT = (63, 63, 63)
-DIM = (138, 138, 138)
-TEAL = (237, 67, 4)      # the accent, named TEAL only because the first version was
-BLUE = (138, 138, 138)   # teal and renaming it everywhere was not worth the diff
-WHITE = (0, 0, 0)
+INK = (24, 24, 24)
+MUTED = (82, 82, 82)
+ACCENT = (237, 67, 4)
+DIM = (143, 143, 143)
 
-MONO = "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf"
-MONO_B = "/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf"
 
-# (segments, colour) per line. A segment is (text, colour) so a line can carry a
-# highlighted number without a second layout pass.
-L = [
-    ([("$ ", TEAL), ("openwebhands demo", WHITE)],),
-    ([],),
-    ([("openwebhands dev — the web, in your agent's hands", WHITE)],),
-    ([("One binary, no runtime, no cloud account, no API key.", MUT)],),
-    ([("─" * 62, (232, 232, 232))],),
-    ([],),
-    ([("1. open a page", TEAL)],),
-    ([("   https://github.com/torvalds/linux", MUT)],),
-    ([("   in 2.4s", MUT)],),
-    ([],),
-    ([("2. describe it", TEAL)],),
-    ([("   GitHub - torvalds/linux: Linux kernel source tree", MUT)],),
-    ([("   ", MUT), ("36,853", TEAL), (" characters (~9,213 tokens), 151 things to act on, in 2.8s", TXT)],),
-    ([],),
-    ([("3. describe it again — without asking twice", TEAL)],),
-    ([("   ", MUT), ("605", TEAL), (" characters in 0.4s", TXT)],),
-    ([("   61x smaller than the first look, because nothing had changed.", TEAL)],),
-    ([("   This is the whole idea: the page is paid for once, not once per step.", MUT)],),
-    ([],),
-    ([("4. act on it by name — no ref to remember", TEAL)],),
-    ([('   clicked "Homepage" — clicked', MUT)],),
-    ([("   and what came back was only the change: ", TXT), ("158 added, 0 gone", TEAL)],),
+def font_path(bold=False):
+    candidates = (
+        [
+            "/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf",
+            "/usr/share/fonts/truetype/liberation2/LiberationMono-Bold.ttf",
+            "C:/Windows/Fonts/consolab.ttf",
+        ]
+        if bold
+        else [
+            "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf",
+            "/usr/share/fonts/truetype/liberation2/LiberationMono-Regular.ttf",
+            "C:/Windows/Fonts/consola.ttf",
+        ]
+    )
+    for candidate in candidates:
+        if Path(candidate).is_file():
+            return candidate
+    raise RuntimeError("Install DejaVu Sans Mono or Consolas to render the README GIF")
+
+
+REG = ImageFont.truetype(font_path(), 15)
+BOLD = ImageFont.truetype(font_path(bold=True), 15)
+SMALL = ImageFont.truetype(font_path(), 13)
+
+# Each row is a sequence of (text, colour, bold) segments.
+LINES = [
+    [("$ ", ACCENT, True), ("openwebhands demo", INK, True)],
+    [],
+    [("OpenWebHands dev — the web, in your agent's hands", INK, True)],
+    [("Local browser I/O. Your harness keeps the model and decision loop.", MUTED, False)],
+    [("─" * 68, BORDER, False)],
+    [],
+    [("1. Open a page", ACCENT, True)],
+    [("   github.com/torvalds/linux", MUTED, False)],
+    [("2. Observe the page", ACCENT, True)],
+    [("   page title, readable content, and accessible controls", MUTED, False)],
+    [("3. Observe again", ACCENT, True)],
+    [("   unchanged content stays compact", MUTED, False)],
+    [("4. Act by visible name", ACCENT, True)],
+    [("   click \"Homepage\" → return only the page delta", MUTED, False)],
+    [("5. Compare context cost", ACCENT, True)],
+    [("   ten-step browser MCP comparison on the same page", MUTED, False)],
+    [("6. Review the session", ACCENT, True)],
+    [("   local live view and replay timeline", MUTED, False)],
+    [],
+    [("The browser layer does the I/O; your harness decides what happens next.", INK, True)],
+    [("Local-first  ·  MCP stdio  ·  your model remains yours", DIM, False)],
 ]
 
-f_reg = ImageFont.truetype(MONO, 15)
-f_bold = ImageFont.truetype(MONO_B, 15)
-f_small = ImageFont.truetype(MONO, 13)
-
-X0, Y0, LH = 60, 116, 23
+X0, Y0, LINE_HEIGHT = 60, 110, 22
 
 
-def frame(visible, cursor_on):
-    img = Image.new("RGB", (W, H), BG)
-    d = ImageDraw.Draw(img)
-    # terminal card
-    d.rounded_rectangle([40, 40, W - 40, H - 40], radius=14, fill=CARD, outline=BORDER, width=2)
-    # title bar with the three dots every terminal screenshot has
-    d.rounded_rectangle([40, 40, W - 40, 82], radius=14, fill=BAR)
-    d.rectangle([40, 70, W - 40, 82], fill=BAR)
-    d.line([40, 82, W - 40, 82], fill=BORDER)
-    for i, c in enumerate([(232, 232, 232), (232, 232, 232), (237, 67, 4)]):
-        d.ellipse([62 + i * 22, 55, 74 + i * 22, 67], fill=c)
-    d.text((W // 2, 61), "openwebhands demo", font=f_small, fill=MUT, anchor="mm")
+def make_frame(visible, cursor_on):
+    image = Image.new("RGB", (W, H), BG)
+    draw = ImageDraw.Draw(image)
+    draw.rounded_rectangle(
+        [40, 40, W - 40, H - 40],
+        radius=14,
+        fill=CARD,
+        outline=BORDER,
+        width=2,
+    )
+    draw.rounded_rectangle([40, 40, W - 40, 82], radius=14, fill=BAR)
+    draw.rectangle([40, 70, W - 40, 82], fill=BAR)
+    draw.line([40, 82, W - 40, 82], fill=BORDER)
+    for i, color in enumerate([(232, 232, 232), (232, 232, 232), ACCENT]):
+        draw.ellipse([62 + i * 22, 55, 74 + i * 22, 67], fill=color)
+    draw.text((W // 2, 61), "openwebhands demo", font=SMALL, fill=MUTED, anchor="mm")
 
-    for i in range(min(visible, len(L))):
-        y = Y0 + i * LH
+    for i, row in enumerate(LINES[:visible]):
+        y = Y0 + i * LINE_HEIGHT
         x = X0
-        for seg in L[i]:
-            for text, colour in seg:
-                bold = colour in (TEAL, WHITE) and i > 0
-                d.text((x, y), text, font=(f_bold if bold else f_reg), fill=colour)
-                x += d.textlength(text, font=(f_bold if bold else f_reg))
-    # cursor
-    if visible < len(L):
-        y = Y0 + min(visible, len(L) - 1) * LH
-        x = X0
-        for seg in L[min(visible, len(L) - 1)]:
-            for text, _ in seg:
-                x += d.textlength(text, font=f_reg)
-        if cursor_on:
-            d.rectangle([x + 1, y + 2, x + 9, y + 17], fill=TEAL)
-    return img
+        for text, color, bold in row:
+            selected_font = BOLD if bold else REG
+            draw.text((x, y), text, font=selected_font, fill=color)
+            x += draw.textlength(text, font=selected_font)
+
+    if visible < len(LINES) and cursor_on:
+        y = Y0 + visible * LINE_HEIGHT
+        draw.rectangle([X0, y + 2, X0 + 9, y + 17], fill=ACCENT)
+    return image
 
 
 frames = []
-for i in range(len(L) + 1):
-    # two frames per step: cursor on, then off, so it blinks while it waits
-    frames.append(frame(i, True))
-    if i < len(L):
-        frames.append(frame(i, False))
-# hold the finished frame, then a long hold so the loop reads
-frames += [frame(len(L), False)] * 8
-frames += [frame(len(L), True)] * 4
+for count in range(len(LINES) + 1):
+    frames.append(make_frame(count, True))
+    if count < len(LINES):
+        frames.append(make_frame(count, False))
+# Pause on the complete message so the reader can take in the full flow.
+frames.extend([make_frame(len(LINES), False)] * 8)
+frames.extend([make_frame(len(LINES), True)] * 4)
 
-os.makedirs("assets", exist_ok=True)
-frames[0].save("assets/demo.gif", save_all=True, append_images=frames[1:],
-               duration=[180] * (len(frames) - 12) + [900] + [180] * 11,
-               loop=0, optimize=True, disposal=2)
-kb = os.path.getsize("assets/demo.gif") / 1024
-print(f"assets/demo.gif written — {len(frames)} frames, {kb:.0f} KB")
+output = Path("assets/demo.gif")
+output.parent.mkdir(parents=True, exist_ok=True)
+frames[0].save(
+    output,
+    save_all=True,
+    append_images=frames[1:],
+    duration=[180] * (len(frames) - 12) + [900] + [180] * 11,
+    loop=0,
+    optimize=True,
+    disposal=2,
+)
+print(f"{output} written — {len(frames)} frames, {output.stat().st_size / 1024:.0f} KB")
