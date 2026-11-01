@@ -12,7 +12,7 @@ A self-hosted browser I/O layer is being built for agent harnesses you already u
 
 **Self-hosted by design · Apache-2.0 license file · not publicly released yet**
 
-<img src="assets/demo.gif" alt="Illustration of a browser interaction: observe a page, request an action, and review the update" width="86%">
+<img src="assets/demo.gif" alt="Animated summary of the six-step OpenWebHands CLI demo: open and observe a page, act by visible name, review the page delta, compare context cost, and inspect the local session" width="86%">
 
 </div>
 
