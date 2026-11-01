@@ -1,35 +1,45 @@
 #!/usr/bin/env python3
 """Exercise a real MCP stdio handshake and wait for each response before EOF."""
 import json
-import selectors
+import queue
 import subprocess
 import sys
+import threading
 import time
 
 
 def receive(proc, expected_id, timeout=10):
-    selector = selectors.DefaultSelector()
-    selector.register(proc.stdout, selectors.EVENT_READ)
+    if not hasattr(proc, "_line_queue"):
+        proc._line_queue = queue.Queue()
+
+        def _reader():
+            for line in iter(proc.stdout.readline, ""):
+                proc._line_queue.put(line)
+            proc._line_queue.put(None)
+
+        t = threading.Thread(target=_reader, daemon=True)
+        t.start()
+
     deadline = time.monotonic() + timeout
-    try:
-        while True:
-            remaining = deadline - time.monotonic()
-            if remaining <= 0 or not selector.select(remaining):
-                raise TimeoutError(f"timed out waiting for JSON-RPC id {expected_id}")
-            line = proc.stdout.readline()
-            if not line:
-                err = proc.stderr.read() if proc.stderr else ""
-                raise RuntimeError(f"server closed stdout before response; stderr: {err.strip()}")
-            try:
-                message = json.loads(line)
-            except json.JSONDecodeError:
-                continue
-            if message.get("id") == expected_id:
-                if "error" in message:
-                    raise RuntimeError(f"JSON-RPC error for id {expected_id}: {message['error']}")
-                return message.get("result")
-    finally:
-        selector.close()
+    while True:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise TimeoutError(f"timed out waiting for JSON-RPC id {expected_id}")
+        try:
+            line = proc._line_queue.get(timeout=remaining)
+        except queue.Empty:
+            raise TimeoutError(f"timed out waiting for JSON-RPC id {expected_id}")
+        if not line:
+            err = proc.stderr.read() if proc.stderr else ""
+            raise RuntimeError(f"server closed stdout before response; stderr: {err.strip()}")
+        try:
+            message = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if message.get("id") == expected_id:
+            if "error" in message:
+                raise RuntimeError(f"JSON-RPC error for id {expected_id}: {message['error']}")
+            return message.get("result")
 
 
 def send(proc, message):

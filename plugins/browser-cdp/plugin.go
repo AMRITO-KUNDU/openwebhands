@@ -188,6 +188,11 @@ func browserCandidates() []string {
 			out = append(out, p)
 		}
 	}
+	if appData := os.Getenv("APPDATA"); appData != "" {
+		if matches, err := filepath.Glob(filepath.Join(appData, "rod", "browser", "*", "chrome.exe")); err == nil {
+			out = append(out, matches...)
+		}
+	}
 	return out
 }
 
@@ -240,7 +245,11 @@ func (b *CDPBrowser) connect(ctx context.Context) error {
 		return nil
 	}
 	if b.mode == "launch" {
-		l := launcher.New().Headless(b.headless)
+		leakless := os.Getenv("ROD_LEAKLESS") == "true"
+		l := launcher.New().Leakless(leakless).Headless(b.headless)
+		if !b.headless {
+			l = l.Delete(flags.Flag("no-startup-window"))
+		}
 
 		// Use a browser that is already installed, and only fetch one when there
 		// is none. Downloading ~150 MB to replace a browser the machine already
