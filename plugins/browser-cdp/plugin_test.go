@@ -41,6 +41,15 @@ func TestScanFrameRejectsNilPage(t *testing.T) {
 	}
 }
 
+func TestRecoverFramePanic(t *testing.T) {
+	err := recoverFramePanic(func() error {
+		panic("frame execution context was detached")
+	})
+	if err == nil || err.Error() != "frame scan interrupted: frame execution context was detached" {
+		t.Fatalf("recoverFramePanic() = %v, want a frame-scan error", err)
+	}
+}
+
 func TestSplitAX(t *testing.T) {
 	role, name, nth := splitAX("ax:link|Learn more")
 	if role != "link" || name != "Learn more" {

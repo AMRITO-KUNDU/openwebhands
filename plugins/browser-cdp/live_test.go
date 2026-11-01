@@ -159,6 +159,8 @@ func TestLiveAccessibleNameLookupAndScrolledClick(t *testing.T) {
 	if err != nil || id == nil || *id != "ax-name-link" {
 		t.Fatalf("resolved AX link id = %v, err=%v; want ax-name-link", id, err)
 	}
+	// DeepScan visits every DOM element. The custom object-valued .type above
+	// locks in safe handling of pages that shadow the usual string property.
 	deep, err := cdpTab.DeepScan(ctx)
 	if err != nil {
 		t.Fatalf("DeepScan: %v", err)

@@ -32,6 +32,7 @@ func (a *NavigateAction) Navigate(ctx context.Context, tab contracts.Tab, url st
 		return contracts.ActionResult{OK: false, Message: err.Error()}, err
 	}
 	_ = tab.WaitLoad(ctx, 10*time.Second)
+	_ = tab.WaitFor(ctx, "document.body !== null", 2*time.Second)
 	return contracts.ActionResult{OK: true, Message: url}, nil
 }
 

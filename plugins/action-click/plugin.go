@@ -74,6 +74,9 @@ func waitForDocumentNavigation(ctx context.Context, tab contracts.Tab, before, a
 	if w, ok := tab.(loadWaiter); ok {
 		_ = w.WaitLoad(ctx, 6*time.Second)
 	}
+	// A navigation event can precede the new document's body. Give the page a
+	// bounded chance to finish constructing it before the caller verifies state.
+	_ = tab.WaitFor(ctx, "document.body !== null", 2*time.Second)
 }
 
 // Drag drags an element by (dx, dy) pixels — for a slider, a drag handle, a

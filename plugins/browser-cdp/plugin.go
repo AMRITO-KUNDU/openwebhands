@@ -1617,11 +1617,15 @@ if (depth > 6 || els.length >= 2048) return;
 // DeepScan returns every interactive element in the page - top document, open
 // shadow roots, and iframes including cross-origin ones - each with a path that
 // can be re-resolved.
-func (t *CDPTab) DeepScan(ctx context.Context) ([]contracts.DeepElement, error) {
+func (t *CDPTab) DeepScan(ctx context.Context) (out []contracts.DeepElement, err error) {
+	defer func() {
+		if p := recover(); p != nil {
+			err = fmt.Errorf("deep scan interrupted: %v", p)
+		}
+	}()
 	if err := t.Ensure(ctx); err != nil {
 		return nil, err
 	}
-	var out []contracts.DeepElement
 	if err := t.scanFrame(ctx, t.Page, nil, 0, &out); err != nil {
 		// Report it. A swallowed scan error reads as "nothing is on this page",
 		// which sends the caller looking for a problem that is ours, not the
@@ -1629,6 +1633,18 @@ func (t *CDPTab) DeepScan(ctx context.Context) ([]contracts.DeepElement, error) 
 		return out, err
 	}
 	return out, nil
+}
+
+// recoverFramePanic contains driver panics caused by an iframe disappearing
+// between discovery and evaluation. The parent page remains usable, so a lost
+// child frame should not take down the daemon or discard other frames.
+func recoverFramePanic(fn func() error) (err error) {
+	defer func() {
+		if p := recover(); p != nil {
+			err = fmt.Errorf("frame scan interrupted: %v", p)
+		}
+	}()
+	return fn()
 }
 
 func (t *CDPTab) scanFrame(ctx context.Context, page *rod.Page, frameSels []string, depth int, out *[]contracts.DeepElement) error {
@@ -1664,19 +1680,25 @@ func (t *CDPTab) scanFrame(ctx context.Context, page *rod.Page, frameSels []stri
 	// navigation or footer can otherwise consume the bounded deep-scan budget
 	// before controls inside an iframe are reached.
 	for _, fsel := range res.Frames {
-		ifr, err := page.Context(ctx).Element(fsel)
-		if err != nil || ifr == nil {
-			continue // a frame that vanished is not a scan failure
-		}
-		child, err := ifr.Frame()
-		if err != nil || child == nil {
-			continue
-		}
-		next := make([]string, len(frameSels), len(frameSels)+1)
-		copy(next, frameSels)
-		next = append(next, fsel)
-		if err := t.scanFrame(ctx, child, next, depth+1, out); err != nil {
-			return err
+		start := len(*out)
+		err := recoverFramePanic(func() error {
+			ifr, err := page.Context(ctx).Element(fsel)
+			if err != nil || ifr == nil {
+				return nil // a frame that vanished is not a scan failure
+			}
+			child, err := ifr.Frame()
+			if err != nil || child == nil {
+				return nil
+			}
+			next := make([]string, len(frameSels), len(frameSels)+1)
+			copy(next, frameSels)
+			next = append(next, fsel)
+			return t.scanFrame(ctx, child, next, depth+1, out)
+		})
+		if err != nil {
+			// Drop any partial results from the frame whose execution context
+			// disappeared; keep scanning the parent and its remaining frames.
+			*out = (*out)[:start]
 		}
 	}
 	for _, e := range res.Els {

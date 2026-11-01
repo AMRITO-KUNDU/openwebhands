@@ -185,11 +185,10 @@ func (m *ZeroDOMMapper) refFor(key string) string {
 	return r
 }
 
-// syncPage resets the ref namespace when the page changes, so refs are stable
-// within a page but start at 1 on a new one.
-// syncPage starts a fresh ref space when the page changes, so refs are scoped to
-// a page and a recipe begins at 1. Within a page, refs are kept.
-// syncPage clears per-page state when the page changes, and reports whether it did.
+// syncPage clears per-page state when the page changes, but never reuses a ref:
+// a caller may still hold one from the old page, and reusing its number would
+// silently turn that stale handle into a different control.
+// syncPage reports whether it cleared page-scoped state.
 //
 // The answer matters: a look taken right after a navigation is looking at a page
 // that is still arriving, and a look taken on a settled page is not. That is the
@@ -210,7 +209,6 @@ func (m *ZeroDOMMapper) syncPage(url string) bool {
 	m.refMeta = make(map[string]contracts.Element)
 	m.axSeen = map[string]int{}
 	m.lastLook = nil
-	m.nextRef = 0
 	m.lastURL = url
 	return true
 }

@@ -9,9 +9,9 @@ import (
 	"openwebhands/contracts"
 )
 
-// TestRefStableAndPageScoped locks in the ref model: refs are stable within a
-// page and reset when the URL changes, so a recipe's refs are deterministic.
-func TestRefStableAndPageScoped(t *testing.T) {
+// TestRefsAreStableButNeverReusedAcrossPages locks in the ref model: refs remain
+// stable on a page, while an old page's handle cannot alias a new page's control.
+func TestRefsAreStableButNeverReusedAcrossPages(t *testing.T) {
 	m := NewZeroDOMMapper("")
 	m.syncPage("https://a")
 
@@ -26,13 +26,20 @@ func TestRefStableAndPageScoped(t *testing.T) {
 	if got := m.refFor("username"); got != "1" {
 		t.Fatalf("ref after same-URL sync = %q, want 1 (stable)", got)
 	}
-	// New page: refs reset and restart at 1.
+	// New page: old handles leave the active map, and new handles get new numbers.
+	m.HandleMap["1"] = "old-page-locator"
 	m.syncPage("https://b")
-	if got := m.refFor("username"); got != "1" {
-		t.Fatalf("ref after new-URL sync = %q, want 1 (reset)", got)
+	if _, ok := m.HandleMap["1"]; ok {
+		t.Fatal("old page handle 1 is still in the action map after navigation")
 	}
-	if got := m.refFor("password"); got != "2" {
-		t.Fatalf("second ref after reset = %q, want 2", got)
+	if _, ok := m.Locator("1"); ok {
+		t.Fatal("old page handle 1 is still active after navigation")
+	}
+	if got := m.refFor("username"); got != "3" {
+		t.Fatalf("ref after new-URL sync = %q, want 3 (not recycled)", got)
+	}
+	if got := m.refFor("password"); got != "4" {
+		t.Fatalf("second ref after new page = %q, want 4", got)
 	}
 }
 

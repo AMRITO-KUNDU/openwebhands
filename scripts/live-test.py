@@ -15,7 +15,7 @@ that broke the daemon, and a silent assertion failure.
 Requires: a `chromium` or `google-chrome` on PATH (or $OPENWEBHANDS_CHROME), and
 a built binary. No network access is needed — everything is served locally.
 """
-import json, os, tempfile, subprocess, sys, time, urllib.request
+import json, os, re, tempfile, subprocess, sys, time, urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BIN = os.environ.get("OPENWEBHANDS_BIN", os.path.join(ROOT, "openwebhands"))
@@ -157,7 +157,8 @@ def main():
               f"{len(compact)} chars")
 
         rc, mp, err = run(["map"], env)
-        check("map returns refs", rc == 0 and "[1]" in mp, ((mp or err).splitlines() or [""])[0][:70])
+        check("map returns refs", rc == 0 and re.search(r"\[\d+\]", mp) is not None,
+              ((mp or err).splitlines() or [""])[0][:70])
 
         rc, fnd, err = run(["find", "Sign in"], env)
         check("find by text", rc == 0 and "Sign in" in fnd, ((fnd or err).splitlines() or [""])[0][:70])
@@ -289,6 +290,21 @@ def main():
         rc, out, err = run(["assert", "window.__continued === true"], env)
         check("the re-found click landed", rc == 0 and "PASS" in out, out[:40])
 
+        # Handles from a previous page must become stale, not alias the new page's
+        # first control when the numeric refs are allocated again.
+        print("\n== a page-stale handle cannot click a new control ==", flush=True)
+        rc, out, err = run(["open", f"http://localhost:{PORT}/old-handle.html"], env)
+        rc, old_map, err = run(["map"], env)
+        old_match = re.search(r"\[(\d+)\].*Old control", old_map)
+        old_handle = old_match.group(1) if old_match else ""
+        check("old page handle captured", rc == 0 and bool(old_handle), (old_map or err)[:70])
+        rc, out, err = run(["open", f"http://localhost:{PORT}/new-handle.html"], env)
+        check("new page opened", rc == 0, (out or err)[:60])
+        rc, out, err = run(["click", old_handle], env)
+        check("old handle is rejected after navigation", bool(old_handle) and rc != 0 and "handle not found" in (out + err).lower(), (out or err)[:70])
+        rc, out, err = run(["assert", "window.__countryClicked !== true"], env)
+        check("new page control was not clicked", rc == 0 and "PASS" in out, (out or err)[:40])
+
         # --- a busy parent page must not starve iframe locators ---------------
         print("\n== deep iframe after a busy parent page ==", flush=True)
         rc, out, err = run(["open", f"http://localhost:{PORT}/iframe-overflow.html"], env)
@@ -314,6 +330,20 @@ def main():
               (out or err)[:70])
         rc, out, err = run(["assert", "document.getElementById('drop-status').textContent === 'Dropped'"], env)
         check("the drop-zone received the drag", rc == 0 and "PASS" in out, (out or err)[:40])
+
+        # A navigation event can fire while the page temporarily has no body.
+        # The next state check should run after the document has rebuilt it.
+        print("\n== wait for a navigated document body ==", flush=True)
+        rc, out, err = run(["open", f"http://localhost:{PORT}/navigation-trigger.html"], env)
+        check("navigation trigger opens", rc == 0, (out or err)[:60])
+        rc, out, err = run(["click", "--target", "Open delayed body"], env)
+        check("click follows the delayed-body page", rc == 0 and "clicked" in out.lower(), (out or err)[:70])
+        rc, out, err = run(["assert", "document.body !== null && document.body.dataset.ready === 'true'"], env)
+        check("post-navigation verification sees the restored body", rc == 0 and "PASS" in out, (out or err)[:60])
+        rc, out, err = run(["open", f"http://localhost:{PORT}/delayed-body.html"], env)
+        check("direct navigation waits for its body", rc == 0, (out or err)[:60])
+        rc, out, err = run(["assert", "document.body !== null && document.body.dataset.ready === 'true'"], env)
+        check("direct-navigation verification sees the restored body", rc == 0 and "PASS" in out, (out or err)[:60])
 
         # --- reading a PDF ------------------------------------------------------
         print("\n== read a PDF ==", flush=True)
