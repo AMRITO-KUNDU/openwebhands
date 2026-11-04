@@ -12,7 +12,7 @@ const steps = [
 function BrowserDemo({ active }) {
   const changed = active === 2;
   return (
-    <div className={`demo-scene scene-${steps[active].id}`} key={steps[active].id} aria-hidden="true">
+    <div className={`demo-scene scene-${steps[active].id}`} aria-hidden="true">
       <div className="demo-browser">
         <div className="demo-browser-bar"><span className="browser-dots"><i /><i /><i /></span><span>example.test / account</span><ArrowIcon direction="external" size={13} /></div>
         <div className="demo-browser-body">
@@ -62,7 +62,7 @@ export default function FlowSection() {
       if (document.visibilityState === "visible") {
         setActive((current) => (current + 1) % steps.length);
       }
-    }, 5000);
+    }, 3000);
     return () => window.clearInterval(interval);
   }, [autoAdvanceEnabled, isHovering, hasFocus]);
 
@@ -78,16 +78,10 @@ export default function FlowSection() {
     document.getElementById(`demo-tab-${steps[next].id}`)?.focus();
   }
 
-  const rotationMessage = autoAdvanceEnabled === null
-    ? "THREE-STEP BROWSER FLOW"
-    : autoAdvanceEnabled
-      ? "AUTO-ADVANCES EVERY 5 SECONDS · PAUSES WHILE YOU EXPLORE"
-      : "AUTO-ADVANCE OFF · REDUCED-MOTION PREFERENCE";
-
   return (
     <section className="section demo-section frame" id="how" aria-labelledby="flow-title">
       <div className="wrap">
-        <div className="section-head"><h2 id="flow-title">Observe. Act. <em>Review.</em></h2><p>A clear browser workflow, with the next decision left to your harness.</p><p className="demo-rotation" aria-hidden="true">{rotationMessage}</p></div>
+        <div className="section-head"><h2 id="flow-title">Observe. Act. <em>Review.</em></h2><p>A clear browser workflow, with the next decision left to your harness.</p></div>
         <div
           className="demo-layout"
           onMouseEnter={() => setIsHovering(true)}
