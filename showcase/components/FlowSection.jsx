@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ArrowIcon } from "./Icon";
 
 const steps = [
@@ -12,7 +12,7 @@ const steps = [
 function BrowserDemo({ active }) {
   const changed = active === 2;
   return (
-    <div className={`demo-scene scene-${steps[active].id}`} aria-hidden="true">
+    <div className={`demo-scene scene-${steps[active].id}`} key={steps[active].id} aria-hidden="true">
       <div className="demo-browser">
         <div className="demo-browser-bar"><span className="browser-dots"><i /><i /><i /></span><span>example.test / account</span><ArrowIcon direction="external" size={13} /></div>
         <div className="demo-browser-body">
@@ -44,6 +44,28 @@ function BrowserDemo({ active }) {
 
 export default function FlowSection() {
   const [active, setActive] = useState(0);
+  const [autoAdvanceEnabled, setAutoAdvanceEnabled] = useState(null);
+  const [isHovering, setIsHovering] = useState(false);
+  const [hasFocus, setHasFocus] = useState(false);
+
+  useEffect(() => {
+    const preference = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const syncPreference = () => setAutoAdvanceEnabled(!preference.matches);
+    syncPreference();
+    preference.addEventListener("change", syncPreference);
+    return () => preference.removeEventListener("change", syncPreference);
+  }, []);
+
+  useEffect(() => {
+    if (!autoAdvanceEnabled || isHovering || hasFocus) return undefined;
+    const interval = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        setActive((current) => (current + 1) % steps.length);
+      }
+    }, 5000);
+    return () => window.clearInterval(interval);
+  }, [autoAdvanceEnabled, isHovering, hasFocus]);
+
   function handleKeyDown(event, index) {
     let next;
     if (event.key === "ArrowDown" || event.key === "ArrowRight") next = (index + 1) % steps.length;
@@ -55,11 +77,26 @@ export default function FlowSection() {
     setActive(next);
     document.getElementById(`demo-tab-${steps[next].id}`)?.focus();
   }
+
+  const rotationMessage = autoAdvanceEnabled === null
+    ? "THREE-STEP BROWSER FLOW"
+    : autoAdvanceEnabled
+      ? "AUTO-ADVANCES EVERY 5 SECONDS · PAUSES WHILE YOU EXPLORE"
+      : "AUTO-ADVANCE OFF · REDUCED-MOTION PREFERENCE";
+
   return (
     <section className="section demo-section frame" id="how" aria-labelledby="flow-title">
       <div className="wrap">
-        <div className="section-head"><h2 id="flow-title">Observe. Act. <em>Review.</em></h2><p>A clear browser workflow, with the next decision left to your harness.</p></div>
-        <div className="demo-layout">
+        <div className="section-head"><h2 id="flow-title">Observe. Act. <em>Review.</em></h2><p>A clear browser workflow, with the next decision left to your harness.</p><p className="demo-rotation" aria-hidden="true">{rotationMessage}</p></div>
+        <div
+          className="demo-layout"
+          onMouseEnter={() => setIsHovering(true)}
+          onMouseLeave={() => setIsHovering(false)}
+          onFocusCapture={() => setHasFocus(true)}
+          onBlurCapture={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget)) setHasFocus(false);
+          }}
+        >
           <div className="demo-tabs" role="tablist" aria-label="Browser interaction examples" aria-orientation="vertical">
             {steps.map((step, index) => (
               <button type="button" role="tab" id={`demo-tab-${step.id}`} aria-controls="browser-demo-panel" aria-selected={active === index} tabIndex={active === index ? 0 : -1} onClick={() => setActive(index)} onKeyDown={(event) => handleKeyDown(event, index)} key={step.id}>

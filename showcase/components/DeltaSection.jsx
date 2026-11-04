@@ -1,5 +1,4 @@
 import Image from "next/image";
-import { ArrowIcon } from "./Icon";
 
 export default function DeltaSection() {
   return (
@@ -18,9 +17,28 @@ export default function DeltaSection() {
           </ul>
           <p className="bridge-status">The integration model is a design preview. Public setup guides are coming soon.</p>
         </div>
-        <figure className="bridge-art">
-          <Image src="/assets/openwebhands-computer.webp" alt="Pixel-art illustration of a computer showing how an external harness connects to a browser through OpenWebHands." width={2304} height={1536} unoptimized sizes="(max-width: 760px) 100vw, 55vw" />
-          <figcaption>YOUR HARNESS <ArrowIcon size={13} /> OPENWEBHANDS <ArrowIcon size={13} /> YOUR BROWSER</figcaption>
+        <figure className="bridge-art bridge-photo">
+          <div className="bridge-photo-frame">
+            <Image
+              src="/assets/developer-at-work.webp"
+              alt="A developer working at a desk with code open on two monitors."
+              width={1600}
+              height={1200}
+              unoptimized
+              sizes="(max-width: 760px) calc(100vw - 58px), 45vw"
+            />
+            <div className="bridge-photo-note" aria-hidden="true">
+              <span>ILLUSTRATIVE WORKFLOW</span>
+              <strong>Observe <i /> Act <i /> Review</strong>
+            </div>
+          </div>
+          <figcaption>
+            <span>Photo by </span>
+            <a href="https://www.pexels.com/photo/man-coding-on-computers-sitting-at-desk-16129703/" target="_blank" rel="noreferrer">Lisa Fotios / Pexels</a>
+            <span> · </span>
+            <a href="https://help.pexels.com/hc/en-us/articles/360042295174-What-is-the-license-of-the-photos-and-videos-on-Pexels" target="_blank" rel="noreferrer">Pexels License</a>
+            <span> · Illustrative photo, not product UI</span>
+          </figcaption>
         </figure>
       </section>
     </>

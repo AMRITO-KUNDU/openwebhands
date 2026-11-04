@@ -15,9 +15,9 @@ Open the local URL printed by Next.js. Presentational sections live under `compo
 
 The public page is a pre-release design preview. Keep the Coming Soon status, planned-versus-verified distinction, and absence of a launch date clear. Do not link visitors to private repository documents or show executable setup instructions before the relevant client/version has been tested and released.
 
-The interface uses framed sections, pale blue-gray hairlines, orange headline highlights, original pixel-textured artwork, and locally hosted Inter typography. Shared responsive styles live in `styles/site.css`. The two original WebP illustrations are in `public/assets/`; the Inter webfont and its SIL Open Font License are in `public/fonts/`.
+The interface uses framed sections, pale blue-gray hairlines, orange headline highlights, original pixel-textured artwork, and locally hosted Inter typography. Shared responsive styles live in `styles/site.css`. The two original WebP illustrations and one locally hosted Pexels photo are in `public/assets/`; photo source and license notes are in `ASSETS.md`. The Inter webfont and its SIL Open Font License are in `public/fonts/`.
 
-The browser example is an explicitly labelled illustration, not a live browser session. Its observe/action/review tabs support keyboard navigation. The header includes desktop dropdowns and a mobile menu; FAQ disclosures use native HTML.
+The browser example is an explicitly labelled illustration, not a live browser session. Its observe/action/review tabs support keyboard navigation and auto-advance every five seconds unless reduced motion is preferred; cycling pauses while the pointer or keyboard focus is within the demo. The header includes desktop dropdowns and a mobile menu; FAQ disclosures use native HTML.
 
 ## Build and verify
 
