@@ -44,6 +44,13 @@ jobs:
 
       - name: MCP stdio handshake smoke test
         run: python3 scripts/mcp-smoke.py ./openwebhands
+      # Ubuntu's hosted runner restricts unprivileged user namespaces with AppArmor.
+      # Enable them for Chromium's normal sandbox; do not launch Chrome with --no-sandbox.
+      - name: Enable Chromium user-namespace sandbox
+        run: |
+          if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          fi
       - name: Browser preflight
         run: ./openwebhands doctor --browser
       - name: Browser-backed local fixture workflows
