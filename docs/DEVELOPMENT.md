@@ -17,6 +17,8 @@ The public source release is not available yet. These steps assume you already h
 go build all
 go build -o openwebhands ./apps/cli
 ./openwebhands --version
+./openwebhands doctor
+./openwebhands doctor --browser
 ```
 
 This repository is a Go workspace with multiple modules. Run `go build all` or the Make targets from the repository root; do not use a single-module `go build ./...` command here.
@@ -27,6 +29,7 @@ This repository is a Go workspace with multiple modules. Run `go build all` or t
 make check                         # Build all modules, vet each module, run Go tests
 make test-python                   # Run Python SDK unit tests
 python3 scripts/mcp-smoke.py ./openwebhands  # Check MCP stdio initialize/tools/list
+./openwebhands doctor --browser              # Check browser startup and a disposable blank tab
 make task-success                              # Run browser-backed fixture workflows (3 repeats by default)
 TASK_ONLY="re-render" WORKFLOW_REPEATS=1 make task-success
 WORKFLOW_RESULTS_JSON=/tmp/workflows.json make task-success
@@ -34,7 +37,7 @@ WORKFLOW_RESULTS_JSON=/tmp/workflows.json make task-success
 
 `task-success.py` uses a real browser against local fixture pages. It starts a new MCP process/tab for each repeat, reports verified completions over all attempts, and separately counts the stale-reference and explicit ambiguity-recovery workflows. The tasks share a tab within each repeat; this harness does not promise a fresh browser-profile cookie store. Set `WORKFLOW_RESULTS_JSON` to save per-attempt status, elapsed time, failure class, and recovery outcome as JSON. These fixture measurements are deterministic regressions, not live-site success rates or a WebVoyager-style benchmark.
 
-The CI workflow runs the Go/Python unit checks and MCP smoke test on pushes and pull requests to `main`; it does not launch Chrome or visit live sites. Browser-dependent acceptance and benchmark workflows are manually triggered; see [`.github/workflows/`](../.github/workflows/) and [`RUNBOOK.md`](RUNBOOK.md).
+The CI workflow runs the Go/Python unit checks, MCP smoke test, a browser preflight, and one repeat of the deterministic local fixture suite on pushes and pull requests to `main`. It does not visit live sites or establish compatibility with a named external harness. Browser-dependent live acceptance and benchmark workflows are manually triggered; see [`.github/workflows/`](../.github/workflows/) and [`RUNBOOK.md`](RUNBOOK.md).
 
 ## Repository map
 

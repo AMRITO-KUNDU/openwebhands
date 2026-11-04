@@ -27,7 +27,7 @@ func runDemo(args []string) {
 	_ = fs.Parse(args)
 
 	ctx := context.Background()
-	cfg := loadConfig("")
+	cfg := mustLoadConfig("")
 	deps, _, cleanup := bootstrap(ctx, cfg)
 	defer cleanup()
 

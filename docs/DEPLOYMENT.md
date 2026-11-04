@@ -263,15 +263,17 @@ tailscale status
 #   my-pc   my-pc.tail1234.ts.net   linux   -
 
 export OPENWEBHANDS_HTTP_TOKEN="$(openssl rand -hex 32)"
-openwebhands mcp-http --addr :8080
+TAILNET_IP="$(tailscale ip -4 | head -n1)"
+test -n "$TAILNET_IP" || { echo "Tailscale IPv4 address not found" >&2; exit 1; }
+openwebhands mcp-http --addr "${TAILNET_IP}:8080"
 ```
 
 The endpoint is now `http://my-pc.tail1234.ts.net:8080/mcp` from any device on your
 tailnet; configure the same bearer token in the agent. The tailnet reduces network
 exposure but does not replace endpoint authentication.
 
-**Bind to the tailnet address rather than everything.** `--addr` takes one; give it the
-`100.x.y.z` Tailscale address and the port is not open on your LAN either.
+**Bind to the tailnet address rather than everything.** The example uses the first
+`100.x.y.z` address reported by Tailscale, so the port is not open on your LAN either.
 
 ### If you want a public URL anyway
 

@@ -137,15 +137,14 @@ type fileConfig struct {
 // quoted value from a trailing comment without a special case for each, and it
 // had already missed a key — the shipped file says `proxy_url`, while the parser
 // looked for `proxy`, so a proxy set in the file silently did nothing.
-func (c *Config) applyFile(path string) {
+func (c *Config) applyFile(path string) error {
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return
+		return err
 	}
 	var f fileConfig
 	if err := yaml.Unmarshal(data, &f); err != nil {
-		log.Printf("config %s: %v — using defaults", path, err)
-		return
+		return fmt.Errorf("parse YAML: %w", err)
 	}
 	setStr := func(dst *string, v *string) {
 		if v != nil {
@@ -185,9 +184,32 @@ func (c *Config) applyFile(path string) {
 	setInt(&c.MaxConcurrent, f.MaxConcurrent)
 	setStr(&c.Profile, f.Profile)
 	setBool(&c.Record, f.Record)
+	return nil
 }
 
-func (c *Config) applyEnv() {
+func (c *Config) applyEnv() error {
+	setInt := func(name, value string, dst *int) error {
+		if value == "" {
+			return nil
+		}
+		n, err := strconv.Atoi(value)
+		if err != nil {
+			return fmt.Errorf("%s must be an integer, got %q", name, value)
+		}
+		*dst = n
+		return nil
+	}
+	setBool := func(name, value string, dst *bool) error {
+		if value == "" {
+			return nil
+		}
+		b, err := strconv.ParseBool(value)
+		if err != nil {
+			return fmt.Errorf("%s must be true or false, got %q", name, value)
+		}
+		*dst = b
+		return nil
+	}
 	if v := os.Getenv("BROWSER_MODE"); v != "" {
 		c.BrowserMode = v
 	}
@@ -197,24 +219,20 @@ func (c *Config) applyEnv() {
 	if v := os.Getenv("PINCHTAB_URL"); v != "" {
 		c.PinchTabURL = v
 	}
-	if v := os.Getenv("HEADLESS"); v != "" {
-		c.Headless = v == "true"
+	if err := setBool("HEADLESS", os.Getenv("HEADLESS"), &c.Headless); err != nil {
+		return err
 	}
-	if v := os.Getenv("METRICS_PORT"); v != "" {
-		if n, err := strconv.Atoi(v); err == nil {
-			c.MetricsPort = n
-		}
+	if err := setInt("METRICS_PORT", os.Getenv("METRICS_PORT"), &c.MetricsPort); err != nil {
+		return err
 	}
 	if v := os.Getenv("BROWSER_LAUNCH_MODE"); v != "" {
 		c.Mode = v
 	}
-	if v := contracts.Env("MAX_REQUESTS_PER_MINUTE"); v != "" {
-		if n, err := strconv.Atoi(v); err == nil {
-			c.MaxRequestsPerMinute = n
-		}
+	if err := setInt("OPENWEBHANDS_MAX_REQUESTS_PER_MINUTE", contracts.Env("MAX_REQUESTS_PER_MINUTE"), &c.MaxRequestsPerMinute); err != nil {
+		return err
 	}
-	if v := contracts.Env("RECORD"); v != "" {
-		c.Record = v == "true" || v == "1"
+	if err := setBool("OPENWEBHANDS_RECORD", contracts.Env("RECORD"), &c.Record); err != nil {
+		return err
 	}
 	if v := os.Getenv("BROWSER_PROFILE"); v != "" {
 		c.Profile = v
@@ -228,10 +246,8 @@ func (c *Config) applyEnv() {
 			}
 		}
 	}
-	if v := contracts.Env("MAX_CONCURRENT"); v != "" {
-		if n, err := strconv.Atoi(v); err == nil {
-			c.MaxConcurrent = n
-		}
+	if err := setInt("OPENWEBHANDS_MAX_CONCURRENT", contracts.Env("MAX_CONCURRENT"), &c.MaxConcurrent); err != nil {
+		return err
 	}
 	if v := os.Getenv("PROXY_URL"); v != "" {
 		c.Proxy = v
@@ -239,18 +255,14 @@ func (c *Config) applyEnv() {
 	if v := os.Getenv("USER_AGENT"); v != "" {
 		c.UserAgent = v
 	}
-	if v := os.Getenv("STEALTH"); v != "" {
-		c.Stealth = v == "true" || v == "1"
+	if err := setBool("STEALTH", os.Getenv("STEALTH"), &c.Stealth); err != nil {
+		return err
 	}
-	if v := contracts.Env("MAX_WORKSPACES"); v != "" {
-		if n, err := strconv.Atoi(v); err == nil {
-			c.MaxWorkspaces = n
-		}
+	if err := setInt("OPENWEBHANDS_MAX_WORKSPACES", contracts.Env("MAX_WORKSPACES"), &c.MaxWorkspaces); err != nil {
+		return err
 	}
-	if v := contracts.Env("WORKSPACE_IDLE_MINUTES"); v != "" {
-		if n, err := strconv.Atoi(v); err == nil {
-			c.WorkspaceIdleMinutes = n
-		}
+	if err := setInt("OPENWEBHANDS_WORKSPACE_IDLE_MINUTES", contracts.Env("WORKSPACE_IDLE_MINUTES"), &c.WorkspaceIdleMinutes); err != nil {
+		return err
 	}
 	if v := contracts.Env("HTTP_TOKEN"); v != "" {
 		c.HTTPToken = v
@@ -264,18 +276,54 @@ func (c *Config) applyEnv() {
 	if v := contracts.Env("TLS_KEY"); v != "" {
 		c.TLSKey = v
 	}
-	if v := contracts.Env("ALLOW_LOCALHOST"); v != "" {
-		c.AllowLocalhost = v == "true"
+	if err := setBool("OPENWEBHANDS_ALLOW_LOCALHOST", contracts.Env("ALLOW_LOCALHOST"), &c.AllowLocalhost); err != nil {
+		return err
 	}
+	return nil
 }
 
-func loadConfig(path string) Config {
+func loadConfig(path string) (Config, error) {
 	cfg := defaults()
+	useDefaultPath := path == ""
 	if path == "" {
 		path = "config.yaml"
 	}
-	cfg.applyFile(path)
-	cfg.applyEnv()
+	if err := cfg.applyFile(path); err != nil && !(useDefaultPath && os.IsNotExist(err)) {
+		return Config{}, fmt.Errorf("config %q: %w", path, err)
+	}
+	if err := cfg.applyEnv(); err != nil {
+		return Config{}, err
+	}
+	if err := validateConfig(cfg); err != nil {
+		return Config{}, err
+	}
+	return cfg, nil
+}
+
+func validateConfig(cfg Config) error {
+	if cfg.BrowserMode != "chrome" {
+		return fmt.Errorf("unsupported browser_mode %q (currently supported: chrome)", cfg.BrowserMode)
+	}
+	if cfg.Mode != "launch" && cfg.Mode != "attach" {
+		return fmt.Errorf("invalid mode %q (use launch or attach)", cfg.Mode)
+	}
+	if cfg.MetricsPort < 0 || cfg.MetricsPort > 65535 {
+		return fmt.Errorf("metrics_port must be between 0 and 65535, got %d", cfg.MetricsPort)
+	}
+	if cfg.MaxWorkspaces < 0 || cfg.WorkspaceIdleMinutes < 0 || cfg.MaxRequestsPerMinute < 0 || cfg.MaxConcurrent < 0 {
+		return fmt.Errorf("workspace and request limits must be zero or positive")
+	}
+	if (cfg.TLSCert == "") != (cfg.TLSKey == "") {
+		return fmt.Errorf("configure both TLS_CERT and TLS_KEY, or neither")
+	}
+	return nil
+}
+
+func mustLoadConfig(path string) Config {
+	cfg, err := loadConfig(path)
+	if err != nil {
+		log.Fatalf("configuration error: %v", err)
+	}
 	return cfg
 }
 
@@ -342,7 +390,7 @@ func runStart(args []string) {
 	addr := fs.String("addr", "127.0.0.1:8080", "listen address (loopback by default)")
 	_ = fs.Parse(args)
 
-	cfg := loadConfig("")
+	cfg := mustLoadConfig("")
 	token := cfg.HTTPToken
 	note := "not configured (run init or set OPENWEBHANDS_HTTP_TOKEN; startup will fail)"
 	switch {
@@ -442,6 +490,9 @@ func main() {
 		case "demo":
 			runDemo(args[1:])
 			return
+		case "doctor":
+			runDoctor(args[1:])
+			return
 		case "init":
 			runInit(args[1:])
 			return
@@ -457,7 +508,7 @@ func main() {
 		case "help", "-h", "--help":
 			printHelp()
 			return
-		case "version":
+		case "version", "--version":
 			fmt.Printf("%s %s\n", contracts.ProductName, Version)
 			return
 		case "run":
@@ -701,7 +752,7 @@ func runMCP() {
 	}
 
 	ctx := context.Background()
-	cfg := loadConfig(*configPath)
+	cfg := mustLoadConfig(*configPath)
 	log.Printf("%s %s | mode=mcp browser_mode=%s cdp_url=%s", contracts.ProductName, Version, cfg.BrowserMode, cfg.CDPURL)
 
 	deps, reg, cleanup := bootstrap(ctx, cfg)
@@ -763,7 +814,7 @@ func runMCPHTTP(args []string) {
 	_ = fs.Parse(args)
 
 	ctx := context.Background()
-	cfg := loadConfig(*configPath)
+	cfg := mustLoadConfig(*configPath)
 	log.Printf("%s %s | mode=mcp-http addr=%s browser_mode=%s cdp_url=%s", contracts.ProductName, Version, *addr, cfg.BrowserMode, cfg.CDPURL)
 
 	deps, reg, cleanup := bootstrap(ctx, cfg)
@@ -804,7 +855,7 @@ func runServe(args []string) {
 	_ = fs.Parse(args)
 
 	ctx := context.Background()
-	cfg := loadConfig(*configPath)
+	cfg := mustLoadConfig(*configPath)
 	log.Printf("%s %s | mode=serve browser_mode=%s cdp_url=%s", contracts.ProductName, Version, cfg.BrowserMode, cfg.CDPURL)
 
 	deps, reg, cleanup := bootstrap(ctx, cfg)
@@ -826,13 +877,81 @@ func runServe(args []string) {
 	log.Printf("shutting down")
 }
 
+func probeBrowser(ctx context.Context, cfg Config) error {
+	browserInst := browser.NewCDPBrowser(cfg.CDPURL)
+	profile := ""
+	if cfg.Mode == "launch" {
+		var err error
+		profile, err = os.MkdirTemp("", "openwebhands-doctor-")
+		if err != nil {
+			return fmt.Errorf("create temporary browser profile: %w", err)
+		}
+		defer os.RemoveAll(profile)
+	}
+	if err := browserInst.Launch(ctx, contracts.LaunchConfig{
+		Headless:    cfg.Headless,
+		UserDataDir: profile,
+		Mode:        cfg.Mode,
+		Proxy:       cfg.Proxy,
+		UserAgent:   cfg.UserAgent,
+		Stealth:     cfg.Stealth,
+		Extensions:  cfg.Extensions,
+	}); err != nil {
+		return fmt.Errorf("configure browser: %w", err)
+	}
+	defer func() { _ = browserInst.Close(context.Background()) }()
+
+	tab, err := browserInst.NewTab(ctx)
+	if err != nil {
+		return fmt.Errorf("create browser tab: %w", err)
+	}
+	defer func() { _ = browserInst.CloseTab(context.Background(), tab.ID()) }()
+	if err := tab.Navigate(ctx, "about:blank"); err != nil {
+		return fmt.Errorf("open about:blank: %w", err)
+	}
+	url, err := tab.Eval(ctx, "location.href")
+	if err != nil {
+		return fmt.Errorf("read browser page state: %w", err)
+	}
+	if url != "about:blank" {
+		return fmt.Errorf("browser opened %q instead of about:blank", url)
+	}
+	return nil
+}
+
+func runDoctor(args []string) {
+	fs := flag.NewFlagSet("doctor", flag.ExitOnError)
+	configPath := fs.String("config", "", "path to config file (default config.yaml if present)")
+	checkBrowser := fs.Bool("browser", false, "launch/check the browser and open a disposable about:blank tab")
+	_ = fs.Parse(args)
+
+	cfg, err := loadConfig(*configPath)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "doctor: %v\n", err)
+		os.Exit(1)
+	}
+	fmt.Printf("%s doctor\n  config: valid\n  browser mode: %s\n", contracts.ProductName, cfg.Mode)
+	if !*checkBrowser {
+		fmt.Println("  browser connection: not tested; run with --browser for a disposable about:blank check")
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+	defer cancel()
+	if err := probeBrowser(ctx, cfg); err != nil {
+		fmt.Fprintf(os.Stderr, "doctor: browser check failed: %v\n", err)
+		os.Exit(1)
+	}
+	fmt.Println("  browser connection: passed (opened and closed about:blank)")
+}
+
 func printHelp() {
 	fmt.Print(contracts.ProductName + ` — the web, in your agent's hands
 
 Start the daemon once, then drive the web with simple commands:
 
   openwebhands serve                 start the daemon (owns the browser session)
-	  openwebhands mcp-http [--addr 127.0.0.1:8080]   serve MCP over HTTP (loopback by default)
+  openwebhands mcp-http [--addr 127.0.0.1:8080]   serve MCP over HTTP (loopback by default)
+  openwebhands doctor [--browser]    validate config; optionally test a disposable browser tab
   openwebhands healthcheck           probe the local /healthz (for containers)
 
 Then, from your agent or shell:
@@ -871,6 +990,7 @@ Then, from your agent or shell:
   openwebhands run <recipe.json>     run a recorded workflow, PASS/FAIL
   openwebhands bench [dir]           score every recipe in a directory
   openwebhands ping
+  openwebhands --version             print the binary version
 
 Refs are stable across commands, so you can map once and click repeatedly.
 Run with no arguments to serve MCP over stdio instead.

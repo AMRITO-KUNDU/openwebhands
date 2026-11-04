@@ -43,10 +43,12 @@ These commands are for an authorized source checkout, not a published binary ins
 ```bash
 go build -o ./openwebhands ./apps/cli
 ./openwebhands --version
+./openwebhands doctor
+./openwebhands doctor --browser
 python3 scripts/mcp-smoke.py ./openwebhands
 ```
 
-The MCP smoke test checks the local stdio server initialization and tool listing; it does not require Chrome. `make check` runs the Go workspace build, vet, and tests. Browser-backed fixture testing is separate and requires Chromium:
+`doctor` validates the selected configuration. `doctor --browser` launches (or attaches to) the configured browser, opens and closes a disposable `about:blank` tab, and does not visit a live site. The MCP smoke test checks stdio initialization and tool listing; it does not require Chrome. `make check` runs the Go workspace build, vet, and tests. Browser-backed fixture testing uses local pages and requires Chromium:
 
 ```bash
 make check
