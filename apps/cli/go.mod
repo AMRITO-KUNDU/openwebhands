@@ -13,7 +13,6 @@ require (
 	openwebhands/plugins/action-form v0.0.0
 	openwebhands/plugins/action-navigate v0.0.0
 	openwebhands/plugins/browser-cdp v0.0.0
-	openwebhands/plugins/captcha-solver v0.0.0
 	openwebhands/plugins/dispatcher-default v0.0.0
 	openwebhands/plugins/extract-trafilatura v0.0.0
 	openwebhands/plugins/mapper-zerodom v0.0.0
@@ -48,8 +47,6 @@ replace openwebhands/contracts => ../../contracts
 replace openwebhands/kernel => ../../kernel
 
 replace openwebhands/plugins/browser-cdp => ../../plugins/browser-cdp
-
-replace openwebhands/plugins/captcha-solver => ../../plugins/captcha-solver
 
 replace openwebhands/plugins/extract-trafilatura => ../../plugins/extract-trafilatura
 

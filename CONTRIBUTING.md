@@ -30,11 +30,13 @@ Two more that are easy to get wrong:
 
 - **Delta-only.** An action returns what *changed*, never the whole page again
   (Article V).
-- **Respect access boundaries.** The current implementation includes a configurable
-  stealth setting, human handoff, and optional operator-configured CAPTCHA solving.
-  Keep challenge handling bounded and transparent; do not add site-specific bypasses,
-  claim that a challenge grants authorization, or continue after an explicit denial
+- **Respect access boundaries.** Do not mask browser fingerprints, automate CAPTCHA
+  challenges, rotate proxies to evade restrictions, bypass bot protections, or
+  continue after an explicit denial. When access control is detected, report it and
+  stop; an operator may use only the site's ordinary authorized flow where permitted
   (Article VI).
+- **Keep the public project focused.** Enterprise API-key management and proprietary
+  commercial services belong in a separate private repository, not in this codebase.
 
 ## Setting up
 

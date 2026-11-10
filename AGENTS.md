@@ -33,7 +33,7 @@ Resilience (waits, retries, re-resolution) is in scope; evasion is not.
 
 ## Build, test, vet
 
-The workspace root is a `go.work` over 25 modules. Two things behave differently
+The workspace root is a `go.work` over 24 modules. Two things behave differently
 from a normal single-module repo:
 
 ```bash

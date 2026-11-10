@@ -5,6 +5,9 @@ name: sweep
 # Finds the edges: which sites it drives, which put up a bot wall, which are too
 # heavy for the HTTP path. Set ONLY to run a subset by substring.
 
+permissions:
+  contents: read
+
 on:
   workflow_dispatch:
     inputs:

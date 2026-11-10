@@ -179,10 +179,7 @@ type Tab interface {
 	// Emulate overrides device metrics, locale, geolocation, colour scheme and
 	// network state. Zero values leave that override untouched.
 	Emulate(ctx context.Context, e Emulation) error
-	// ClickPoint clicks at an absolute viewport coordinate. It exists for the
-	// human-verification widget, which lives inside a cross-origin iframe: no
-	// element handle can reach into it, so the only way in is a real mouse event
-	// at the widget's position.
+	// ClickPoint dispatches a mouse click at an absolute viewport coordinate.
 	ClickPoint(ctx context.Context, x, y float64) error
 	// WebMCPTools lists the tools the page exposes to agents through
 	// navigator.modelContext, and WebMCPCall invokes one.
@@ -300,11 +297,6 @@ type LaunchConfig struct {
 	// UserAgent overrides the browser's user agent. Applied over CDP, so it
 	// works in both attach and launch mode.
 	UserAgent string
-
-	// Stealth removes the tells that mark a browser as automated, so a site that
-	// gates on them lets the session through. It is not a guarantee against a
-	// determined detector — it is the same head start a person's browser has.
-	Stealth bool
 
 	// ExtraArgs are extra browser flags such as "no-sandbox". Launch mode only.
 	ExtraArgs []string

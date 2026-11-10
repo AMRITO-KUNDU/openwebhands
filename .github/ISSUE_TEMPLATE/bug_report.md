@@ -9,6 +9,9 @@ labels: bug
 
 <!-- What you did, and what happened instead. -->
 
+> Do not include passwords, API keys, cookies, session files, private URLs/query strings, or unredacted page contents/logs.
+> For security vulnerabilities, use the private reporting route in [SECURITY.md](../../SECURITY.md).
+
 ## What you expected
 
 ## Reproduction

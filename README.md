@@ -22,7 +22,7 @@ A self-hosted browser I/O layer is being built for agent harnesses you already u
 
 OpenWebHands is intended to provide browser I/O between an external agent harness and Chrome or Chromium running in an environment you control. The harness keeps the model, policies, goal, and decision loop; OpenWebHands handles browser observation and the actions the harness requests.
 
-The product is not a hosted browser service or an autonomous agent. The diagrams and examples in this repository describe a pre-release design and are not a supported public installation guide.
+The product is not a hosted browser service or an autonomous agent. The diagrams and examples in this repository describe a pre-release design and are not a supported public installation guide. Enterprise API-key management and proprietary commercial services are maintained separately in a private repository and are outside this project.
 
 ## How it works
 
@@ -59,8 +59,12 @@ Interfaces may change before the public release. Validate your own workflows; do
 
 ## Documentation
 
-These are developer and design references for the pre-release source, not public product setup instructions:
+Project policies and developer/design references for the pre-release source, not public product setup instructions:
 
+- [Governance](GOVERNANCE.md)
+- [Accessibility and barrier reporting](ACCESSIBILITY.md)
+- [Contributing](CONTRIBUTING.md)
+- [Security reporting](SECURITY.md)
 - [Integration architecture and target clients](docs/INTEGRATIONS.md)
 - [Plugin boundaries and lifecycle](docs/PLUGINS.md)
 - [Harness contract](docs/HARNESS.md)

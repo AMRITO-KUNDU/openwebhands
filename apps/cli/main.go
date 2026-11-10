@@ -23,7 +23,6 @@ import (
 	"openwebhands/contracts"
 	"openwebhands/kernel"
 	browser "openwebhands/plugins/browser-cdp"
-	captcha "openwebhands/plugins/captcha-solver"
 	dispatcher "openwebhands/plugins/dispatcher-default"
 	extract "openwebhands/plugins/extract-trafilatura"
 	limitsPkg "openwebhands/plugins/limits-default"
@@ -56,8 +55,6 @@ type Config struct {
 	// Proxy and UserAgent are optional; Proxy needs launch mode.
 	Proxy     string
 	UserAgent string
-	// Stealth hides the automated-browser tells. On by default.
-	Stealth bool
 	// Extensions are unpacked extension directories to load into the browser.
 	// Launch mode only, because a browser we merely attached to is already running.
 	Extensions []string
@@ -96,7 +93,6 @@ func defaults() Config {
 		Headless:    true,
 		MetricsPort: 9090,
 		Mode:        "launch",
-		Stealth:     true,
 
 		MaxWorkspaces:        50,
 		WorkspaceIdleMinutes: 30,
@@ -118,7 +114,6 @@ type fileConfig struct {
 	Proxy                *string `yaml:"proxy"`
 	ProxyURL             *string `yaml:"proxy_url"`
 	UserAgent            *string `yaml:"user_agent"`
-	Stealth              *bool   `yaml:"stealth"`
 	MaxWorkspaces        *int    `yaml:"max_workspaces"`
 	WorkspaceIdleMinutes *int    `yaml:"workspace_idle_minutes"`
 	HTTPToken            *string `yaml:"http_token"`
@@ -170,7 +165,6 @@ func (c *Config) applyFile(path string) error {
 	setStr(&c.Proxy, f.Proxy)
 	setStr(&c.Proxy, f.ProxyURL) // the key the shipped config.yaml actually uses
 	setStr(&c.UserAgent, f.UserAgent)
-	setBool(&c.Stealth, f.Stealth)
 	setInt(&c.MaxWorkspaces, f.MaxWorkspaces)
 	setInt(&c.WorkspaceIdleMinutes, f.WorkspaceIdleMinutes)
 	setStr(&c.HTTPToken, f.HTTPToken)
@@ -254,9 +248,6 @@ func (c *Config) applyEnv() error {
 	}
 	if v := os.Getenv("USER_AGENT"); v != "" {
 		c.UserAgent = v
-	}
-	if err := setBool("STEALTH", os.Getenv("STEALTH"), &c.Stealth); err != nil {
-		return err
 	}
 	if err := setInt("OPENWEBHANDS_MAX_WORKSPACES", contracts.Env("MAX_WORKSPACES"), &c.MaxWorkspaces); err != nil {
 		return err
@@ -662,7 +653,6 @@ func bootstrap(ctx context.Context, cfg Config) (kernel.Dependencies, *kernel.Re
 		Mode:        cfg.Mode,
 		Proxy:       cfg.Proxy,
 		UserAgent:   cfg.UserAgent,
-		Stealth:     cfg.Stealth,
 		Extensions:  cfg.Extensions,
 	}); err != nil {
 		log.Fatalf("failed to configure browser: %v", err)
@@ -706,7 +696,6 @@ func bootstrap(ctx context.Context, cfg Config) (kernel.Dependencies, *kernel.Re
 	deps.Session = sess
 	deps.Observer = eventsObs
 	deps.Recorder = recorderInst
-	deps.Captcha = captcha.New()
 
 	// Every capability starts through one path, in order, and stops in reverse.
 	reg := kernel.NewRegistry(sess, eventsObs, obs, met, &audit.Audit{}, webhookObs)
@@ -894,7 +883,6 @@ func probeBrowser(ctx context.Context, cfg Config) error {
 		Mode:        cfg.Mode,
 		Proxy:       cfg.Proxy,
 		UserAgent:   cfg.UserAgent,
-		Stealth:     cfg.Stealth,
 		Extensions:  cfg.Extensions,
 	}); err != nil {
 		return fmt.Errorf("configure browser: %w", err)
@@ -983,7 +971,7 @@ Then, from your agent or shell:
   openwebhands find "<text>" [--by role|regex]   locate elements, get refs
   openwebhands emulate [--width N --height N --mobile --timezone X --locale X --offline]
   openwebhands block "*.png,*/ads/*"   drop matching requests (determinism)
-  openwebhands ask "<question>"      hand control to a human (2FA, CAPTCHA)
+  openwebhands ask "<question>"      request a human input; does not solve site challenges
   openwebhands back | forward | reload | url
   openwebhands tabs [list|open|switch|close] [id]
   openwebhands session save <path> | session load <path>

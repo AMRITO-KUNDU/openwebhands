@@ -24,7 +24,6 @@ type MCPProtocol struct {
 	bus        contracts.EventBus
 	session    contracts.SessionStore
 	observer   contracts.Observer
-	captcha    contracts.Captcha
 	recorder   contracts.Recorder
 
 	// Per-client isolation: a workspace each, with a default fallback.
@@ -120,7 +119,6 @@ func (p *MCPProtocol) Init(ctx context.Context, deps kernel.Dependencies) error 
 	p.bus = deps.Bus
 	p.session = deps.Session
 	p.observer = deps.Observer
-	p.captcha = deps.Captcha
 	p.recorder = deps.Recorder
 	if p.observer == nil {
 		if obs, ok := deps.Tab.(contracts.Observer); ok {
@@ -523,28 +521,6 @@ func (p *MCPProtocol) buildServer() *mcp.Server {
 		return textResult(view.Outline), nil
 	})
 
-	addTool(tool("browser_captcha", "Detect and, where a solver account is configured, answer the human-verification challenge on the page (reCAPTCHA, hCaptcha, Cloudflare Turnstile).", str("action", "solve (default) answers the challenge; detect only reports which challenge is present.")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-		if p.captcha == nil {
-			return textResult("no captcha solver is configured; set OPENWEBHANDS_CAPTCHA_KEY, or use browser_ask"), nil
-		}
-		tab := p.wsFor(ctx).Tab()
-		if strings.ToLower(strings.TrimSpace(argStrDef(req, "action", "solve"))) == "detect" {
-			kind, err := p.captcha.Kind(ctx, tab)
-			if err != nil {
-				return nil, err
-			}
-			if kind == "" {
-				return textResult("no challenge on this page"), nil
-			}
-			return textResult("challenge: " + kind), nil
-		}
-		msg, err := p.captcha.Solve(ctx, tab)
-		if err != nil {
-			return nil, err
-		}
-		return textResult(msg), nil
-	})
-
 	// browser_storage_save - persist cookies + localStorage
 	addTool(tool("browser_storage_save", "Save the current session (cookies + localStorage) to a file, so it can be restored later instead of logging in again.", req("path", "File path to write the session to")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		if contracts.ClientID(ctx) != "" {
@@ -809,7 +785,7 @@ func (p *MCPProtocol) buildServer() *mcp.Server {
 	})
 
 	// browser_ask
-	addTool(tool("browser_ask", "Ask the person for the one thing the page is waiting on — a code to scan, a one-time code, a captcha, an approval — and use their answer. Call it with no arguments to see what is needed: it returns a live picture of the part of the page that needs attention and says what to do. Then either open the live view (the /live page has a box to fill) or call it again with `answer`.", str("answer", "What the person gave you. Omit it to ask.")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	addTool(tool("browser_ask", "Ask the person for the one thing the page is waiting on — a code to scan, a one-time code, or an approval — and use their answer. Call it with no arguments to see what is needed: it returns a live picture of the part of the page that needs attention and says what to do. Then either open the live view (the /live page has a box to fill) or call it again with `answer`.", str("answer", "What the person gave you. Omit it to ask.")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		ws := p.wsFor(ctx)
 		tab := ws.Tab()
 

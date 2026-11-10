@@ -36,15 +36,14 @@ var tabCounter int64
 // connection is established lazily on first use, so the process starts (and
 // serves tools/list) even before a browser is reachable.
 type CDPBrowser struct {
-	mu        sync.Mutex
-	client    *rod.Browser
-	tabs      []*CDPTab
-	current   *CDPTab
-	cdpURL    string
-	headless  bool
-	mode      string
-	proxies   []string
-	proxyTurn atomic.Uint64
+	mu       sync.Mutex
+	client   *rod.Browser
+	tabs     []*CDPTab
+	current  *CDPTab
+	cdpURL   string
+	headless bool
+	mode     string
+	proxy    string
 	// profile is a persistent browser profile directory. It is how an agent works
 	// inside a session a person already established, rather than being shut out of
 	// it: the cookies, the storage and the logins are already there, so most checks
@@ -59,8 +58,6 @@ type CDPBrowser struct {
 	userAgent  string
 	extraArgs  []string
 	extensions []string
-	// stealth hides the automated-browser tells (see stealthJS).
-	stealth bool
 }
 
 // CDPTab wraps rod.Page to implement contracts.Tab. Page is populated on
@@ -95,35 +92,6 @@ type CDPTab struct {
 }
 
 // NewCDPBrowser creates a new CDPBrowser instance.
-// splitProxies reads a comma-separated list, so PROXY_URL can name a pool.
-func splitProxies(raw string) []string {
-	var out []string
-	for _, p := range strings.Split(raw, ",") {
-		if p = strings.TrimSpace(p); p != "" {
-			out = append(out, p)
-		}
-	}
-	return out
-}
-
-// nextProxy returns the proxy this launch should use, cycling through the list.
-//
-// A pool is ordinary infrastructure: your own egress addresses to spread load, or
-// one per region so a page can be checked as it appears from there. This cycles;
-// it does not rotate to slip past a block, and there is no attempt here to look
-// like a residential address or to beat a check. Credentials belong in the URL
-// (http://user:pass@host:port) and are the proxy's own.
-func (b *CDPBrowser) nextProxy() string {
-	switch len(b.proxies) {
-	case 0:
-		return ""
-	case 1:
-		return b.proxies[0]
-	}
-	n := b.proxyTurn.Add(1) - 1
-	return b.proxies[n%uint64(len(b.proxies))]
-}
-
 func NewCDPBrowser(cdpURL string) *CDPBrowser {
 	if cdpURL == "" {
 		cdpURL = "ws://127.0.0.1:9222"
@@ -134,15 +102,17 @@ func NewCDPBrowser(cdpURL string) *CDPBrowser {
 // Launch records configuration. The connection is deferred, so startup never
 // depends on a browser being up.
 func (b *CDPBrowser) Launch(ctx context.Context, cfg contracts.LaunchConfig) error {
+	if strings.Contains(strings.TrimSpace(cfg.Proxy), ",") {
+		return fmt.Errorf("proxy pools are not supported; configure one fixed proxy")
+	}
 	b.headless = cfg.Headless
 	b.profile = strings.TrimSpace(cfg.UserDataDir)
 	b.execPath = strings.TrimSpace(cfg.ExecPath)
 	b.mode = cfg.Mode
-	b.proxies = splitProxies(cfg.Proxy)
+	b.proxy = strings.TrimSpace(cfg.Proxy)
 	b.userAgent = cfg.UserAgent
 	b.extraArgs = cfg.ExtraArgs
 	b.extensions = cfg.Extensions
-	b.stealth = cfg.Stealth
 	return nil
 }
 
@@ -263,20 +233,14 @@ func (b *CDPBrowser) connect(ctx context.Context) error {
 			l = l.Bin(bin)
 		}
 
-		if p := b.nextProxy(); p != "" {
-			l = l.Proxy(p)
+		if b.proxy != "" {
+			l = l.Proxy(b.proxy)
 		}
 		// A real profile, not a fresh one. This is the difference between an agent
 		// that meets a sign-in wall on every run and one that starts already signed
 		// in as the person it is working for.
 		if b.profile != "" {
 			l = l.UserDataDir(b.profile)
-		}
-		if b.stealth {
-			// The two tells that are set before any page script runs. A page can
-			// check both in its first millisecond, so they cannot be patched later.
-			l = l.Set(flags.Flag("disable-blink-features"), "AutomationControlled")
-			l = l.Set(flags.Flag("exclude-switches"), "enable-automation")
 		}
 		if len(b.extensions) > 0 {
 			// Chrome loads only the extensions it is told about, so both flags are
@@ -578,7 +542,6 @@ func (t *CDPTab) Ensure(ctx context.Context) error {
 	// it started. The bound is applied per call instead, by bounded().
 	t.Page = page
 	t.applyUserAgent()
-	t.applyStealth()
 	t.installChangeWatch()
 	t.startWatchers()
 	return nil
@@ -1192,10 +1155,6 @@ func (t *CDPTab) applyUserAgent() {
 		return
 	}
 	override := proto.EmulationSetUserAgentOverride{UserAgent: t.browser.userAgent}
-	if t.browser.stealth {
-		override.AcceptLanguage = "en-US,en;q=0.9"
-		override.Platform = "MacIntel"
-	}
 	_ = override.Call(t.Page)
 }
 
@@ -2621,11 +2580,8 @@ func (t *CDPTab) clickPoint(el *rod.Element) (kind string, x, y float64, occlude
 // ClickAt clicks the element at a point a click would actually land on. It
 // prefers the centre and falls back to an interior point, so a link whose centre
 // happens to sit under a sibling image still works.
-// ClickPoint clicks at an absolute viewport coordinate with a real mouse event.
-//
-// A synthetic el.click() is not enough for a challenge widget: the site is
-// checking for a real pointer, so the event has to be dispatched through the
-// input domain the way a person's click is.
+// ClickPoint dispatches pointer movement, press, and release at an absolute
+// viewport coordinate through the browser's input domain.
 func (t *CDPTab) ClickPoint(ctx context.Context, x, y float64) error {
 	if err := t.Ensure(ctx); err != nil {
 		return err
@@ -2895,54 +2851,6 @@ func cdpHostPort(raw string) (string, bool) {
 	return "", false
 }
 
-// stealthJS is the set of tells a headless Chrome leaks, patched back to what a
-// real browser reports. It is injected to run before any page script, on every
-// document, because a detector reads most of these in its first few milliseconds.
-//
-// It is the same head start a person's browser has, not a guarantee: a site that
-// has decided to block a datacenter address is not talked out of it by a patched
-// navigator. It is here so the common checks — the ones that block a legitimate
-// session for no reason a person would ever see — stop blocking it.
-const stealthJS = `(function () {
-  try {
-    Object.defineProperty(navigator, 'webdriver', { get: () => undefined });
-    // navigator.platform must agree with the user agent. A browser whose UA says
-    // Macintosh while its platform says Linux is telling two different stories,
-    // and the disagreement is a louder signal than either value on its own —
-    // detection checks consistency across attributes, not the values themselves.
-    try {
-      const ua = navigator.userAgent;
-      let plat = navigator.platform;
-      if (/Windows/i.test(ua)) { plat = 'Win32'; }
-      else if (/Macintosh|Mac OS X/i.test(ua)) { plat = 'MacIntel'; }
-      else if (/Android/i.test(ua)) { plat = 'Linux armv8l'; }
-      else if (/Linux/i.test(ua)) { plat = 'Linux x86_64'; }
-      Object.defineProperty(navigator, 'platform', { get: () => plat });
-    } catch (e) {}
-    Object.defineProperty(navigator, 'languages', { get: () => ['en-US', 'en'] });
-    Object.defineProperty(navigator, 'plugins', { get: () => [1, 2, 3, 4, 5] });
-    Object.defineProperty(navigator, 'hardwareConcurrency', { get: () => 8 });
-    Object.defineProperty(navigator, 'deviceMemory', { get: () => 8 });
-    if (!window.chrome) { window.chrome = {}; }
-    if (!window.chrome.runtime) { window.chrome.runtime = {}; }
-    if (navigator.permissions && navigator.permissions.query) {
-      const q = navigator.permissions.query.bind(navigator.permissions);
-      navigator.permissions.query = (p) =>
-        p && p.name === 'notifications'
-          ? Promise.resolve({ state: (typeof Notification !== 'undefined' ? Notification.permission : 'default') })
-          : q(p);
-    }
-    if (window.WebGLRenderingContext) {
-      const g = WebGLRenderingContext.prototype.getParameter;
-      WebGLRenderingContext.prototype.getParameter = function (p) {
-        if (p === 37445) { return 'Intel Inc.'; }
-        if (p === 37446) { return 'Intel Iris OpenGL Engine'; }
-        return g.call(this, p);
-      };
-    }
-  } catch (e) {}
-})();`
-
 // blockJS looks for the two things a flow stops for: a code to scan, and a code
 // to type. Both are identified by what the page SAYS, not by a site-specific
 // selector, so it works on a site nobody has written an adapter for.
@@ -3106,21 +3014,4 @@ func (t *CDPTab) PageChanged(ctx context.Context) (bool, error) {
 	changed := !t.genSeen || t.lastGen != cur.G || t.lastURL != cur.U
 	t.lastGen, t.lastURL, t.genSeen = cur.G, cur.U, true
 	return changed, nil
-}
-
-// applyStealth injects stealthJS into every document, and drops the "Headless"
-// token a headless Chrome puts in its user agent — the one tell a server sees
-// before a single byte of script runs.
-func (t *CDPTab) applyStealth() {
-	if !t.browser.stealth || t.Page == nil {
-		return
-	}
-	if t.browser.userAgent == "" {
-		if u, err := t.Page.Eval(`() => navigator.userAgent.replace('Headless', '')`); err == nil {
-			if s := u.Value.Str(); s != "" {
-				_ = proto.EmulationSetUserAgentOverride{UserAgent: s}.Call(t.Page)
-			}
-		}
-	}
-	_, _ = t.Page.EvalOnNewDocument(stealthJS)
 }

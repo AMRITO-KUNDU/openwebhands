@@ -11,8 +11,9 @@ reporting](https://docs.github.com/en/code-security/security-advisories/guidance
 Please include: what you found, how to reproduce it, the version
 (`openwebhands version`), and the impact you believe it has.
 
-You can expect an acknowledgement within a few days. We will keep you informed as
-we work on a fix and will credit you in the release notes unless you ask us not to.
+Acknowledgement and update timing depend on maintainer availability; no response
+time is guaranteed. If a report results in a fix, reporters may be credited in
+release notes unless they prefer not to be.
 
 ## What is in scope
 
@@ -29,18 +30,14 @@ we work on a fix and will credit you in the release notes unless you ask us not 
   is in scope. The `/healthz` and `/readyz` probes are intentionally unauthenticated.
 - **Prompt-injection paths that cross a trust boundary** — for example a page
   causing the tool to act outside the workspace it was given.
+- **Access-control policy regressions** — reintroduced browser-fingerprint masking,
+  automated challenge solving, or retries after an explicit denial.
 
 ## What is out of scope
 
-- **A site blocking automation or an unsupported challenge.** This is not a
-  vulnerability, and challenge handling is not guaranteed. The product includes
-  bounded waiting and checkbox attempts, human handoff, and an optional configured
-  2Captcha-compatible solver; these do not grant authorization to access a site.
-  Reports that this path leaks a configured solver key, exposes challenge data to
-  the wrong tenant, or injects a token into the wrong page are in scope.
-- **Site-specific bypasses.** The project does not promise to defeat access controls
-  or add site-specific workarounds. Reports about a failure to bypass a block are
-  not security vulnerabilities.
+- **A site blocking automation or presenting an unsupported challenge.** This is
+  not itself a vulnerability. The project deliberately does not solve CAPTCHA or
+  bypass bot protections and access controls.
 - Vulnerabilities in Chrome, rod or third-party dependencies — report those
   upstream (though a heads-up is welcome if it affects us).
 

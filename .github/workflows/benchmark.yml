@@ -6,6 +6,9 @@ name: benchmark
 # appear as PUBLISHED numbers, never as something measured here. A benchmark that
 # blurs the two is worth less than no benchmark.
 
+permissions:
+  contents: read
+
 on:
   workflow_dispatch:
     inputs:

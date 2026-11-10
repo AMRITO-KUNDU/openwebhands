@@ -13,8 +13,7 @@ use (
 	./plugins/dispatcher-default
 	./plugins/extract-trafilatura
 	./plugins/browser-cdp
-	./plugins/captcha-solver
-	./plugins/mapper-zerodom
+		./plugins/mapper-zerodom
 	./plugins/observer-network
 	./plugins/observer-events
 	./plugins/observer-audit

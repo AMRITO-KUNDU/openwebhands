@@ -135,7 +135,7 @@ environment.
 | `OPENWEBHANDS_MAX_CONCURRENT` | `20` (`0` = off) | Per-tenant requests in flight. |
 | `BROWSER_LAUNCH_MODE` | `launch` | `launch` an owned browser, or `attach` to the browser at `CDP_URL`. |
 | `PROXY_URL` | *(empty)* | Egress proxy (launch mode only). |
-| `USER_AGENT` | *(empty)* | Override the user agent. |
+| `USER_AGENT` | *(empty)* | Override for compatibility testing, not to evade access controls. |
 | `HEADLESS` | `true` | Launch mode only. |
 | `METRICS_PORT` | `9090` | Prometheus `/metrics` and `/healthz`. |
 
@@ -191,17 +191,19 @@ Chrome is the cost, not the daemon. Rules of thumb:
 
 ## Data handling and compliance
 
-- **No telemetry or phone-home.** Browser traffic goes to Chrome and the pages you
-  choose to visit. If `OPENWEBHANDS_CAPTCHA_KEY` is configured, challenge metadata
-  is also sent to the configured 2Captcha-compatible provider.
+- **Default data flow.** Browser requests go to the pages the caller selects through
+  Chrome. In launch mode, the operator may configure one fixed egress proxy.
+  OpenWebHands does not send CAPTCHA or access-challenge metadata to a solver service.
+  Explicitly configured webhooks have their own event payloads; review those settings
+  before deployment.
 - **Credentials stay in operator control.** The framework does not persist account
-  passwords or 2FA secrets. Session files are written only when requested; solver
-  keys are read from the environment and must be protected like other credentials.
-- **Challenge handling is bounded.** The browser's stealth setting is enabled by
-  default and configurable. The framework can wait for some interstitials, try
-  supported visible checkbox challenges, use an operator-configured solver, or hand
-  the task to a person. These features do not grant permission to access a site and
-  do not guarantee a challenge will clear; follow the site's rules.
+  passwords or 2FA secrets. Session files are written only when requested and contain
+  sensitive browser state, so protect them like credentials.
+- **Respect access controls.** The framework has no built-in browser-fingerprint
+  masking, CAPTCHA automation, proxy-pool rotation, or bot-wall retries. The optional
+  User-Agent override is for compatibility testing, not a bypass. When a challenge or
+  access denial is recognized, stop the workflow. A user-controlled session or proxy
+  does not authorize ignoring a site's rules.
 - **Licence:** Apache-2.0. Audit it, fork it, vendor it.
 
 ## Known limits — stated plainly

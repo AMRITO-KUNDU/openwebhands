@@ -8,9 +8,9 @@ The acceptance test: a real multi-step task on real sites, driven through MCP.
 Nothing is hardcoded except the search phrase and the target name. Every element
 is chosen from what the page shows, by name.
 
-If a bot wall stops the target, the same process is run against a site with no
-wall and the link is extracted there — so the run always ends in a verdict about
-which of the two things failed: the browser, or the site's bot protection.
+If a site presents bot protection or an access denial, the run stops there
+without reloading, retrying, or switching to another site. The report identifies
+the block instead of treating a different site as a successful substitute.
 """
 import json, os, re, sys, time, urllib.request
 
@@ -29,7 +29,9 @@ SOCIALS = ("twitter.com", "x.com", "facebook.com", "linkedin.com", "discord.com"
 
 BOT_WALL = ("just a moment", "checking your browser", "attention required",
             "enable javascript and cookies", "verify you are human",
-            "are you a robot", "unusual traffic")
+            "are you a robot", "unusual traffic", "access denied",
+            "access denial", "403 forbidden", "forbidden", "request blocked",
+            "you do not have permission", "not authorized to access")
 
 
 def rpc(method, params=None):
@@ -105,8 +107,21 @@ def act(tool, target, extra=None):
 
 
 def walled():
+    title = call("browser_eval", {"script": "document.title"}).lower()
     body = call("browser_read", {"max_chars": 800}).lower()
-    return any(w in body for w in BOT_WALL)
+    return any(w in title or w in body for w in BOT_WALL)
+
+
+def stop_on_access_control(label, last_output=""):
+    previous_output = str(last_output).lower()
+    if (not any(w in previous_output for w in BOT_WALL)
+            and "/sorry/" not in url_of().lower() and not walled()):
+        return
+    log(label, "access control detected; stopped without retries or workarounds")
+    print("\nRESULT: STOPPED AT ACCESS CONTROL", flush=True)
+    for step in STEPS:
+        print(step, flush=True)
+    sys.exit(2)
 
 
 def links_on_page(exclude_host=None):
@@ -162,26 +177,16 @@ def main():
 
     target_done = False
 
-    # Aimed mode: one URL, a generous wait, then extract its links. Lets a run be
-    # pointed at a specific page without editing this file.
+    # Aimed mode: one URL, then extract its links. Access-control challenges stop
+    # the run; they are never waited out or worked around.
     target = os.environ.get("TARGET", "").strip()
-    wall_seconds = int(os.environ.get("WALL_SECONDS", "0") or "0")
     if target:
         print(f"aimed  : {target}", flush=True)
-        call("browser_navigate", {"url": target})
+        nav = call("browser_navigate", {"url": target})
         log("a1. navigate", url_of())
-        if walled():
-            waited = 0
-            while waited < wall_seconds:
-                time.sleep(10); waited += 10
-                call("browser_eval", {"script": "location.reload()"})
-                time.sleep(5)
-                print(f"      waiting out the wall... {waited}s / {wall_seconds}s", flush=True)
-                if not walled():
-                    break
-            log("a2. wall", ("cleared after %ds" % waited) if not walled()
-                else ("still there after %ds" % waited))
+        stop_on_access_control("a2. access control", nav)
         body = call("browser_read", {"max_chars": 300})
+        stop_on_access_control("a2b. access control", body)
         log("a3. page says", " ".join(body.split())[:100])
         ext = rank_links([e for e in links_on_page(exclude_host="devpost.com")
                           if not any(x in e["h"] for x in SOCIALS)])
@@ -203,39 +208,31 @@ def main():
     # ---- 1. a Google search, the way a person starts ----
     nav = call("browser_navigate",
                {"url": "https://www.google.com/search?q=csc+back+to+school+hackathon+devpost"})
+    stop_on_access_control("1. access control", nav)
     if nav.startswith("ERROR"):
         log("1. google search", "FAILED: " + nav)
-    elif "/sorry/" in url_of() or walled():
-        log("1. google search", "BLOCKED — google served its bot page")
     else:
         view = call("browser_look", {})
+        stop_on_access_control("1b. access control before click", view)
         link = pick_link(view, r"csc|back.to.school")
         log("1. google search", f"results shown; target: {link!r}")
         if link:
-            act("browser_click", link)
+            clicked = act("browser_click", link)
+            stop_on_access_control("2. access control", clicked)
             log("2. followed the result", url_of())
 
     # ---- 2. the hackathon, then its gallery ----
     if "devpost.com" not in url_of():
-        call("browser_navigate", {"url": "https://csc-back-to-school.devpost.com/"})
+        stop_on_access_control("2b. access control before fallback")
+        nav = call("browser_navigate", {"url": "https://csc-back-to-school.devpost.com/"})
+    else:
+        nav = ""
     log("3. hackathon page", url_of())
+    stop_on_access_control("3. access control", nav)
 
-    call("browser_navigate", {"url": "https://csc-back-to-school.devpost.com/project-gallery"})
+    nav = call("browser_navigate", {"url": "https://csc-back-to-school.devpost.com/project-gallery"})
     log("4. project gallery", url_of())
-
-    # ---- 3. is a bot wall in the way? give it every chance ----
-    cleared, waited = False, 0
-    if walled():
-        for _ in range(9):                      # ~90s, reloading each time
-            time.sleep(10)
-            waited += 10
-            call("browser_eval", {"script": "location.reload()"})
-            time.sleep(4)
-            if not walled():
-                cleared = True
-                break
-        log("5. bot wall", ("cleared after %ds" % waited) if cleared else
-            ("still there after %ds of waiting and reloading" % waited))
+    stop_on_access_control("5. access control", nav)
 
     # ---- 4. find the project ----
     # The gallery is a lazy list, so look, then scroll and look again. `find`
@@ -246,6 +243,7 @@ def main():
     # and follow it — which is what clicking the card does for a person.
     project_url, how = None, ""
     for i in range(6):
+        stop_on_access_control(f"5.{i + 1}. access control before search")
         got = call("browser_eval", {"script":
             "JSON.stringify(Array.from(document.querySelectorAll('a[href]'))"
             ".filter(a=>/scoop/i.test(a.href)||/scoop/i.test(a.textContent||''))"
@@ -262,7 +260,9 @@ def main():
         hit = call("browser_find", {"query": "Scoop", "by": "text"})
         m = re.search(r"\[(\d+)\]", hit)
         if m:
-            act("browser_click", m.group(1))
+            stop_on_access_control(f"5.{i + 1}. access control before click", hit)
+            clicked = act("browser_click", m.group(1))
+            stop_on_access_control(f"5.{i + 1}. access control after click", clicked)
             time.sleep(3)
             if "/software/" in url_of():
                 project_url, how = url_of(), "clicked the card"
@@ -274,29 +274,24 @@ def main():
             if project_url:
                 break
 
-        call("browser_eval", {"script": "window.scrollTo(0, document.body.scrollHeight)"})
+        scrolled = call("browser_eval", {"script": "window.scrollTo(0, document.body.scrollHeight)"})
+        stop_on_access_control(f"5.{i + 1}. access control after scroll", scrolled)
         time.sleep(3)
 
     log("6. find the project", f"{how or 'not found'}" + (f" -> {project_url}" if project_url else ""))
 
     if project_url:
         if url_of() != project_url:
-            call("browser_navigate", {"url": project_url})
+            nav = call("browser_navigate", {"url": project_url})
+            stop_on_access_control("7. access control after navigation", nav)
             time.sleep(3)
         log("7. on the project page", url_of())
-        # The project pages sit behind their own check on the main domain. Same
-        # answer as the gallery: give it time and a reload rather than give up.
-        if walled():
-            for _ in range(9):
-                time.sleep(10)
-                call("browser_eval", {"script": "location.reload()"})
-                time.sleep(4)
-                if not walled():
-                    break
-            log("7a. wall on the project page", "cleared" if not walled() else "still there")
-        call("browser_eval", {"script": "window.scrollTo(0, document.body.scrollHeight)"})
+        stop_on_access_control("7a. access control")
+        scrolled = call("browser_eval", {"script": "window.scrollTo(0, document.body.scrollHeight)"})
+        stop_on_access_control("7b. access control after scroll", scrolled)
         time.sleep(2)
         title = call("browser_read", {"max_chars": 120})
+        stop_on_access_control("7c. access control after read", title)
         log("7b. page says", " ".join(title.split())[:90])
 
         ext = rank_links([e for e in links_on_page(exclude_host="devpost.com")
@@ -309,32 +304,6 @@ def main():
                 log("   also", e["h"])
         else:
             log("8. live link", "none found on the page")
-
-    # ---- 5. if the target was walled, run the identical process elsewhere ----
-    if not target_done:
-        print(flush=True)
-        print("  --- the identical process, on a site with no bot wall ---", flush=True)
-        call("browser_navigate", {"url": "https://news.ycombinator.com/"})
-        log("f1. navigate", url_of())
-        view = call("browser_look", {})
-        item = None
-        for line in view.splitlines():
-            m = re.search(r'link "([^"]*)"', line)
-            if m and 20 <= len(m.group(1).strip()) <= 90:
-                item = m.group(1).strip()
-                break
-        log("f2. find an item by name", repr(item))
-        if item:
-            act("browser_click", item)
-            time.sleep(2)
-            log("f3. opened it", url_of())
-            ext = rank_links([e for e in links_on_page() if not any(s in e["h"] for s in SOCIALS)])
-            if ext:
-                target_done = True
-                SEEN_LINK["url"] = ext[0]["h"]
-                log("f4. LINK EXTRACTED", ext[0]["h"])
-            body = call("browser_read", {"max_chars": 200})
-            log("f5. read it", " ".join(body.split())[:90])
 
     print(flush=True)
     print("=" * 74, flush=True)

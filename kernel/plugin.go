@@ -27,13 +27,10 @@ type Dependencies struct {
 	// PDFReader turns a PDF into text. A PDF is not HTML: Chrome's viewer exposes
 	// nothing to the page, so this cannot be done by looking at the page.
 	PDFReader contracts.PDFReader
-	// Captcha answers a human-verification challenge where the caller has a
-	// solver account, and reports it where they do not.
-	Captcha  contracts.Captcha
-	Bus      contracts.EventBus
-	Tab      contracts.Tab
-	Session  contracts.SessionStore
-	Observer contracts.Observer
+	Bus       contracts.EventBus
+	Tab       contracts.Tab
+	Session   contracts.SessionStore
+	Observer  contracts.Observer
 	// Recorder captures a session to a file, for the run nobody was watching.
 	Recorder contracts.Recorder
 	// Workspaces hands each client its own isolated tab/mapper/dispatcher.

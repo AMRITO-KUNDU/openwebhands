@@ -7,6 +7,9 @@ name: remote-multistep
 #
 # Needs a repository secret named OPENWEBHANDS_HTTP_TOKEN.
 
+permissions:
+  contents: read
+
 on:
   workflow_dispatch:
     inputs:

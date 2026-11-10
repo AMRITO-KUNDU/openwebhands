@@ -791,7 +791,7 @@ func (m *ZeroDOMMapper) Look(ctx context.Context, tab contracts.Tab) (contracts.
 
 	var out strings.Builder
 	if wall := botWall(title, sb.String()); wall != "" {
-		fmt.Fprintf(&out, "!! This is %s, not the page. The site did not load — nothing below is its content.\n",
+		fmt.Fprintf(&out, "!! The site displayed %s, not the requested page. Stop here; do not retry, bypass the check, or continue the task.\n",
 			wall)
 	}
 	fmt.Fprintf(&out, "Page: %q — %s\n", title, pageURL)
@@ -1035,7 +1035,7 @@ func botWall(title, body string) string {
 		return "Google's bot check"
 	case strings.Contains(t, "are you a robot"), strings.Contains(t, "verify you are human"):
 		return "a human check"
-	case strings.Contains(t, "access denied"):
+	case strings.Contains(t, "access denied"), strings.Contains(t, "forbidden"), strings.Contains(t, "403"):
 		return "an access denial"
 	}
 	b := strings.ToLower(body)
@@ -1046,6 +1046,11 @@ func botWall(title, body string) string {
 		return "a JavaScript and cookie check"
 	case strings.Contains(b, "unusual traffic from your computer network"):
 		return "Google's bot check"
+	case strings.Contains(b, "access denied"), strings.Contains(b, "access denial"),
+		strings.Contains(b, "403 forbidden"), strings.Contains(b, "forbidden"),
+		strings.Contains(b, "request blocked"), strings.Contains(b, "you do not have permission"),
+		strings.Contains(b, "not authorized to access"):
+		return "an access denial"
 	}
 	return ""
 }

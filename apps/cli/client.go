@@ -24,7 +24,7 @@ var clientVerbs = map[string]bool{
 	"eval": true, "extract": true, "assert": true, "totp": true,
 	"screenshot": true, "console": true, "network": true, "dialogs": true,
 	"find": true, "emulate": true, "webmcp": true, "record": true, "pdf": true, "block": true,
-	"look": true, "download": true, "captcha": true,
+	"look": true, "download": true,
 }
 
 func dialDaemon() (*socket.Client, error) {
@@ -75,9 +75,8 @@ func runClient(args []string) {
 	}
 }
 
-// runAsk is human handoff: it prints a question and returns what the person
-// types. This is the one thing a headless test tool cannot do — pausing mid-run
-// for a 2FA code or a CAPTCHA (Constitution, VI).
+// runAsk is a small human-input prompt for caller-requested approvals or codes.
+// It does not solve CAPTCHA challenges or bypass site restrictions (Constitution, VI).
 func runAsk(args []string) {
 	q := strings.Join(args, " ")
 	if q == "" {

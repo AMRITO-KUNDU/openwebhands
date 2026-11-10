@@ -44,7 +44,7 @@ The HTTP transport preserves the stateful session path for older supported MCP c
 
 The framework waits on page conditions rather than fixed sleeps where possible, resolves names against the current page, and provides structured results so a caller can verify what happened. A bounded popup wait follows a new page when a click opens one. These mechanisms improve reliability but do not guarantee compatibility with every website, accessibility implementation, browser version, or challenge.
 
-Challenge handling is deliberately explicit: the browser has a configurable stealth setting; the framework can wait for some interstitials, try supported visible checkboxes, hand a challenge to a person, or use an operator-configured 2Captcha-compatible service. This is not authorization to access a site and is not a promise to defeat its controls. Optional solver configuration sends challenge metadata to the configured provider. Operators should follow site terms and disable integrations they do not want.
+Access-control handling is deliberately conservative. The repository has no built-in browser-fingerprint masking, CAPTCHA-solving, proxy-pool rotation, or challenge-page retry feature. The optional User-Agent override is for compatibility testing, not access-control evasion. When its page mapper recognizes a bot-protection interstitial or access denial, it labels the page and tells the caller to stop. No challenge metadata is sent to a solver service. A single operator-configured proxy is available as an ordinary network route; it is not rotated to evade restrictions.
 
 ## Project boundary
 

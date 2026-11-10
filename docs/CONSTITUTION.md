@@ -18,7 +18,7 @@ A project, like a nation, is stronger when it takes the best of what already exi
 
 **V. Cheap by default.** Never pay for the whole page twice. Actions return only the **delta**; reads are capped and pageable; outputs carry token estimates. *(Our own, informed by browser-use's token discipline.)*
 
-**VI. Be the human's browser, with clear boundaries.** Prefer the user's own authorized signed-in session and native 2FA. A configurable stealth setting is enabled by default; it is not permission to access a site. Challenge handling is bounded to waiting for some interstitials, trying supported visible checkboxes, handing a challenge to a person, or using an operator-configured solver account. It is not guaranteed, and must not grow into site-specific bypasses or continue after an explicit denial. The caller is responsible for the provider account and for following the site's rules. *(Borrowed from: Playwright storage-state, Skyvern's TOTP, Browserbase and Steel's stealth; the line we draw is our own.)*
+**VI. Be the human's browser, with clear boundaries.** Prefer the user's own authorized signed-in session and native 2FA. Do not modify browser fingerprints to evade detection, solve or automate CAPTCHA challenges, rotate proxies to evade restrictions, bypass bot protections or other access controls, or continue after an explicit denial. When an access-control challenge appears, report it and stop; an operator may continue only through the site's ordinary, authorized user flow where permitted. The caller remains responsible for authorization and site rules. *(Informed by browser-session reuse and human-controlled authentication; evasion is out of scope.)*
 
 **VII. Verify, don't assume.** Every action can be checked (`browser_assert`); the caller confirms the result rather than guessing. *(Borrowed from: Playwright MCP's assertions.)*
 
@@ -67,7 +67,7 @@ A project, like a nation, is stronger when it takes the best of what already exi
 | Event/watchdog layer (console, network, dialogs) | browser-use | done |
 | Screenshot / vision readiness | Playwright MCP, Skyvern | partial — screenshot done, vision model planned |
 | Structured extract with schema + LLM | Stagehand, browser-use | planned (LLM as a function, never a loop) |
-| Stealth setting, proxies, and configured solver integration | browser-use, Steel, Browserbase | done; operators control configuration and use |
+| Single fixed proxy and User-Agent override for compatibility testing | — | done; no proxy rotation or access-control evasion |
 | Benchmarks (WebVoyager, Online-Mind2Web) | browser-use | planned |
 | Workflow record & deterministic replay | Stagehand | planned (persistent recording/replay remains future work) |
 | Caller-explicit inline run record (redacted before/after diff and check) | our own | done in expanded MCP profile; not persisted |

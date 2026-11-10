@@ -5,8 +5,7 @@ on:
     tags: ["v*"]
 
 permissions:
-  contents: write      # create the release
-  packages: write      # push the image to ghcr
+  contents: read
 
 env:
   IMAGE: ghcr.io/amrito-kundu/openwebhands   # must be lowercase for ghcr
@@ -49,6 +48,9 @@ jobs:
           path: dist/*
 
   image:
+    permissions:
+      contents: read
+      packages: write
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -70,10 +72,12 @@ jobs:
           tags: |
             ${{ env.IMAGE }}:${{ github.ref_name }}
             ${{ env.IMAGE }}:latest
-          provenance: true          # signed build provenance
+          provenance: true          # attach build provenance
           sbom: true                 # attach an SBOM
 
   release:
+    permissions:
+      contents: write
     # Only the binaries. This used to also need the image job, which meant a Docker
     # problem could block the release of five binaries that had already built and
     # uploaded successfully — and on the first v0.1.0 run that is exactly what

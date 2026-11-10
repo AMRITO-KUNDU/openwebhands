@@ -118,11 +118,11 @@ openwebhands session save ~/.openwebhands/session.json
 openwebhands session load ~/.openwebhands/session.json
 openwebhands open https://app.example.com/dashboard   # already signed in
 ```
-For a 2FA code, `openwebhands totp <base32-secret>` generates it. When only a
-person can help — a CAPTCHA, a push approval — hand off:
-```bash
-openwebhands ask "Approve the login on your phone, then press Enter"
-```
+For a 2FA code, `openwebhands totp <base32-secret>` generates it. If a page
+presents CAPTCHA or another access-control challenge, stop the automated workflow.
+OpenWebHands does not solve or retry such challenges. An operator may proceed only
+through the site's ordinary, authorized flow where permitted; an explicit denial
+ends the attempt.
 
 ## Commands
 
@@ -183,7 +183,6 @@ Sessions and auth
 openwebhands session save <path> | session load <path>
 openwebhands totp <base32-secret>
 openwebhands ask "<question>"             # hand control to a person
-openwebhands captcha               # detect, and with a solver key, answer a challenge
 ```
 
 Media, observation and control
@@ -204,21 +203,15 @@ openwebhands version               # which build this is
 openwebhands help                  # the full list
 ```
 
-## Human checks and challenges
+## Human checks and access controls
 
-The browser is stealthy by default, so the ordinary tells that mark a headless
-browser do not block you. If a page still puts a human-verification challenge in
-front of you:
-
-```bash
-openwebhands captcha               # detects the challenge; answers it if the operator
-                                   #   set OPENWEBHANDS_CAPTCHA_KEY, else says so
-openwebhands ask "clear the check" # hand it to a person through the live view
-```
-
-`captcha` never pretends to be a person to a site that asked for one: it uses the
-operator's own solver account, or it asks a human. A Cloudflare interstitial is
-handed to a person either way — it has no token to solve.
+`openwebhands ask` is for a person-supplied code or approval when the page exposes
+an ordinary input for it. It is not a CAPTCHA detector or solver. OpenWebHands does
+not include built-in browser-fingerprint masking, automated challenge solving,
+proxy-pool rotation, challenge-page reloads, or access-control bypasses. If the site
+presents a bot-protection challenge or an explicit denial, stop the automated
+workflow. A human operator may use the site's ordinary, authorized flow only where
+the site permits it.
 
 ## Pause for a human on authenticated HTTP
 

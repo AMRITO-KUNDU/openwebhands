@@ -21,20 +21,9 @@ metrics_port: 9090                # Prometheus /metrics + /healthz port
 max_requests_per_minute: 600
 max_concurrent: 20
 
-# Egress. One proxy, or several separated by commas to spread load across your own
-# addresses or to check a page as it appears from another region. Credentials go in
-# the URL (http://user:pass@host:port) and are the proxy's own. This cycles through
-# the list; it is not a rotation service for slipping past a block.
+# Egress proxy for an authorized network route. Configure exactly one fixed proxy;
+# proxy rotation or use to evade site restrictions is unsupported.
 proxy_url: ""
-
-# Stealth hides the automated-browser tells so the ordinary bot checks do not block
-# a legitimate session. On by default; set stealth: false to disable.
-stealth: true
-
-# A solver account (2Captcha-compatible) for pages that present a human challenge.
-# Prefer the environment — OPENWEBHANDS_CAPTCHA_KEY — so the key does not sit in a
-# file. Empty means a challenge is detected and handed to a person with `ask`.
-# captcha_key: ""
 
 # A persistent browser profile directory. This is how an agent works inside a
 # session a person already established: cookies, storage and logins are already

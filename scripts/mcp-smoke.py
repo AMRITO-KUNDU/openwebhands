@@ -70,6 +70,8 @@ def main():
         tools = listed.get("tools") if isinstance(listed, dict) else None
         if not isinstance(tools, list) or not tools:
             raise RuntimeError(f"tools/list returned no tools: {listed!r}")
+        if any(tool.get("name") == "browser_captcha" for tool in tools if isinstance(tool, dict)):
+            raise RuntimeError("tools/list unexpectedly exposes CAPTCHA solving")
         print(f"MCP initialize: {init['serverInfo'].get('name', 'server')} ready")
         print(f"MCP tools/list: received {len(tools)} tools")
     finally:
