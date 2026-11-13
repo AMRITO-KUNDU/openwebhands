@@ -3,6 +3,7 @@ package contracts
 import (
 	"context"
 	"fmt"
+	"regexp"
 	"strings"
 )
 
@@ -109,21 +110,70 @@ func (d PageDelta) Empty() bool {
 	return d.FromURL == d.ToURL && len(d.Added) == 0 && len(d.Removed) == 0 && len(d.Changed) == 0
 }
 
-// String renders the delta compactly for a CLI or an LLM.
+// String renders the delta as a semantic summary for a CLI or an LLM.
+//
+// The old flat "+[id] role 'name'" format required the agent to decode each
+// line from scratch. The new format answers "what changed and where?" directly:
+// added elements are grouped by landmark section, removed elements are counted
+// (not listed — the agent already knew them), and value changes are shown inline.
 func (d PageDelta) String() string {
 	var sb strings.Builder
+
+	// Navigation context: leads with URL change so the agent knows where it landed.
 	if d.FromURL != d.ToURL && d.ToURL != "" {
-		fmt.Fprintf(&sb, "URL: %s\n", d.ToURL)
+		fmt.Fprintf(&sb, "Navigated to: %s\n", d.ToURL)
 	}
-	for _, e := range d.Added {
-		fmt.Fprintf(&sb, "+[%s] %s '%s'\n", e.Handle, e.Role, e.Name)
-	}
-	for _, e := range d.Removed {
-		fmt.Fprintf(&sb, "-%s '%s'\n", e.Role, e.Name)
-	}
+
+	// Changed values — always show these explicitly (the agent needs the new value).
 	for _, e := range d.Changed {
-		fmt.Fprintf(&sb, "~[%s] %s '%s' = %q\n", e.Handle, e.Role, e.Name, e.Value)
+		label := e.Name
+		if label == "" {
+			label = e.Role
+		}
+		fmt.Fprintf(&sb, "Changed: [%s] %s = %q\n", e.Handle, clip(label, compactNameChars), e.Value)
 	}
+
+	// Added elements — group by landmark section.
+	if len(d.Added) > 0 {
+		grouped := groupByLandmark(d.Added)
+		for _, g := range grouped {
+			visible := filterBoilerplate(g.elements)
+			if len(visible) == 0 {
+				continue
+			}
+			if g.section != "" {
+				fmt.Fprintf(&sb, "%s:\n", g.section)
+			} else {
+				sb.WriteString("New:\n")
+			}
+			const sectionCap = 12
+			for i, e := range visible {
+				if i >= sectionCap {
+					fmt.Fprintf(&sb, "  … and %d more (use browser_find to reach by name)\n", len(visible)-sectionCap)
+					break
+				}
+				fmt.Fprintf(&sb, "  %s", targetLine(e))
+			}
+		}
+	}
+
+	// Removed elements — count by role, not listed (agent already saw them).
+	if len(d.Removed) > 0 {
+		counts := make(map[string]int)
+		for _, e := range d.Removed {
+			counts[e.Role]++
+		}
+		parts := make([]string, 0, len(counts))
+		for role, n := range counts {
+			if n == 1 {
+				parts = append(parts, "1 "+role)
+			} else {
+				parts = append(parts, fmt.Sprintf("%d %ss", n, role))
+			}
+		}
+		fmt.Fprintf(&sb, "Removed: %s from previous page\n", strings.Join(parts, ", "))
+	}
+
 	return strings.TrimRight(sb.String(), "\n")
 }
 
@@ -196,45 +246,45 @@ func targetLine(e Element) string {
 	return sb.String()
 }
 
-// Compact renders only the elements that can be acted on, one flat line each: the
-// cheapest way to see what a page offers, without paying for its structure. It is
-// capped, because past a point more links are not more information and the caller
-// can reach the rest by name with find. The cap is what makes a compact view
-// smaller than a rival's downsampled summary on a link-heavy page, rather than
-// merely tidier.
+// Compact renders the actionable elements grouped by landmark section so an
+// agent immediately understands what each part of the page is for. Boilerplate
+// (timestamps, footer links, single-character links) is filtered before display;
+// it is never gone — browser_find still reaches every element by name.
+//
+// Sections map to WAI-ARIA landmark roles: navigation, main, form, search,
+// banner (site header), contentinfo (footer). An element that sits under no
+// landmark lands in a catch-all group at the end.
 func (v PageView) Compact() string {
-	const cap = 80
 	var sb strings.Builder
-	fmt.Fprintf(&sb, "Page: %q — %s\n", v.Title, v.URL)
-	// A run of the same role is one thing repeated. Forty navigation links are not
-	// forty pieces of information, and listing them all is how a link-heavy page
-	// costs more than the page is worth. The first few are shown and the rest
-	// counted; nothing is hidden, because `find` reaches every element by name.
-	const runCap = 25
-	runRole, runLen := "", 0
-	for i := 0; i < len(v.Targets); i++ {
-		e := v.Targets[i]
-		if i >= cap {
-			fmt.Fprintf(&sb, "… and %d more (use find to reach one by name)\n", len(v.Targets)-cap)
-			break
+	fmt.Fprintf(&sb, "Page: %q (%s)\n", v.Title, v.URL)
+
+	grouped := groupByLandmark(v.Targets)
+	const sectionCap = 15
+	total := 0
+	for _, g := range grouped {
+		visible := filterBoilerplate(g.elements)
+		if len(visible) == 0 {
+			continue
 		}
-		if e.Role == runRole {
-			runLen++
-			if runLen > runCap {
-				// Count the whole run, then skip to the end of it.
-				rest, j := 0, i
-				for ; j < len(v.Targets) && j < cap && v.Targets[j].Role == runRole; j++ {
-					rest++
-				}
-				fmt.Fprintf(&sb, "… and %d more %s (use find to reach one by name)\n", rest, runRole)
-				i = j - 1
-				runRole, runLen = "", 0
-				continue
+		if g.section != "" {
+			fmt.Fprintf(&sb, "\n%s:\n", g.section)
+		} else if len(grouped) > 1 {
+			sb.WriteString("\nOther actions:\n")
+		}
+		for i, e := range visible {
+			if i >= sectionCap {
+				fmt.Fprintf(&sb, "  … and %d more (use browser_find to reach by name)\n", len(visible)-sectionCap)
+				break
 			}
-		} else {
-			runRole, runLen = e.Role, 1
+			fmt.Fprintf(&sb, "  %s", targetLine(e))
+			total++
 		}
-		sb.WriteString(targetLine(e))
+	}
+	if total == 0 {
+		// Fallback: nothing survived the boilerplate filter — show everything raw.
+		for _, e := range v.Targets {
+			sb.WriteString(targetLine(e))
+		}
 	}
 	return sb.String()
 }
@@ -262,6 +312,127 @@ func redundantVerb(a string) bool {
 	}
 	return false
 }
+
+// landmarkSection is an ordered (landmark-role → display-heading) entry.
+type landmarkSection struct {
+	role    string
+	heading string
+}
+
+// landmarkOrder defines the display order and human-readable headings for each
+// WAI-ARIA landmark role. Sections appear in this order in Compact() output.
+var landmarkOrder = []landmarkSection{
+	{"banner", "Site header"},
+	{"navigation", "Navigation"},
+	{"search", "Search"},
+	{"main", "Main content"},
+	{"form", "Form"},
+	{"complementary", "Sidebar"},
+	{"contentinfo", "Footer"},
+	{"region", "Region"},
+}
+
+// elementGroup is a named bucket of elements from one landmark region.
+type elementGroup struct {
+	section  string // human-readable heading, e.g. "Navigation"; empty = ungrouped
+	elements []Element
+}
+
+// groupByLandmark partitions elements by their "landmark" attr (set by the AX
+// tree walker in mapper-zerodom) and returns groups in the order defined by
+// landmarkOrder. Elements without a landmark attr land in a final catch-all group.
+func groupByLandmark(elements []Element) []elementGroup {
+	buckets := make(map[string][]Element)
+	for _, e := range elements {
+		lm := e.Attrs["landmark"]
+		buckets[lm] = append(buckets[lm], e)
+	}
+
+	var out []elementGroup
+	seen := make(map[string]bool)
+	for _, ls := range landmarkOrder {
+		if elems, ok := buckets[ls.role]; ok {
+			out = append(out, elementGroup{section: ls.heading, elements: elems})
+			seen[ls.role] = true
+		}
+	}
+	// Any landmark roles not in the ordered list (custom regions, etc.).
+	for lm, elems := range buckets {
+		if lm != "" && !seen[lm] {
+			out = append(out, elementGroup{section: strings.Title(lm), elements: elems}) //nolint:staticcheck
+		}
+	}
+	// Ungrouped elements last.
+	if elems, ok := buckets[""]; ok && len(elems) > 0 {
+		out = append(out, elementGroup{section: "", elements: elems})
+	}
+	return out
+}
+
+// FilterBoilerplate removes noise elements from a list, returning the survivors.
+// Nothing is deleted from the page; browser_find still reaches everything.
+// This is an exported alias so protocol plugins can use the same filter without
+// duplicating the rules.
+func FilterBoilerplate(elements []Element) []Element { return filterBoilerplate(elements) }
+
+// TargetLine renders one actionable element as a single line. Exported so
+// protocol plugins can format individual elements consistently.
+func TargetLine(e Element) string { return targetLine(e) }
+
+// filterBoilerplate removes noise elements from a list, returning the survivors.
+// Nothing is deleted from the page; browser_find still reaches everything.
+func filterBoilerplate(elements []Element) []Element {
+	out := make([]Element, 0, len(elements))
+	for _, e := range elements {
+		if !isBoilerplate(e) {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+// reBoilerplate matches element names that are pure noise: relative timestamps
+// ("3 hours ago"), comment counts ("42 comments"), bare numbers, and single
+// symbols. These are common on news/forum pages and add zero navigational value.
+var reBoilerplate = regexp.MustCompile(
+	`(?i)^\s*(\d+\s*(hours?|minutes?|seconds?|days?|weeks?|months?)\s*ago` +
+		`|\d+\s*comments?` +
+		`|\d+\s*points?` +
+		`|\d+` +
+		`|[^\p{L}\p{N}]{1,3}` +
+		`)\s*$`,
+)
+
+// boilerplateNames is an exact-match set of link/button names that are page
+// furniture rather than content the agent needs to act on.
+var boilerplateNames = map[string]bool{
+	"hide": true, "past": true, "web": true, "privacy": true,
+	"security": true, "contact": true, "legal": true, "terms": true,
+	"cookie policy": true, "accessibility": true, "sitemap": true,
+	"rss": true, "atom": true, "api": true, "advertise": true,
+	"careers": true, "press": true, "blog": true,
+}
+
+// isBoilerplate reports whether an element is page furniture that an agent does
+// not need to see in a compact view. The rules target high-frequency noise
+// (timestamps, counts, footer labels) without touching real content.
+func isBoilerplate(e Element) bool {
+	name := strings.TrimSpace(e.Name)
+	// Single character or empty name with no meaningful action.
+	if len([]rune(name)) <= 1 && e.Action == "" {
+		return true
+	}
+	// Known footer/boilerplate link names (case-insensitive exact match).
+	if boilerplateNames[strings.ToLower(name)] {
+		return true
+	}
+	// Timestamp / count patterns.
+	if (e.Role == "link" || e.Role == "button" || e.Role == "") && reBoilerplate.MatchString(name) {
+		return true
+	}
+	return false
+}
+
 
 // ReadOptions controls how much page text is returned.
 type ReadOptions struct {

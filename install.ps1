@@ -1,254 +1,169 @@
-<#
+﻿<#
 .SYNOPSIS
-    openwebhands One-Click Installer for Windows
+    openwebhands One-Command Installer for Windows (No toolchain required)
 .DESCRIPTION
-    This PowerShell script automates the setup of openwebhands on Windows.
-    It installs prerequisites, clones the repository, and builds the project.
-.NOTES
-    File Name      : install.ps1
-    Prerequisite   : PowerShell 5.1 or later
-    Run as Administrator: Not required, but recommended
+    Downloads and installs the official pre-built openwebhands binary for Windows
+    from GitHub Releases. No Go compiler, Git, or package managers needed.
+.EXAMPLE
+    irm https://raw.githubusercontent.com/AMRITO-KUNDU/openwebhands/main/install.ps1 | iex
 #>
 
-param (
-    [switch]$SkipPrerequisites,
-    [switch]$ForceReinstall
+[CmdletBinding()]
+param(
+    [string]$Version = $env:OPENWEBHANDS_VERSION,
+    [string]$InstallDir = $env:OPENWEBHANDS_BIN_DIR,
+    [string]$GitHubToken = $env:GITHUB_TOKEN
 )
 
-# Colors
-$Reset = "`e[0m"
-$Red = "`e[91m"
-$Green = "`e[92m"
-$Yellow = "`e[93m"
-$Blue = "`e[94m"
-$Cyan = "`e[96m"
+$ErrorActionPreference = 'Stop'
 
-# Check if running as administrator
-if (([Security.Principal.WindowsPrincipal] [Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole] "Administrator")) {
-    Write-Host "$Red❌ Please do not run as Administrator. Use a regular user account.$Reset" -ForegroundColor Red
+# ANSI Colors (if supported)
+$esc = [char]27
+$Bold = "$esc[1m"
+$Green = "$esc[32m"
+$Cyan = "$esc[36m"
+$Yellow = "$esc[33m"
+$Red = "$esc[31m"
+$Reset = "$esc[0m"
+
+function Write-Info($msg)  { Write-Host "${Cyan}==>${Reset} ${Bold}${msg}${Reset}" }
+function Write-Ok($msg)    { Write-Host "${Green}==>${Reset} ${msg}" }
+function Write-Warn($msg)  { Write-Host "${Yellow}warning:${Reset} ${msg}" }
+function Write-Err($msg)   { Write-Host "${Red}error:${Reset} ${msg}" }
+
+Write-Host ""
+Write-Host "${Bold}openwebhands${Reset} — the browser engine for AI agents"
+Write-Host "--------------------------------------------------------"
+
+# 1. Architecture Detection
+$arch = if ([System.Environment]::Is64BitOperatingSystem) {
+    if ($env:PROCESSOR_ARCHITECTURE -match "ARM64") { "arm64" } else { "amd64" }
+} else {
+    Write-Err "32-bit Windows is not supported. Please use 64-bit Windows."
     exit 1
 }
 
-Write-Host "$Blue========================================$Reset" -ForegroundColor Blue
-Write-Host "$Blue  openwebhands One-Click Installer    $Reset" -ForegroundColor Blue
-Write-Host "$Blue========================================$Reset" -ForegroundColor Blue
-Write-Host "`n"
+$repo = "AMRITO-KUNDU/openwebhands"
+$assetName = "openwebhands-windows-$arch.exe"
+Write-Info "Target system: windows/$arch ($assetName)"
 
-# Function to check if a command is available
-function Test-CommandAvailable {
-    param($Command)
-    try {
-        Get-Command $Command -ErrorAction Stop | Out-Null
-        return $true
-    } catch {
-        return $false
-    }
+# 2. Determine Version and Release API
+$headers = @{
+    "User-Agent" = "openwebhands-installer-windows"
+    "Accept" = "application/vnd.github.v3+json"
+}
+if ($GitHubToken) {
+    $headers["Authorization"] = "Bearer $GitHubToken"
 }
 
-# Function to install Chocolatey (if not installed)
-function Install-Chocolatey {
-    if (-not (Test-CommandAvailable choco)) {
-        Write-Host "$Yellow📥 Installing Chocolatey...$Reset" -ForegroundColor Yellow
-        Set-ExecutionPolicy Bypass -Scope Process -Force
-        [System.Net.ServicePointManager]::SecurityProtocol = [System.Net.ServicePointManager]::SecurityProtocol -bor 3072
-        Invoke-Expression ((New-Object System.Net.WebClient).DownloadString('https://community.chocolatey.org/install.ps1'))
-        
-        # Refresh environment
-        $env:Path = [System.Environment]::GetEnvironmentVariable("Path", "Machine") + ";" + [System.Environment]::GetEnvironmentVariable("Path", "User")
-        
-        if (-not (Test-CommandAvailable choco)) {
-            Write-Host "$Red❌ Chocolatey installation failed. Please install manually from https://chocolatey.org/$Reset" -ForegroundColor Red
-            exit 1
-        }
-        
-        Write-Host "$Green✅ Chocolatey installed successfully$Reset" -ForegroundColor Green
-    }
+$apiUrl = if ($Version) {
+    "https://api.github.com/repos/$repo/releases/tags/$Version"
+} else {
+    "https://api.github.com/repos/$repo/releases/latest"
 }
 
-# Function to install a package using Chocolatey
-function Install-Package {
-    param($PackageName)
-    Write-Host "$Yellow📦 Installing $PackageName...$Reset" -ForegroundColor Yellow
-    choco install $PackageName -y --no-progress
-    if (-not (Test-CommandAvailable $PackageName.Split(' ')[0])) {
-        Write-Host "$Red❌ $PackageName installation failed. Please install manually.$Reset" -ForegroundColor Red
-        exit 1
-    }
-    Write-Host "$Green✅ $PackageName installed successfully$Reset" -ForegroundColor Green
+Write-Info "Resolving release from GitHub ($repo)..."
+try {
+    $release = Invoke-RestMethod -Uri $apiUrl -Headers $headers -Method Get
+} catch {
+    Write-Warn "Could not query GitHub Releases API directly: $_"
+    # Fallback tag if API rate limited
+    $release = @{ tag_name = if ($Version) { $Version } else { "latest" } }
 }
 
-# Function to check Go version
-function Test-GoVersion {
-    param($RequiredVersion = "1.27.2")
-    try {
-        $goVersion = go version 2>$null
-        if ($goVersion -match "go(\d+\.\d+\.\d+)") {
-            $version = $matches[1]
-            if ([version]$version -ge [version]$RequiredVersion) {
-                return $true
+$tag = $release.tag_name
+if (-not $tag) {
+    $tag = "latest"
+}
+Write-Ok "Selected release: $tag"
+
+# 3. Download URLs
+$downloadUrl = if ($tag -eq "latest") {
+    "https://github.com/$repo/releases/latest/download/$assetName"
+} else {
+    "https://github.com/$repo/releases/download/$tag/$assetName"
+}
+$checksumUrl = if ($tag -eq "latest") {
+    "https://github.com/$repo/releases/latest/download/checksums-windows-$arch.txt"
+} else {
+    "https://github.com/$repo/releases/download/$tag/checksums-windows-$arch.txt"
+}
+
+# 4. Prepare Install Directory
+if (-not $InstallDir) {
+    $InstallDir = Join-Path $env:LOCALAPPDATA "Programs\openwebhands"
+}
+if (-not (Test-Path $InstallDir)) {
+    New-Item -ItemType Directory -Path $InstallDir -Force | Out-Null
+}
+
+$targetExe = Join-Path $InstallDir "openwebhands.exe"
+$tempExe = Join-Path $InstallDir "openwebhands-temp.exe"
+
+# 5. Download Binary
+Write-Info "Downloading $assetName..."
+try {
+    Invoke-WebRequest -Uri $downloadUrl -OutFile $tempExe -Headers $headers -UseBasicParsing
+} catch {
+    Write-Err "Failed to download openwebhands binary from $downloadUrl"
+    Write-Err "If the repository is private, pass your GitHub token via: `$env:GITHUB_TOKEN = 'ghp_...'"
+    if (Test-Path $tempExe) { Remove-Item $tempExe -Force }
+    exit 1
+}
+
+# 6. Checksum Verification (Optional / Best Effort)
+try {
+    $checksumTemp = Join-Path $InstallDir "checksum.txt"
+    Invoke-WebRequest -Uri $checksumUrl -OutFile $checksumTemp -Headers $headers -UseBasicParsing -ErrorAction SilentlyContinue
+    if (Test-Path $checksumTemp) {
+        $expectedHash = (Get-Content $checksumTemp | Select-String $assetName).Line.Split(" ")[0].Trim().ToLower()
+        if ($expectedHash) {
+            $actualHash = (Get-FileHash -Path $tempExe -Algorithm SHA256).Hash.ToLower()
+            if ($expectedHash -ne $actualHash) {
+                Remove-Item $tempExe -Force
+                Remove-Item $checksumTemp -Force
+                Write-Err "Checksum mismatch! Expected: $expectedHash, Got: $actualHash"
+                exit 1
             }
+            Write-Ok "SHA-256 verification passed ($actualHash)"
         }
-        return $false
-    } catch {
-        return $false
-    }
-}
-
-# Main installation
-Write-Host "$Yellow🔍 Checking prerequisites...$Reset" -ForegroundColor Yellow
-
-# Install Chocolatey first
-Install-Chocolatey
-
-# Check and install Go
-if (-not (Test-CommandAvailable go) -or -not (Test-GoVersion)) {
-    Write-Host "$Red❌ Go is not installed or version < 1.27.2$Reset" -ForegroundColor Red
-    Write-Host "$Yellow📥 Installing Go...$Reset" -ForegroundColor Yellow
-    Install-Package golang --version=1.27.2
-    
-    # Refresh PATH
-    $env:Path = [System.Environment]::GetEnvironmentVariable("Path", "Machine") + ";" + [System.Environment]::GetEnvironmentVariable("Path", "User")
-    
-    if (-not (Test-CommandAvailable go) -or -not (Test-GoVersion)) {
-        Write-Host "$Red❌ Go installation failed. Please install manually from https://go.dev/dl/$Reset" -ForegroundColor Red
-        exit 1
-    }
-    
-    Write-Host "$Green✅ Go installed successfully$Reset" -ForegroundColor Green
-} else {
-    $goVersion = (go version 2>$null) -replace "go", ""
-    Write-Host "$Green✅ Go $goVersion is installed$Reset" -ForegroundColor Green
-}
-
-# Check and install Git
-if (-not (Test-CommandAvailable git)) {
-    Write-Host "$Yellow📥 Installing Git...$Reset" -ForegroundColor Yellow
-    Install-Package git
-    Write-Host "$Green✅ Git installed successfully$Reset" -ForegroundColor Green
-} else {
-    Write-Host "$Green✅ Git is already installed$Reset" -ForegroundColor Green
-}
-
-# Check and install Python (optional)
-$pythonInstalled = $false
-if (Test-CommandAvailable python) {
-    $pythonVersion = python --version 2>$null
-    Write-Host "$Green✅ Python $pythonVersion is installed$Reset" -ForegroundColor Green
-    $pythonInstalled = $true
-} elseif (Test-CommandAvailable python3) {
-    $pythonVersion = python3 --version 2>$null
-    Write-Host "$Green✅ Python $pythonVersion is installed$Reset" -ForegroundColor Green
-    $pythonInstalled = $true
-} else {
-    Write-Host "$Yellow📥 Installing Python...$Reset" -ForegroundColor Yellow
-    Install-Package python --version=3.11
-    if (Test-CommandAvailable python -or Test-CommandAvailable python3) {
-        Write-Host "$Green✅ Python installed successfully$Reset" -ForegroundColor Green
-        $pythonInstalled = $true
-    } else {
-        Write-Host "$Yellow⚠️  Python installation may have failed. Python SDK will not be available.$Reset" -ForegroundColor Yellow
-    }
-}
-
-# Clone or update repository
-Write-Host "`n$Yellow📥 Setting up openwebhands...$Reset" -ForegroundColor Yellow
-
-$repoDir = "$env:USERPROFILE\openwebhands"
-
-if (Test-Path $repoDir) {
-    Write-Host "$Yellow⚠️  openwebhands directory already exists. Pulling latest changes...$Reset" -ForegroundColor Yellow
-    Set-Location $repoDir
-    git pull origin main
-} else {
-    Write-Host "$Yellow📤 Cloning repository...$Reset" -ForegroundColor Yellow
-    git clone https://github.com/AMRITO-KUNDU/openwebhands.git $repoDir
-    Set-Location $repoDir
-}
-
-# Build the project
-Write-Host "`n$Yellow🔨 Building openwebhands...$Reset" -ForegroundColor Yellow
-
-# Set GOPATH
-$env:GOPATH = "$env:USERPROFILE\go"
-$env:Path += ";$env:USERPROFILE\go\bin"
-
-# Initialize Go workspace
-if (-not (Test-Path go.work)) {
-    go work init ./kernel ./contracts ./plugins/* ./apps/cli
-}
-
-# Sync dependencies
-go work sync
-
-# Build the binary
-Write-Host "$Yellow   Compiling...$Reset" -ForegroundColor Yellow
-try {
-    go build -o openwebhands ./apps/cli
-    if (Test-Path .\openwebhands) {
-        Write-Host "$Green✅ openwebhands built successfully!$Reset" -ForegroundColor Green
-    } else {
-        Write-Host "$Red❌ Build failed. Check the error messages above.$Reset" -ForegroundColor Red
-        exit 1
+        Remove-Item $checksumTemp -Force
     }
 } catch {
-    Write-Host "$Red❌ Build failed: $_$Reset" -ForegroundColor Red
-    exit 1
+    # Checksum file optional if release omitted it
 }
 
-# Install Python SDK
-if ($pythonInstalled) {
-    Write-Host "`n$Yellow🐍 Installing Python SDK...$Reset" -ForegroundColor Yellow
-    Set-Location sdk\python
-    try {
-        python -m pip install -e .
-        Write-Host "$Green✅ Python SDK installed successfully!$Reset" -ForegroundColor Green
-    } catch {
-        Write-Host "$Yellow⚠️  Python SDK installation may have failed. You can install it manually later.$Reset" -ForegroundColor Yellow
-    }
-    Set-Location ..\..
+# Move temp binary into place
+Move-Item -Path $tempExe -Destination $targetExe -Force
+Write-Ok "Installed binary to: $targetExe"
+
+# 7. Ensure PATH
+$userPath = [System.Environment]::GetEnvironmentVariable("Path", "User")
+$pathParts = $userPath -split ";" | Where-Object { $_ -ne "" }
+if ($pathParts -notcontains $InstallDir) {
+    Write-Info "Adding $InstallDir to User PATH..."
+    $newPath = ($pathParts + $InstallDir) -join ";"
+    [System.Environment]::SetEnvironmentVariable("Path", $newPath, "User")
+    $env:Path = "$env:Path;$InstallDir"
+    Write-Ok "PATH updated."
+} else {
+    Write-Ok "$InstallDir is already in PATH."
 }
 
-# Create desktop shortcut
-Write-Host "`n$Yellow🖥️  Creating desktop shortcut...$Reset" -ForegroundColor Yellow
-$desktopPath = [Environment]::GetFolderPath("Desktop")
-$shortcutPath = Join-Path $desktopPath "openwebhands.lnk"
-
-try {
-    $WshShell = New-Object -ComObject WScript.Shell
-    $Shortcut = $WshShell.CreateShortcut($shortcutPath)
-    $Shortcut.TargetPath = "powershell.exe"
-    $Shortcut.Arguments = "-NoExit -Command `"cd '$repoDir'; .\openwebhands`""
-    $Shortcut.WorkingDirectory = $repoDir
-    $Shortcut.Description = "Browser Automation Framework for AI Agents"
-    $Shortcut.Save()
-    Write-Host "$Green✅ Desktop shortcut created at $shortcutPath$Reset" -ForegroundColor Green
-} catch {
-    Write-Host "$Yellow⚠️  Could not create desktop shortcut. Manual shortcut may be needed.$Reset" -ForegroundColor Yellow
-}
-
-# Final instructions
-Write-Host "`n$Blue========================================$Reset" -ForegroundColor Blue
-Write-Host "$Green✅ Installation Complete!$Reset" -ForegroundColor Green
-Write-Host "$Blue========================================$Reset" -ForegroundColor Blue
-Write-Host "`n"
-Write-Host "$Yellow To start openwebhands:$Reset" -ForegroundColor Yellow
-Write-Host "  cd $repoDir"
-Write-Host "  .\openwebhands"
-Write-Host "`n"
-Write-Host "$Yellow To run the demo:$Reset" -ForegroundColor Yellow
-Write-Host "  cd $repoDir"
-Write-Host "  .\openwebhands demo"
-Write-Host "`n"
-Write-Host "$Yellow Documentation:$Reset" -ForegroundColor Yellow
-Write-Host "  Full documentation: $repoDir\README.md"
-Write-Host "  Design: $repoDir\docs\DESIGN.md"
-Write-Host "  Deployment: $repoDir\docs\DEPLOYMENT.md"
-Write-Host "  API Reference: $repoDir\docs\API.md"
-Write-Host "`n"
-Write-Host "$Yellow Next Steps:$Reset" -ForegroundColor Yellow
-Write-Host "  1. Test MCP connection (see README)"
-Write-Host "  2. Try the Python SDK example"
-Write-Host "  3. Explore the architecture documentation"
-Write-Host "  4. Review production deployment guide"
-Write-Host "`n"
-Write-Host "$Blue========================================$Reset" -ForegroundColor Blue
+# 8. Success Banner & Instructions
+Write-Host ""
+Write-Host "${Green}${Bold}Installation Complete!${Reset}"
+Write-Host "openwebhands is ready to drive browsers for your AI agents."
+Write-Host ""
+Write-Host "${Bold}Quick Start:${Reset}"
+Write-Host "  1. Test installation : ${Cyan}openwebhands ping${Reset}"
+Write-Host "  2. Start local daemon: ${Cyan}openwebhands serve${Reset}"
+Write-Host "  3. Stdio MCP server  : ${Cyan}openwebhands${Reset} (run with no args inside Claude Code / Cursor)"
+Write-Host ""
+Write-Host "${Bold}Connect to Your Everyday Browser (like OpenCode Browse):${Reset}"
+Write-Host "  Launch Chrome with remote debugging to share your real logins & sessions:"
+Write-Host "  ${Yellow}& 'chrome.exe' --remote-debugging-port=9222${Reset}"
+Write-Host ""
+Write-Host "${Bold}Claude Desktop / Claude Code MCP Config:${Reset}"
+Write-Host "  {`"mcpServers`": {`"openwebhands`": {`"command`": `"$($targetExe -replace '\\', '\\')`"}}}"
+Write-Host ""

@@ -36,26 +36,82 @@ The project is being designed around a small MCP-facing boundary, alongside sour
 
 OpenClaw and Claude Code are planned integration targets, not verified or supported releases. Their setup guides will be published after the connection paths are tested against a release. See [Integration architecture](docs/INTEGRATIONS.md) for the intended boundary and current status, and [Plugin boundaries](docs/PLUGINS.md) for the separate, compile-time Go extension model.
 
+## Quick Install (Pre-built Binaries)
+
+Install the pre-built binary for your platform in one command (no Go toolchain or compilers needed):
+
+**macOS / Linux:**
+```bash
+curl -fsSL https://raw.githubusercontent.com/AMRITO-KUNDU/openwebhands/main/install.sh | sh
+```
+
+**Windows (PowerShell):**
+```powershell
+irm https://raw.githubusercontent.com/AMRITO-KUNDU/openwebhands/main/install.ps1 | iex
+```
+
+*Pre-built binaries are published for Linux (amd64/arm64), macOS (Apple Silicon/Intel), and Windows (amd64).*
+
+---
+
+## 1-Click Agent Connection (Clerk-style Setup)
+
+Auto-detect and wire OpenWebHands into all installed AI agent harnesses (Claude Desktop, Cursor, Windsurf, Claude Code, Cline, Roo Code) with zero manual JSON editing:
+
+```bash
+openwebhands connect
+```
+
+* **Zero-friction discovery**: Automatically scans standard config paths on macOS, Windows, and Linux.
+* **Non-destructive safe merge**: Safely injects into `mcpServers` with timestamped `.bak` backups; never overwrites existing tools.
+* **Browser detection**: Identifies installed Chrome, Edge, Brave, and Arc instances.
+* **Inspect only**: Run `openwebhands connect --print` to view paste-ready JSON snippets without writing to disk.
+
+---
+
+## Token Efficiency: Evidence over Claims
+
+Unlike traditional browser wrappers that dump the full raw DOM or entire accessibility tree on every turn, OpenWebHands returns **deltas only** and pruned interactive accessibility trees.
+
+End-to-end benchmark comparison (exact `cl100k_base` tokens across multi-step checkout, login, mutation, and multilingual forms):
+
+| Metric | OpenWebHands | Playwright MCP (Full Tree) | Raw CDP (DOM outerHTML) | OpenWebHands Advantage |
+| :--- | :---: | :---: | :---: | :---: |
+| **Total Benchmark Tokens** | **482** | 1,226 | 4,081 | **60.7% cheaper** (PW) / **88.2% cheaper** (CDP) |
+| **Multi-Step Checkout Form** | **86** | 376 | 1,792 | **77.1% cheaper** (PW) / **95.2% cheaper** (CDP) |
+| **Mutation Step (Place Order)** | **1** | 72 | 450 | **98.6% cheaper** |
+| **Dynamic Re-render (Shuffle)** | **1** | 85 | 292 | **98.8% cheaper** |
+
+See full methodology and per-turn logs in [Token Efficiency Benchmark Report](docs/TOKEN_EFFICIENCY_BENCHMARK.md).
+
+---
+
+## Everyday Browser Integration (OpenCode Browse Inspired)
+
+Instead of running an isolated sandbox where you must re-authenticate, OpenWebHands can attach directly to your daily browser (Chrome, Brave, Edge, Arc) to leverage your existing logins, cookies, and extensions:
+
+```bash
+# 1. Start Chrome with remote debugging enabled
+chrome.exe --remote-debugging-port=9222
+
+# 2. OpenWebHands attaches automatically via CDP
+openwebhands
+```
+
+Sensitive operations (2FA, payments, CAPTCHA) safely yield control back to the human operator using `browser_ask` and `browser_pause` before resuming execution.
+
+---
+
 ## Local development
 
-These commands are for an authorized source checkout, not a published binary install. Go 1.25.5 is required.
+These commands are for building from source. Go 1.25.5 is required.
 
 ```bash
 go build -o ./openwebhands ./apps/cli
-./openwebhands --version
-./openwebhands doctor
-./openwebhands doctor --browser
+./openwebhands
 python3 scripts/mcp-smoke.py ./openwebhands
+python3 scripts/token_benchmark.py
 ```
-
-`doctor` validates the selected configuration. `doctor --browser` launches (or attaches to) the configured browser, opens and closes a disposable `about:blank` tab, and does not visit a live site. The MCP smoke test checks stdio initialization and tool listing; it does not require Chrome. `make check` runs the Go workspace build, vet, and tests. Browser-backed fixture testing uses local pages and requires Chromium:
-
-```bash
-make check
-make task-success
-```
-
-Interfaces may change before the public release. Validate your own workflows; do not rely on this preview in production.
 
 ## Documentation
 

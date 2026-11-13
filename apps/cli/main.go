@@ -481,6 +481,9 @@ func main() {
 		case "demo":
 			runDemo(args[1:])
 			return
+		case "connect":
+			runConnect(args[1:])
+			return
 		case "doctor":
 			runDoctor(args[1:])
 			return
@@ -937,6 +940,7 @@ func printHelp() {
 
 Start the daemon once, then drive the web with simple commands:
 
+  openwebhands connect               auto-wire into Claude, Cursor, Windsurf, Cline
   openwebhands serve                 start the daemon (owns the browser session)
   openwebhands mcp-http [--addr 127.0.0.1:8080]   serve MCP over HTTP (loopback by default)
   openwebhands doctor [--browser]    validate config; optionally test a disposable browser tab

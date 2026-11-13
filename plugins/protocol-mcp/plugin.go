@@ -401,12 +401,33 @@ func (p *MCPProtocol) buildServer() *mcp.Server {
 		}
 		pageURL, _ := p.wsFor(ctx).Tab().URL(ctx)
 		p.publish(ctx, "navigate.after", map[string]any{"url": pageURL})
+
+		// Delta summary first (what changed from the previous page).
 		out := "URL: " + pageURL
 		if d := deltaText(result); d != "" {
 			out += "\n" + d
 		}
+
+		// Mini page summary: gives the agent immediate context without a second round-trip.
+		// Capped at 10 targets to keep the response lean (Article V: delta-only by default).
+		if view, lerr := p.wsFor(ctx).Mapper().Look(ctx, p.wsFor(ctx).Tab()); lerr == nil && len(view.Targets) > 0 {
+			var sb strings.Builder
+			fmt.Fprintf(&sb, "\nPage: %q\n", view.Title)
+			const previewCap = 10
+			visible := contracts.FilterBoilerplate(view.Targets)
+			for i, e := range visible {
+				if i >= previewCap {
+					fmt.Fprintf(&sb, "  … and %d more (call browser_look for the full view)\n", len(visible)-previewCap)
+					break
+				}
+				fmt.Fprintf(&sb, "  %s", contracts.TargetLine(e))
+			}
+			out += sb.String()
+		}
+
 		return textResult(out), nil
 	})
+
 
 	// browser_read - readable page text, capped by a token budget
 	addTool(tool("browser_read", "Read the current page's text (for understanding where to go next, not just interactive elements).", intArg("max_chars", "Maximum characters to return (default 8000)"), intArg("offset", "Start reading from this character offset"), str("selector", "CSS selector to restrict reading (default body)")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {

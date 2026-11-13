@@ -54,7 +54,7 @@ class MCP:
         # tabs and extraction tools outside the default core-tool profile.
         env["OPENWEBHANDS_TOOLS"] = "all"
         self.p = subprocess.Popen([BIN], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                  stderr=subprocess.DEVNULL, text=True, bufsize=1, env=env)
+                                  stderr=subprocess.DEVNULL, text=True, encoding="utf-8", bufsize=1, env=env)
         self.id = 0
         self.timeout = timeout
         self.lock = threading.Lock()
