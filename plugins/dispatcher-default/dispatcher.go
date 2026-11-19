@@ -35,6 +35,12 @@ type Dispatcher struct {
 	AuthAction     *authPkg.AuthAction
 }
 
+const clickOperationTimeout = 15 * time.Second
+
+func clickContext(parent context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(parent, clickOperationTimeout)
+}
+
 // New wires the action plugins to a handle map (from a mapper) so refs resolve.
 func New(handleMap map[string]string, m contracts.PageMapper) *Dispatcher {
 	return &Dispatcher{
@@ -141,6 +147,12 @@ func (d *Dispatcher) Fill(ctx context.Context, tab contracts.Tab, handle string,
 
 // Click implements contracts.ActionDispatcher.Click.
 func (d *Dispatcher) Click(ctx context.Context, tab contracts.Tab, handle string) (contracts.ActionResult, error) {
+	// One deadline covers actionability retries, stale-handle recovery, popup
+	// following, and the resulting page delta. Per-attempt timeouts must not
+	// renew the caller's budget until an ordinary click reaches its 60-second
+	// transport deadline.
+	ctx, cancel := clickContext(ctx)
+	defer cancel()
 	return d.withHeal(ctx, tab, handle, func(h string) (contracts.ActionResult, error) {
 		return d.withDelta(ctx, tab, func() (contracts.ActionResult, error) {
 			return d.ClickAction.Click(ctx, tab, h)

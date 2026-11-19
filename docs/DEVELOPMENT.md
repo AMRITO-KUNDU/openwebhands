@@ -21,6 +21,8 @@ go build -o openwebhands ./apps/cli
 ./openwebhands doctor --browser
 ```
 
+`doctor` checks the local config and supported agent clients without writing files unless the user answers `y`; `--yes` is the explicit approval for non-interactive use. The `connect` command is a deprecated alias.
+
 This repository is a Go workspace with multiple modules. Run `go build all` or the Make targets from the repository root; do not use a single-module `go build ./...` command here.
 
 ## Test and verify
@@ -35,7 +37,7 @@ TASK_ONLY="re-render" WORKFLOW_REPEATS=1 make task-success
 WORKFLOW_RESULTS_JSON=/tmp/workflows.json make task-success
 ```
 
-`task-success.py` uses a real browser against local fixture pages. It starts a new MCP process/tab for each repeat, reports verified completions over all attempts, and separately counts the stale-reference and explicit ambiguity-recovery workflows. The tasks share a tab within each repeat; this harness does not promise a fresh browser-profile cookie store. Set `WORKFLOW_RESULTS_JSON` to save per-attempt status, elapsed time, failure class, and recovery outcome as JSON. These fixture measurements are deterministic regressions, not live-site success rates or a WebVoyager-style benchmark.
+`task-success.py` uses a real browser against local fixture pages. It starts a new MCP process/tab for each repeat, reports verified completions over all attempts, and separately counts the stale-reference and explicit ambiguity-recovery workflows. The tasks share a tab within each repeat; this harness does not promise a fresh browser-profile cookie store. Set `WORKFLOW_RESULTS_JSON` to save per-attempt status, elapsed time, failure class, and recovery outcome as JSON. `scripts/live-test.py` also reports median and p95 successful CLI click round trips and checks that a simple local click returns within five seconds. These fixture measurements include CLI and local IPC overhead; they are regression checks, not live-site guarantees or a WebVoyager-style benchmark.
 
 The CI workflow runs the Go/Python unit checks, MCP smoke test, a browser preflight, and one repeat of the deterministic local fixture suite on pushes and pull requests to `main`. It does not visit live sites or establish compatibility with a named external harness. Browser-dependent live acceptance and benchmark workflows are manually triggered; see [`.github/workflows/`](../.github/workflows/) and [`RUNBOOK.md`](RUNBOOK.md).
 

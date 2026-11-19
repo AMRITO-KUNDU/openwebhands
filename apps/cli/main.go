@@ -910,40 +910,16 @@ func probeBrowser(ctx context.Context, cfg Config) error {
 	return nil
 }
 
-func runDoctor(args []string) {
-	fs := flag.NewFlagSet("doctor", flag.ExitOnError)
-	configPath := fs.String("config", "", "path to config file (default config.yaml if present)")
-	checkBrowser := fs.Bool("browser", false, "launch/check the browser and open a disposable about:blank tab")
-	_ = fs.Parse(args)
-
-	cfg, err := loadConfig(*configPath)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "doctor: %v\n", err)
-		os.Exit(1)
-	}
-	fmt.Printf("%s doctor\n  config: valid\n  browser mode: %s\n", contracts.ProductName, cfg.Mode)
-	if !*checkBrowser {
-		fmt.Println("  browser connection: not tested; run with --browser for a disposable about:blank check")
-		return
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
-	defer cancel()
-	if err := probeBrowser(ctx, cfg); err != nil {
-		fmt.Fprintf(os.Stderr, "doctor: browser check failed: %v\n", err)
-		os.Exit(1)
-	}
-	fmt.Println("  browser connection: passed (opened and closed about:blank)")
-}
-
 func printHelp() {
 	fmt.Print(contracts.ProductName + ` — the web, in your agent's hands
 
 Start the daemon once, then drive the web with simple commands:
 
-  openwebhands connect               auto-wire into Claude, Cursor, Windsurf, Cline
+  openwebhands doctor [--browser] [--client ID] [--print] [--yes]
+                                      diagnose local setup; ask y/n before agent-config changes
+  openwebhands connect               deprecated alias for doctor
   openwebhands serve                 start the daemon (owns the browser session)
   openwebhands mcp-http [--addr 127.0.0.1:8080]   serve MCP over HTTP (loopback by default)
-  openwebhands doctor [--browser]    validate config; optionally test a disposable browser tab
   openwebhands healthcheck           probe the local /healthz (for containers)
 
 Then, from your agent or shell:

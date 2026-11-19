@@ -54,18 +54,15 @@ irm https://raw.githubusercontent.com/AMRITO-KUNDU/openwebhands/main/install.ps1
 
 ---
 
-## 1-Click Agent Connection (Clerk-style Setup)
+## Check setup with `doctor`
 
-Auto-detect and wire OpenWebHands into all installed AI agent harnesses (Claude Desktop, Cursor, Windsurf, Claude Code, Cline, Roo Code) with zero manual JSON editing:
+Run the local setup check to validate the OpenWebHands configuration and inspect supported agent clients:
 
 ```bash
-openwebhands connect
+openwebhands doctor
 ```
 
-* **Zero-friction discovery**: Automatically scans standard config paths on macOS, Windows, and Linux.
-* **Non-destructive safe merge**: Safely injects into `mcpServers` with timestamped `.bak` backups; never overwrites existing tools.
-* **Browser detection**: Identifies installed Chrome, Edge, Brave, and Arc instances.
-* **Inspect only**: Run `openwebhands connect --print` to view paste-ready JSON snippets without writing to disk.
+The doctor is read-only until it shows the exact local config files it would change and asks for a `y` or `n`. Answer `y` to add or refresh the OpenWebHands MCP entry; existing client configs are backed up before they are updated. For scripts, `openwebhands doctor --yes` explicitly approves those listed edits. Use `--client cursor` (or another supported client ID) to check one client, `--browser` to open and close a disposable `about:blank` tab, and `--print` to show a paste-ready MCP snippet without writing files. The former `openwebhands connect` command remains as a deprecated alias for `doctor`.
 
 ---
 

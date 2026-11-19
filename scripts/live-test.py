@@ -15,7 +15,7 @@ that broke the daemon, and a silent assertion failure.
 Requires: a `chromium` or `google-chrome` on PATH (or $OPENWEBHANDS_CHROME), and
 a built binary. No network access is needed — everything is served locally.
 """
-import json, os, re, tempfile, subprocess, sys, time, urllib.request
+import json, os, re, statistics, tempfile, subprocess, sys, time, urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BIN = os.environ.get("OPENWEBHANDS_BIN", os.path.join(ROOT, "openwebhands"))
@@ -26,6 +26,7 @@ PORT = int(os.environ.get("OPENWEBHANDS_LIVE_PORT", "8000"))
 CDP_PORT = int(os.environ.get("OPENWEBHANDS_LIVE_CDP_PORT", "9222"))
 DEVNULL = subprocess.DEVNULL
 CMD_TIMEOUT = 30
+click_timings = []
 
 
 def wait_http(url, timeout=25):
@@ -40,12 +41,16 @@ def wait_http(url, timeout=25):
 
 
 def run(args, env, timeout=CMD_TIMEOUT):
+    started = time.perf_counter()
     try:
         p = subprocess.run([BIN] + args, cwd=ROOT, env=env,
                            capture_output=True, text=True, timeout=timeout)
-        return p.returncode, (p.stdout or "").strip(), (p.stderr or "").strip()
+        result = p.returncode, (p.stdout or "").strip(), (p.stderr or "").strip()
     except subprocess.TimeoutExpired:
-        return 124, "", f"TIMED OUT after {timeout}s"
+        result = 124, "", f"TIMED OUT after {timeout}s"
+    if args and args[0] == "click":
+        click_timings.append((time.perf_counter() - started, result[0], args[1:]))
+    return result
 
 
 results = []
@@ -242,7 +247,7 @@ def main():
         took = time.time() - t0
         check("a target under inert paint is acted on, not refused",
               rc == 0, (out or err).strip()[:80])
-        check("it fails fast rather than hanging", took < 60, f"{took:.0f}s")
+        check("simple click returns promptly", took < 5, f"{took * 1000:.0f} ms")
         rc, out, err = run(["eval", "window.__published || 'nothing published'"], env)
         check("the painted-over button really was clicked",
               "nothing published" not in out, out[:40])
@@ -277,6 +282,34 @@ def main():
               rc == 0 and "followed a new tab" in (out + err), (out or err)[:70])
         rc, out, err = run(["assert", "document.title === 'openwebhands second page'"], env)
         check("the follow landed on the new page", rc == 0 and "PASS" in out, out[:40])
+
+        # A delayed window.open should not hold up the click; the next browser
+        # operation adopts it from the bounded background target watch.
+        print("\n== follow a delayed new tab =", flush=True)
+        rc, out, err = run(["open", f"http://localhost:{PORT}/delayed-popup.html"], env)
+        t0 = time.perf_counter()
+        rc, out, err = run(["click", "--target", "Open a delayed page"], env)
+        click_elapsed = time.perf_counter() - t0
+        check("delayed-popup click returns before the target and under 1.3s", rc == 0 and click_elapsed < 1.3,
+              f"{click_elapsed * 1000:.0f} ms: {(out or err)[:60]}")
+        time.sleep(0.4)
+        rc, out, err = run(["assert", "document.title === 'openwebhands second page'"], env)
+        check("the late target is adopted before the next action", rc == 0 and "PASS" in out,
+              (out or err)[:60])
+
+        # If a discovered popup disappears before adoption, the original page
+        # should remain usable instead of failing an unrelated follow-up action.
+        print("\n== discard a popup closed before adoption ==", flush=True)
+        rc, out, err = run(["open", f"http://localhost:{PORT}/closing-popup.html"], env)
+        t0 = time.perf_counter()
+        rc, out, err = run(["click", "--target", "Open then close a page"], env)
+        click_elapsed = time.perf_counter() - t0
+        check("short-lived popup does not hold up its click", rc == 0 and click_elapsed < 1.5,
+              f"{click_elapsed * 1000:.0f} ms: {(out or err)[:60]}")
+        time.sleep(0.3)
+        rc, out, err = run(["assert", "document.title === 'Closing popup fixture'"], env)
+        check("closed popup is discarded and original page remains usable",
+              rc == 0 and "PASS" in out, (out or err)[:60])
 
         # --- a handle that dies with a re-render --------------------------------
         print("\n== a handle that dies with a re-render ==", flush=True)
@@ -369,6 +402,15 @@ def main():
     print("\n== summary ==", flush=True)
     passed = sum(1 for _, ok, _ in results if ok)
     print(f"  {passed}/{len(results)} checks passed", flush=True)
+    successful_clicks = sorted(elapsed for elapsed, rc, _ in click_timings if rc == 0)
+    if successful_clicks:
+        p95 = successful_clicks[min(len(successful_clicks) - 1, round(0.95 * (len(successful_clicks) - 1)))]
+        print(
+            f"  successful click round trips: n={len(successful_clicks)} "
+            f"median={statistics.median(successful_clicks) * 1000:.0f} ms "
+            f"p95={p95 * 1000:.0f} ms (local fixtures; includes CLI and IPC)",
+            flush=True,
+        )
     for name, ok, detail in results:
         if not ok:
             print(f"  FAILED: {name} -- {detail}", flush=True)

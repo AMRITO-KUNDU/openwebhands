@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Closing popup fixture</title></head>
+<body>
+  <h1>Closing popup fixture</h1>
+  <button id="open-and-close" type="button">Open then close a page</button>
+  <script>
+    document.getElementById("open-and-close").addEventListener("click", () => {
+      setTimeout(() => {
+        const popup = window.open("/popup-target.html", "_blank");
+        setTimeout(() => popup?.close(), 150);
+      }, 700);
+    });
+  </script>
+</body>
+</html>

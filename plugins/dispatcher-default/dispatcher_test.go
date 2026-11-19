@@ -3,9 +3,33 @@ package dispatcher
 import (
 	"context"
 	"testing"
+	"time"
 
 	"openwebhands/contracts"
 )
+
+func TestClickContextUsesOneBoundedOperationDeadline(t *testing.T) {
+	ctx, cancel := clickContext(context.Background())
+	defer cancel()
+	deadline, ok := ctx.Deadline()
+	if !ok {
+		t.Fatal("click context has no deadline")
+	}
+	remaining := time.Until(deadline)
+	if remaining <= 14*time.Second || remaining > clickOperationTimeout {
+		t.Fatalf("click budget = %s, want about %s", remaining, clickOperationTimeout)
+	}
+
+	parent, cancelParent := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancelParent()
+	bounded, cancelBounded := clickContext(parent)
+	defer cancelBounded()
+	parentDeadline, _ := parent.Deadline()
+	clickDeadline, ok := bounded.Deadline()
+	if !ok || !clickDeadline.Equal(parentDeadline) {
+		t.Fatalf("click deadline = %v, want caller deadline %v", clickDeadline, parentDeadline)
+	}
+}
 
 // TestLooksStale decides when a failure is worth re-finding the element for. Get
 // this wrong in one direction and a dead handle is never healed; wrong in the

@@ -49,6 +49,9 @@ func (a *ClickAction) Click(ctx context.Context, tab contracts.Tab, handle strin
 	}
 	afterURL, _ := tab.URL(ctx)
 	waitForDocumentNavigation(ctx, tab, beforeURL, afterURL)
+	if watcher, ok := tab.(interface{ LatePopupPending() bool }); ok && watcher.LatePopupPending() {
+		return contracts.ActionResult{OK: true, Message: "clicked — checking briefly for a new tab"}, nil
+	}
 	return contracts.ActionResult{OK: true, Message: "clicked"}, nil
 }
 
