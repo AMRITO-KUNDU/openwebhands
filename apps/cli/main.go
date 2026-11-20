@@ -481,9 +481,6 @@ func main() {
 		case "demo":
 			runDemo(args[1:])
 			return
-		case "connect":
-			runConnect(args[1:])
-			return
 		case "doctor":
 			runDoctor(args[1:])
 			return
@@ -917,7 +914,6 @@ Start the daemon once, then drive the web with simple commands:
 
   openwebhands doctor [--browser] [--client ID] [--print] [--yes]
                                       diagnose local setup; ask y/n before agent-config changes
-  openwebhands connect               deprecated alias for doctor
   openwebhands serve                 start the daemon (owns the browser session)
   openwebhands mcp-http [--addr 127.0.0.1:8080]   serve MCP over HTTP (loopback by default)
   openwebhands healthcheck           probe the local /healthz (for containers)

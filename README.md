@@ -62,7 +62,7 @@ Run the local setup check to validate the OpenWebHands configuration and inspect
 openwebhands doctor
 ```
 
-The doctor is read-only until it shows the exact local config files it would change and asks for a `y` or `n`. Answer `y` to add or refresh the OpenWebHands MCP entry; existing client configs are backed up before they are updated. For scripts, `openwebhands doctor --yes` explicitly approves those listed edits. Use `--client cursor` (or another supported client ID) to check one client, `--browser` to open and close a disposable `about:blank` tab, and `--print` to show a paste-ready MCP snippet without writing files. The former `openwebhands connect` command remains as a deprecated alias for `doctor`.
+The doctor is read-only until it shows the exact local config files it would change and asks for a `y` or `n`. Answer `y` to add or refresh the OpenWebHands MCP entry; existing client configs are backed up before they are updated. For scripts, `openwebhands doctor --yes` explicitly approves those listed edits. Use `--client cursor` (or another supported client ID) to check one client, `--browser` to open and close a disposable `about:blank` tab, and `--print` to show a paste-ready MCP snippet without writing files.
 
 ---
 

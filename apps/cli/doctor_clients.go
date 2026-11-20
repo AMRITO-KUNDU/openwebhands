@@ -259,8 +259,3 @@ func injectOpenWebHands(configPath, exePath string, dryRun bool) (bool, error) {
 
 	return true, nil
 }
-
-func runConnect(args []string) {
-	fmt.Fprintln(os.Stderr, "openwebhands connect is now an alias for openwebhands doctor.")
-	runDoctor(args)
-}

@@ -21,7 +21,7 @@ go build -o openwebhands ./apps/cli
 ./openwebhands doctor --browser
 ```
 
-`doctor` checks the local config and supported agent clients without writing files unless the user answers `y`; `--yes` is the explicit approval for non-interactive use. The `connect` command is a deprecated alias.
+`doctor` is the supported setup and diagnostic command. It checks the local config and supported agent clients without writing files unless the user answers `y`; `--yes` is the explicit approval for non-interactive use.
 
 This repository is a Go workspace with multiple modules. Run `go build all` or the Make targets from the repository root; do not use a single-module `go build ./...` command here.
 
