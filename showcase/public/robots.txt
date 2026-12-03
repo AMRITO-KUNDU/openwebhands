@@ -1,3 +1,0 @@
-User-agent: *
-Allow: /
-Sitemap: https://openwebhands.vercel.app/sitemap.xml
