@@ -23,11 +23,9 @@ release notes unless they prefer not to be.
   argument.
 - **Credential or session leakage** — cookies, storage or saved sessions leaving
   the machine, or being readable by a page that should not see them.
-- **The HTTP transport** (`mcp-http`): bearer-token authentication
-  (`OPENWEBHANDS_HTTP_TOKEN`), TLS, tenant isolation, legacy session handling,
-  stateless MCP requests, host protection, and denial of service. An auth bypass,
-  a way to reach another tenant's workspace, or a crash reachable from a request
-  is in scope. The `/healthz` and `/readyz` probes are intentionally unauthenticated.
+- **The local socket transport** (`serve`): the daemon listens on a unix socket
+  or a loopback port that only your user can reach. A way for another local user
+  or a page to reach that socket, or a crash reachable from a request, is in scope.
 - **Prompt-injection paths that cross a trust boundary** — for example a page
   causing the tool to act outside the workspace it was given.
 - **Access-control policy regressions** — reintroduced browser-fingerprint masking,

@@ -9,7 +9,23 @@ versions until 1.0.
 
 ## [Unreleased]
 
-Nothing yet.
+### Removed
+
+- **The hosted multi-tenant axis.** `plugins/protocol-http` (bearer tokens,
+  tenant workspaces, live view, takeover), `plugins/limits-default`,
+  `plugins/observer-webhook`, and the `mcp-http`, `healthcheck`, `start`,
+  `status` and `stop` commands that existed to serve them. This is a local tool:
+  one operator, one browser, one daemon. About 2,780 lines go, and the binary
+  drops from 26 MB to 17 MB. The socket transport (`serve`) stays — it is how the
+  CLI talks to its own daemon.
+- **The trafilatura extractor** (`plugins/extract-trafilatura`) and its PDF
+  reader. Reading the web is solved elsewhere; this project is about driving it.
+  `browser_read` now uses the mapper's native markdown path and falls back to
+  page text, which is truthful rather than summarised.
+- **Tenant configuration**: `http_token`, `tokens`, `tls_cert`, `tls_key`,
+  `allow_localhost`, `max_requests_per_minute`, `max_concurrent` and
+  `workspace_idle_minutes` are gone from `Config`, `config.yaml` and the
+  environment.
 
 ## [0.31.0]
 

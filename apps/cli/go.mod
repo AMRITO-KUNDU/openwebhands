@@ -14,14 +14,11 @@ require (
 	openwebhands/plugins/action-navigate v0.0.0
 	openwebhands/plugins/browser-cdp v0.0.0
 	openwebhands/plugins/dispatcher-default v0.0.0
-	openwebhands/plugins/extract-trafilatura v0.0.0
 	openwebhands/plugins/mapper-zerodom v0.0.0
 	openwebhands/plugins/observer-audit v0.0.0
 	openwebhands/plugins/observer-events v0.0.0
 	openwebhands/plugins/observer-metrics v0.0.0
-	openwebhands/plugins/observer-webhook v0.0.0
 	openwebhands/plugins/observer-network v0.0.0
-	openwebhands/plugins/protocol-http v0.0.0
 	openwebhands/plugins/protocol-mcp v0.0.0
 	openwebhands/plugins/protocol-socket v0.0.0
 	openwebhands/plugins/session-state v0.0.0
@@ -48,7 +45,6 @@ replace openwebhands/kernel => ../../kernel
 
 replace openwebhands/plugins/browser-cdp => ../../plugins/browser-cdp
 
-replace openwebhands/plugins/extract-trafilatura => ../../plugins/extract-trafilatura
 
 replace openwebhands/plugins/mapper-zerodom => ../../plugins/mapper-zerodom
 
@@ -74,11 +70,9 @@ replace openwebhands/plugins/session-state => ../../plugins/session-state
 
 replace openwebhands/plugins/observer-metrics => ../../plugins/observer-metrics
 
-replace openwebhands/plugins/observer-webhook => ../../plugins/observer-webhook
 
 replace openwebhands/plugins/protocol-mcp => ../../plugins/protocol-mcp
 
-replace openwebhands/plugins/protocol-http => ../../plugins/protocol-http
 
 replace openwebhands/plugins/protocol-socket => ../../plugins/protocol-socket
 

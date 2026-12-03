@@ -18,8 +18,6 @@ metrics_port: 9090                # Prometheus /metrics + /healthz port
 
 # Per-tenant quotas. One customer should not be able to consume the deployment,
 # and per-tenant billing needs something to bill against. 0 turns a limit off.
-max_requests_per_minute: 600
-max_concurrent: 20
 
 # Egress proxy for an authorized network route. Configure exactly one fixed proxy;
 # proxy rotation or use to evade site restrictions is unsupported.

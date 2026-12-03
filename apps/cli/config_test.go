@@ -27,7 +27,6 @@ func TestLoadConfigMissingDefaultUsesDefaultsAndEnvironment(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.Chdir(oldDir) })
-	t.Setenv("OPENWEBHANDS_MAX_CONCURRENT", "7")
 
 	cfg, err := loadConfig("")
 	if err != nil {
@@ -35,9 +34,6 @@ func TestLoadConfigMissingDefaultUsesDefaultsAndEnvironment(t *testing.T) {
 	}
 	if cfg.Mode != "launch" {
 		t.Fatalf("Mode = %q, want launch", cfg.Mode)
-	}
-	if cfg.MaxConcurrent != 7 {
-		t.Fatalf("MaxConcurrent = %d, want environment override 7", cfg.MaxConcurrent)
 	}
 }
 
@@ -53,9 +49,9 @@ func TestLoadConfigRejectsInvalidIntegerEnvironment(t *testing.T) {
 	if err := os.WriteFile(path, []byte("mode: launch\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("OPENWEBHANDS_MAX_CONCURRENT", "20workers")
-	if _, err := loadConfig(path); err == nil || !strings.Contains(err.Error(), "MAX_CONCURRENT") {
-		t.Fatalf("loadConfig error = %v, want MAX_CONCURRENT parse error", err)
+	t.Setenv("OPENWEBHANDS_MAX_WORKSPACES", "20workers")
+	if _, err := loadConfig(path); err == nil || !strings.Contains(err.Error(), "MAX_WORKSPACES") {
+		t.Fatalf("loadConfig error = %v, want MAX_WORKSPACES parse error", err)
 	}
 }
 
@@ -70,16 +66,10 @@ func TestLoadConfigRejectsInvalidBooleanEnvironment(t *testing.T) {
 	}
 }
 
-func TestValidateConfigRejectsUnsupportedModeAndIncompleteTLS(t *testing.T) {
+func TestValidateConfigRejectsUnsupportedMode(t *testing.T) {
 	cfg := defaults()
 	cfg.Mode = "sometimes"
 	if err := validateConfig(cfg); err == nil || !strings.Contains(err.Error(), "use launch or attach") {
 		t.Fatalf("invalid mode error = %v", err)
-	}
-
-	cfg = defaults()
-	cfg.TLSCert = "server.crt"
-	if err := validateConfig(cfg); err == nil || !strings.Contains(err.Error(), "both TLS_CERT and TLS_KEY") {
-		t.Fatalf("incomplete TLS error = %v", err)
 	}
 }
