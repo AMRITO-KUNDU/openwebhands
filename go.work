@@ -16,7 +16,6 @@ use (
 		./plugins/mapper-zerodom
 	./plugins/observer-network
 	./plugins/observer-events
-	./plugins/observer-audit
 	./plugins/session-state
 	./plugins/protocol-mcp
 	./plugins/protocol-socket

@@ -15,7 +15,6 @@ require (
 	openwebhands/plugins/browser-cdp v0.0.0
 	openwebhands/plugins/dispatcher-default v0.0.0
 	openwebhands/plugins/mapper-zerodom v0.0.0
-	openwebhands/plugins/observer-audit v0.0.0
 	openwebhands/plugins/observer-events v0.0.0
 	openwebhands/plugins/observer-network v0.0.0
 	openwebhands/plugins/protocol-mcp v0.0.0
@@ -63,7 +62,6 @@ replace openwebhands/plugins/observer-network => ../../plugins/observer-network
 
 replace openwebhands/plugins/observer-events => ../../plugins/observer-events
 
-replace openwebhands/plugins/observer-audit => ../../plugins/observer-audit
 
 replace openwebhands/plugins/session-state => ../../plugins/session-state
 

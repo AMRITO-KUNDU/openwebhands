@@ -938,30 +938,6 @@ func targetInfo(ctx context.Context, client *rod.Browser, targetID proto.TargetT
 	return result.TargetInfo, nil
 }
 
-// Eval runs a JavaScript expression and returns its value as a string.
-// EvalAsync runs JavaScript that returns a promise and waits for it. It exists for
-// the things that must happen *in the page*: an in-page request carries the
-// session's cookies and origin, which a request made from here would not.
-func (t *CDPTab) EvalAsync(ctx context.Context, js string) (string, error) {
-	if err := t.Ensure(ctx); err != nil {
-		return "", err
-	}
-	bctx, cancel := context.WithTimeout(ctx, defaultActionTimeout)
-	defer cancel()
-	res, err := t.Page.Context(bctx).Evaluate(&rod.EvalOptions{
-		JS:           asJSFunc(js),
-		ByValue:      true,
-		AwaitPromise: true,
-	})
-	if err != nil {
-		return "", err
-	}
-	if res == nil {
-		return "", nil
-	}
-	return res.Value.Str(), nil
-}
-
 func (t *CDPTab) Eval(ctx context.Context, js string) (string, error) {
 	if err := t.Ensure(ctx); err != nil {
 		return "", err
@@ -2312,20 +2288,6 @@ func isFunctionScript(c string) bool {
 	return false
 }
 
-// bounded returns the page bound to a fresh context carrying the action timeout,
-// so one slow call cannot run forever without expiring the page for every call
-// that follows it.
-func (t *CDPTab) Bounded(ctx context.Context) (*rod.Page, context.CancelFunc) {
-	bctx, cancel := context.WithTimeout(ctx, defaultActionTimeout)
-	return t.Page.Context(bctx), cancel
-}
-
-// BoundedFor is Bounded with an explicit timeout.
-func (t *CDPTab) BoundedFor(ctx context.Context, d time.Duration) (*rod.Page, context.CancelFunc) {
-	bctx, cancel := context.WithTimeout(ctx, d)
-	return t.Page.Context(bctx), cancel
-}
-
 // Call runs one CDP method on the page, bounded by the action timeout.
 func (t *CDPTab) Call(ctx context.Context, method string, params any) (json.RawMessage, error) {
 	bctx, cancel := context.WithTimeout(ctx, defaultActionTimeout)
@@ -2340,23 +2302,6 @@ func (t *CDPTab) NoteNavigation(url string) { t.navURL = url }
 
 // LastURL is where this tab was last told to navigate.
 func (t *CDPTab) LastURL() string { return t.navURL }
-
-// CookieHeader returns a Cookie header value for a URL, taken from the browser's
-// own cookie store, so a request made outside the page still carries the session.
-func (t *CDPTab) CookieHeader(ctx context.Context, url string) string {
-	if err := t.Ensure(ctx); err != nil {
-		return ""
-	}
-	cs, err := t.Page.Cookies([]string{url})
-	if err != nil {
-		return ""
-	}
-	parts := make([]string, 0, len(cs))
-	for _, c := range cs {
-		parts = append(parts, c.Name+"="+c.Value)
-	}
-	return strings.Join(parts, "; ")
-}
 
 // PageIDs returns target ids visible in this tab's browser context, so a caller
 // can notice its own popup without observing another tenant's pages.

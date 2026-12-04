@@ -23,7 +23,6 @@ import (
 	extension "openwebhands/plugins/browser-extension"
 	dispatcher "openwebhands/plugins/dispatcher-default"
 	mapper "openwebhands/plugins/mapper-zerodom"
-	audit "openwebhands/plugins/observer-audit"
 	events "openwebhands/plugins/observer-events"
 	observer "openwebhands/plugins/observer-network"
 	mcp "openwebhands/plugins/protocol-mcp"
@@ -542,7 +541,7 @@ func bootstrap(ctx context.Context, cfg Config) (kernel.Dependencies, *kernel.Re
 	deps.Recorder = recorderInst
 
 	// Every capability starts through one path, in order, and stops in reverse.
-	reg := kernel.NewRegistry(sess, eventsObs, obs, &audit.Audit{})
+	reg := kernel.NewRegistry(sess, eventsObs, obs)
 	if err := reg.Start(ctx, deps); err != nil {
 		log.Fatalf("plugin startup: %v", err)
 	}
