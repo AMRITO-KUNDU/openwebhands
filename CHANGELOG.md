@@ -11,6 +11,20 @@ versions until 1.0.
 
 ### Removed
 
+- **The CLI verbs, the socket daemon and `protocol-socket`.** Twenty-two verbs
+  (`open`, `click`, `fill`, `pdf`, `totp`…) were a second interface to the same
+  engine, reachable only through a daemon over a socket protocol nobody else
+  spoke — and they had already drifted from the agent surface, still offering
+  `pdf` and `totp` after MCP stopped. One transport: MCP. The binary now does
+  four things: serve MCP over stdio, serve it against the open browser, pair, and
+  diagnose. `serve`, `run`, `bench`, `ask`, `demo` and `client.go` go with it.
+- **`skills/openwebhands/SKILL.md`** and the test that guarded it. It documented
+  the CLI verbs; with them gone it described a product that no longer exists, and
+  MCP tools are self-describing. `scripts/make-demo-gif.py` and the 700 KB
+  `assets/demo.gif` went with the `demo` command.
+
+### Removed
+
 - **PinchTab.** The mapper could be pointed at an external `/snapshot` service
   and would prefer it over the browser's own tree, sending page structure off the
   machine and giving the same page two different shapes depending on a config

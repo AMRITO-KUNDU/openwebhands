@@ -8,11 +8,9 @@ import (
 	"fmt"
 	"log"
 	"os"
-	"os/signal"
 	"strconv"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 
 	yaml "github.com/goccy/go-yaml"
@@ -26,7 +24,6 @@ import (
 	events "openwebhands/plugins/observer-events"
 	observer "openwebhands/plugins/observer-network"
 	mcp "openwebhands/plugins/protocol-mcp"
-	socket "openwebhands/plugins/protocol-socket"
 	"openwebhands/plugins/record"
 	session "openwebhands/plugins/session-state"
 )
@@ -298,14 +295,8 @@ func main() {
 	args := os.Args[1:]
 	if len(args) > 0 {
 		switch args[0] {
-		case "serve":
-			runServe(args[1:])
-			return
 		case "extension":
 			runExtension(args[1:])
-			return
-		case "demo":
-			runDemo(args[1:])
 			return
 		case "doctor":
 			runDoctor(args[1:])
@@ -318,19 +309,6 @@ func main() {
 			return
 		case "version", "--version":
 			fmt.Printf("%s %s\n", contracts.ProductName, Version)
-			return
-		case "run":
-			runRecipeCmd(args[1:])
-			return
-		case "bench":
-			runBenchCmd(args[1:])
-			return
-		case "ask":
-			runAsk(args[1:])
-			return
-		}
-		if clientVerbs[args[0]] {
-			runClient(args)
 			return
 		}
 		fmt.Fprintf(os.Stderr, "unknown command %q\n", args[0])
@@ -618,35 +596,6 @@ func runExtension(args []string) {
 	}
 }
 
-func runServe(args []string) {
-	fs := flag.NewFlagSet("serve", flag.ExitOnError)
-	configPath := fs.String("config", "", "path to config file")
-	sockPath := fs.String("socket", "", "unix socket path (default $OPENWEBHANDS_SOCK or /tmp/openwebhands.sock)")
-	_ = fs.Parse(args)
-
-	ctx := context.Background()
-	cfg := mustLoadConfig(*configPath)
-	log.Printf("%s %s | mode=serve browser_mode=%s cdp_url=%s", contracts.ProductName, Version, cfg.BrowserMode, cfg.CDPURL)
-
-	deps, reg, cleanup := bootstrap(ctx, cfg)
-	defer cleanup()
-
-	path := *sockPath
-	if path == "" {
-		path = socket.DefaultPath()
-	}
-	if err := reg.Add(ctx, socket.New(path), deps); err != nil {
-		log.Fatalf("failed to start daemon: %v", err)
-	}
-
-	log.Printf("daemon listening on %s — the browser connects lazily on first command", path)
-
-	sig := make(chan os.Signal, 1)
-	signal.Notify(sig, syscall.SIGINT, syscall.SIGTERM)
-	<-sig
-	log.Printf("shutting down")
-}
-
 func probeBrowser(ctx context.Context, cfg Config) error {
 	browserInst := browser.NewCDPBrowser(cfg.CDPURL)
 	profile := ""
@@ -691,53 +640,13 @@ func probeBrowser(ctx context.Context, cfg Config) error {
 func printHelp() {
 	fmt.Print(contracts.ProductName + ` — the web, in your agent's hands
 
-Start the daemon once, then drive the web with simple commands:
-
+  openwebhands                       serve MCP over stdio (the default)
+  openwebhands extension             serve MCP against the browser you already
+                                     have open, through the extension
   openwebhands doctor [--browser] [--client ID] [--print] [--yes]
-                                      diagnose local setup; ask y/n before agent-config changes
-  openwebhands serve                 start the daemon (owns the browser session)
-  openwebhands extension             serve MCP over stdio against the browser you
-                                     already have open, through the extension
+                                     diagnose local setup
+  openwebhands init                  write a starter config.yaml
+  openwebhands version               print the version
 
-Then, from your agent or shell:
-
-  openwebhands open <url>            go to a URL
-  openwebhands read [--max-chars N] [--offset N] [--selector CSS]
-  openwebhands snapshot              accessibility tree (roles + names)
-  openwebhands download --target \"Download receipt\"  save the file a click produces
-  openwebhands look                      see the page the way a person would
-  openwebhands map                   interactive elements with refs
-	  openwebhands click <ref> | --target "visible name"
-	  openwebhands fill <ref> <value>
-	  openwebhands select <ref> <value>
-	  openwebhands check <ref> [--uncheck]
-	  openwebhands hover <ref>             move the pointer over an element
-	  openwebhands drag <ref> <dx> <dy>    drag an element
-	  openwebhands keys "Enter"            press a key or chord
-	  openwebhands scroll <pixels>         move the page by a pixel delta
-	  openwebhands upload <ref> <path>
-	  openwebhands submit <ref>
-	  openwebhands wait <js-condition> [--timeout-ms N]
-  openwebhands eval <js>             run JS, print its value
-  openwebhands extract '<json>'      named fields by CSS selector -> JSON
-  openwebhands assert <js-condition> PASS or FAIL
-  openwebhands totp <base32-secret>  current 2FA code
-  openwebhands screenshot [--full-page] [--out file.png]   save a PNG
-  openwebhands pdf [--landscape] [--background] [--out file.pdf]   save a PDF
-  openwebhands console | network | dialogs   what the page did
-  openwebhands find "<text>" [--by role|regex]   locate elements, get refs
-  openwebhands emulate [--width N --height N --mobile --timezone X --locale X --offline]
-  openwebhands block "*.png,*/ads/*"   drop matching requests (determinism)
-  openwebhands ask "<question>"      request a human input; does not solve site challenges
-  openwebhands back | forward | reload | url
-  openwebhands tabs [list|open|switch|close] [id]
-  openwebhands session save <path> | session load <path>
-  openwebhands run <recipe.json>     run a recorded workflow, PASS/FAIL
-  openwebhands bench [dir]           score every recipe in a directory
-  openwebhands ping
-  openwebhands --version             print the binary version
-
-Refs are stable across commands, so you can map once and click repeatedly.
-Run with no arguments to serve MCP over stdio instead.
-`)
+There is no command per action: an agent drives this over MCP.`)
 }

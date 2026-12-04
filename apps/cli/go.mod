@@ -18,7 +18,6 @@ require (
 	openwebhands/plugins/observer-events v0.0.0
 	openwebhands/plugins/observer-network v0.0.0
 	openwebhands/plugins/protocol-mcp v0.0.0
-	openwebhands/plugins/protocol-socket v0.0.0
 	openwebhands/plugins/session-state v0.0.0
 )
 
@@ -70,7 +69,6 @@ replace openwebhands/plugins/session-state => ../../plugins/session-state
 replace openwebhands/plugins/protocol-mcp => ../../plugins/protocol-mcp
 
 
-replace openwebhands/plugins/protocol-socket => ../../plugins/protocol-socket
 
 replace openwebhands/plugins/record => ../../plugins/record
 
