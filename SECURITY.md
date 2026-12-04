@@ -41,11 +41,10 @@ release notes unless they prefer not to be.
 
 ## Audit and attribution
 
-Every tool call is written to an append-only JSON trail (tenant, tool, outcome,
+Every tool call is written to an append-only JSON trail (tool, outcome,
 timing). Tool **arguments are deliberately not logged**, because `browser_fill`
 carries passwords — if you are reviewing this and expected argument capture,
 that omission is intentional. See
-`docs/RUNBOOK.md`.
 
 ## Design notes for reviewers
 

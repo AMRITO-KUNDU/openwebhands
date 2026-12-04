@@ -2,7 +2,7 @@
 
 Instructions for AI coding agents (Codex, Cursor, Copilot, Claude Code, …) working
 **on** this repository. If you are an agent that wants to *use* openwebhands to
-browse the web, read [`skills/openwebhands/SKILL.md`](skills/openwebhands/SKILL.md)
+browse the web, read the tool list it serves (`tools/list`)
 instead.
 
 ## What this repository is
@@ -15,11 +15,12 @@ belongs to the caller**.
 
 ## Read these first, in this order
 
-1. [`docs/CONSTITUTION.md`](docs/CONSTITUTION.md) — the standing law. Features are
-   judged against it.
-2. [`docs/DESIGN.md`](docs/DESIGN.md) — the design, the token model, and the module map.
-3. [`docs/PLUGINS.md`](docs/PLUGINS.md) — how to write a plugin and wire it in.
-4. [`README.md`](README.md) § "Project status" — what is verified and what is not.
+1. `contracts/` — the interfaces. They are the product's shape; everything else is
+   an implementation of one of them.
+2. `plugins/mapper-zerodom/` — how a page becomes something an agent can act on.
+   Start at `look.go`.
+3. `plugins/protocol-mcp/tools_*.go` — the surface an agent actually sees.
+4. `apps/cli/config.go` — the handful of things a person can change.
 
 ## The one rule you must not break
 
@@ -65,11 +66,11 @@ one. For the live test:
 
 ```bash
 go build -o openwebhands ./apps/cli
-python3 scripts/live-test.py          # brings up Chrome + the daemon, 41 checks
+python3 scripts/mcp-smoke.py ./openwebhands  # stdio MCP smoke test
 ```
 
 It found three bugs the compiler could not, so run it after touching the browser
-plugin. See [`docs/RUNBOOK.md`](docs/RUNBOOK.md) for the manual version.
+plugin. Run `make task-success` for the manual version.
 
 ## Repository layout
 
@@ -83,14 +84,12 @@ plugins/       one directory per capability:
   mapper-zerodom/       page → elements with stable refs; snapshot, read, find
   action-*/             click, fill, form, navigate, auth
   dispatcher-default/   binds actions to a mapper; adds the delta
-  observer-*/           events, metrics, network
+  observer-*/           events and network
   session-state/        cookies + storage
-  protocol-*/           mcp (stdio), http (Streamable), socket (CLI daemon)
-apps/cli/      the binary: config, wiring, CLI verbs, recipes
-sdk/           the embeddable Go library (package openwebhands)
-docs/          the constitution, design, API, runbook, audits
-skills/        the agent-facing skill
-recipes/       replayable workflows; fixtures/ a local test page
+  protocol-mcp/         the tool surface (stdio MCP)
+apps/cli/      the binary: config, wiring, and the four things it does
+extension/     the Chromium extension that drives the open browser
+fixtures/      a local test page per hard case
 ```
 
 ## Adding a capability
@@ -102,12 +101,10 @@ A capability is a module behind a `contracts` interface. The checklist:
    a `replace` in `go.work` and in `apps/cli/go.mod`. Implement the interface.
 3. **Wire it** in `apps/cli/main.go` (a lifecycle plugin goes into
    `kernel.NewRegistry(...)` or `reg.Add(...)`).
-4. **Expose it on every surface**: `plugins/protocol-mcp` (a `browser_*` tool),
-   `plugins/protocol-socket` (an op), `apps/cli/client.go` (a verb), and the SDK
-   in `sdk/client.go` if it is user-facing.
-5. **Document it**: README tool list, `docs/API.md`, the Constitution capability
-   map, and **`skills/openwebhands/SKILL.md`** — `apps/cli/skill_test.go` fails the
-   build if a command is missing from it.
+4. **Expose it** as a `browser_*` tool in `plugins/protocol-mcp`, in the group it
+   belongs to.
+5. **Document it** in the tool description the model reads — that is the whole
+   documentation surface now.
 6. **Test it.** Prefer a test that runs without a browser.
 
 ## Conventions

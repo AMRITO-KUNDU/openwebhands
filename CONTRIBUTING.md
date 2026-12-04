@@ -1,7 +1,7 @@
 # Contributing to openwebhands
 
 Thanks for wanting to help. This project has a written
-[constitution](docs/CONSTITUTION.md) that governs what it is and is not, so the
+rule in [AGENTS.md](AGENTS.md) that governs what it is and is not, so the
 first thing to read is that — a change that violates it will be declined, however
 good it looks.
 
@@ -57,7 +57,7 @@ for m in $(go work edit -json | jq -r '.Use[].DiskPath'); do (cd "$m" && go test
 ```
 
 You do **not** need a browser for any of that. Live browser work is manual — see
-[`docs/RUNBOOK.md`](docs/RUNBOOK.md).
+`AGENTS.md`.
 
 ## Adding a capability
 
@@ -65,11 +65,8 @@ You do **not** need a browser for any of that. Live browser work is manual — s
 2. **A plugin module.** A new directory under `plugins/` with its own `go.mod`, a
    `replace` in `go.work` and in `apps/cli/go.mod`.
 3. **Wire it** in `apps/cli/main.go` (a lifecycle plugin goes into the registry).
-4. **Expose it** on every surface it belongs to: `protocol-mcp` (a tool),
-   `protocol-socket` (an op), `apps/cli/client.go` (a verb), and `sdk/client.go`.
-5. **Document it**: README, `docs/API.md`, the Constitution capability map, and
-   `skills/openwebhands/SKILL.md` — a test fails if a command is missing there.
-6. **Test it.** Prefer a test that runs without a browser.
+4. **Expose it** as a tool in `protocol-mcp`, in the group it belongs to.
+5. **Test it.** Prefer a test that runs without a browser.
 
 ## Code style
 
