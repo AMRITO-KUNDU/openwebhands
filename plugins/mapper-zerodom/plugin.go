@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 	"regexp"
 	"sort"
@@ -35,13 +34,9 @@ type ZeroDOMMapper struct {
 	nextRef  int
 	lastURL  string
 
-	// extractor, when set, turns the page's HTML into the content a person would
 	// read. Optional: without it Read falls back to the page's raw text.
-	extractor contracts.Extractor
 
 	// pdfReader, when set, turns a PDF into text. Optional, and separate from the
-	// extractor: a PDF is not HTML, and Chrome's viewer exposes nothing at all.
-	pdfReader contracts.PDFReader
 
 	// refMeta is what each handle stood for when it was issued: the role, the name
 	// and the surrounding landmark. It is the memory that makes healing possible.
@@ -194,42 +189,8 @@ func (m *ZeroDOMMapper) syncPage(url string) bool {
 // SetExtractor installs the content extractor used by Read. It is optional — the
 // mapper works without one — which is what makes the extractor a swappable part
 // rather than a dependency of the core.
-func (m *ZeroDOMMapper) SetExtractor(e contracts.Extractor) { m.extractor = e }
 
 // SetPDFReader installs the PDF text extractor used by Read on a PDF document.
-func (m *ZeroDOMMapper) SetPDFReader(r contracts.PDFReader) { m.pdfReader = r }
-
-// fetchURL retrieves a document, carrying the browser's cookies for it so an
-// authenticated file is fetched as the session rather than as a stranger.
-//
-// It fetches from here rather than in the page because a PDF does not become the
-// page: Chrome hands it to a viewer, leaving the tab on about:blank, where a fetch
-// would be cross-origin and would fail for a reason that has nothing to do with
-// the file.
-func (m *ZeroDOMMapper) fetchURL(ctx context.Context, tab contracts.Tab, url string) ([]byte, bool) {
-	if m.httpClient == nil || url == "" {
-		return nil, false
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
-	if err != nil {
-		return nil, false
-	}
-	req.Header.Set("User-Agent", "openwebhands")
-	resp, err := m.httpClient.Do(req)
-	if err != nil {
-		return nil, false
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return nil, false
-	}
-	// A cap, so a mislabelled .pdf that is really a gigabyte cannot exhaust memory.
-	data, err := io.ReadAll(io.LimitReader(resp.Body, 64<<20))
-	if err != nil || len(data) == 0 {
-		return nil, false
-	}
-	return data, true
-}
 
 // isPDFURL reports whether a URL addresses a PDF document.
 func isPDFURL(u string) bool {
@@ -411,46 +372,6 @@ func (m *ZeroDOMMapper) Read(ctx context.Context, tab contracts.Tab, opts contra
 				md = supplementVisibleText(md, body)
 			}
 			return fitContent(url, title, md, opts), nil
-		}
-	}
-
-	// A PDF has no DOM. Chrome renders it in a viewer that exposes nothing to the
-	// page — no text, no elements, not even a title — so a browser cannot read one
-	// by looking at it, however good its perception of HTML is. Read the bytes and
-	// extract the text instead of returning an empty page as though it were a read.
-	// The tab's own URL is not enough: Chrome renders a PDF out-of-band and leaves
-	// the tab on about:blank, so the request we made is the only record of it.
-	docURL := url
-	if !isPDFURL(docURL) && isPDFURL(tab.LastURL()) {
-		docURL = tab.LastURL()
-	}
-	if m.pdfReader != nil && isPDFURL(docURL) {
-		if data, ok := m.fetchURL(ctx, tab, docURL); ok {
-			if text, ok := m.pdfReader.Text(ctx, data); ok {
-				return fitContent(url, title, text, opts), nil
-			}
-		}
-	}
-
-	// The main content, when an extractor is configured: the part a person would
-	// actually read. Navigation, banners and footers are not just noise — they are
-	// context the agent pays for and can mistake for the page. When the extractor
-	// finds nothing (a listing, a search page, an application screen) this falls
-	// through to the raw text, which is always a truthful answer.
-	if m.extractor != nil && opts.Selector == "" {
-		if html, herr := tab.Eval(ctx, "() => document.documentElement.outerHTML"); herr == nil && strings.TrimSpace(html) != "" {
-			if content, ok := m.extractor.Extract(ctx, html, url); ok {
-				if headings, err := tab.Eval(ctx, `() => Array.from(document.querySelectorAll("h1,h2,h3,h4,h5,h6")).filter(el => el.getClientRects().length).map(el => (el.innerText || el.textContent || "").trim()).filter(Boolean).join("\n")`); err == nil {
-					content = supplementVisibleHeadings(content, headings)
-				}
-				// An extractor may omit visible metadata such as authors even when it
-				// correctly captures the article. Preserve its main-content focus, but
-				// add any meaningful rendered lines it left out.
-				if body, berr := tab.Eval(ctx, "() => document.body ? document.body.innerText : ''"); berr == nil {
-					content = supplementVisibleText(content, body)
-				}
-				return fitContent(url, title, content, opts), nil
-			}
 		}
 	}
 
