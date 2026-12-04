@@ -6,9 +6,7 @@ import (
 	"fmt"
 	"net"
 	"os"
-	"path/filepath"
 	"regexp"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -243,9 +241,6 @@ func (b *CDPBrowser) connect(ctx context.Context) error {
 
 // SendCDP is intentionally not implemented at this layer; use the high-level
 // Browser/Tab API or go-rod directly.
-func (b *CDPBrowser) SendCDP(ctx context.Context, tab contracts.Tab, method string, params any) (any, error) {
-	return nil, fmt.Errorf("SendCDP is not implemented; use the high-level Browser/Tab API")
-}
 
 // GetCookies returns all cookies visible to the browser.
 
@@ -261,16 +256,7 @@ func (b *CDPBrowser) SendCDP(ctx context.Context, tab contracts.Tab, method stri
 // it has finished loading. Both exist so a caller can wait for a page without holding
 // the driver's page type, and both treat a timeout as settled rather than failed: a
 // real page keeps loading forever, and the document arriving is what was wanted.
-func (t *CDPTab) WaitIdle(ctx context.Context) error {
-	return t.Page.Context(ctx).WaitIdle(defaultActionTimeout)
-}
 
-func (t *CDPTab) WaitLoad(ctx context.Context, timeout time.Duration) error {
-	lctx, cancel := context.WithTimeout(ctx, timeout)
-	defer cancel()
-	_ = t.Page.Context(lctx).WaitLoad()
-	return nil
-}
 
 
 
@@ -284,212 +270,37 @@ func (t *CDPTab) WaitLoad(ctx context.Context, timeout time.Duration) error {
 // LatePopupPending reports whether the bounded watcher is still checking for a
 // window opened asynchronously by the last click.
 
-func (t *CDPTab) Ensure(ctx context.Context) error {
-	if t.browser == nil {
-		return fmt.Errorf("tab has no browser")
-	}
-	if err := t.restoreClosedPopup(ctx); err != nil {
-		return err
-	}
-	if err := t.adoptPendingPopup(ctx); err != nil {
-		return err
-	}
-	if err := t.restoreClosedPopup(ctx); err != nil {
-		return err
-	}
-	t.browser.mu.Lock()
-	closed, pageExists := t.closed, t.Page != nil
-	t.browser.mu.Unlock()
-	if closed {
-		return fmt.Errorf("tab is closed")
-	}
-	if pageExists {
-		return nil
-	}
-	if err := t.browser.connect(ctx); err != nil {
-		return err
-	}
-	t.browser.mu.Lock()
-	defer t.browser.mu.Unlock()
-	if t.closed {
-		return fmt.Errorf("tab is closed")
-	}
-	if t.Page != nil {
-		return nil
-	}
-	var page *rod.Page
-	var err error
-	if t.isolated {
-		contextBrowser, contextErr := newIsolatedBrowserContext(t.browser.client)
-		if contextErr != nil {
-			return contextErr
-		}
-		page, err = contextBrowser.Page(proto.TargetCreateTarget{URL: "about:blank"})
-		if err != nil {
-			_ = contextBrowser.Close()
-			return err
-		}
-		t.contextBrowser = contextBrowser
-	} else {
-		page, err = t.browser.client.Page(proto.TargetCreateTarget{URL: "about:blank"})
-	}
-	if err != nil {
-		return err
-	}
-	// Deliberately NO page.Timeout() here. rod's Timeout sets an ABSOLUTE deadline
-	// from the moment it is called, so a page created with one expires for good
-	// after that interval — and every later call on the tab then fails instantly
-	// with "context deadline exceeded". A long-lived daemon died 30 seconds after
-	// it started. The bound is applied per call instead, by bounded().
-	t.Page = page
-	t.applyUserAgent()
-	t.installChangeWatch()
-	t.startWatchers()
-	return nil
-}
 
 func (t *CDPTab) ID() string { return t.id }
 
 // Navigate navigates to the given URL.
-func (t *CDPTab) Navigate(ctx context.Context, url string) error {
-	t.navURL = url
-	if err := t.Ensure(ctx); err != nil {
-		return err
-	}
-
-	// Wait for the document, not for the page to finish loading.
-	//
-	// rod's Navigate waits for the load event, which on a heavy page means waiting
-	// for every advert, tracker and beacon to go quiet — and some never do. That is
-	// how a navigation becomes a hang: three sites in the breadth sweep died at
-	// exactly the caller's limit, having loaded perfectly well seconds earlier.
-	//
-	// So: bound the wait, and if the document actually arrived, the navigation
-	// succeeded and simply did not stop loading. Reporting that as an error turns a
-	// usable page into a failure, which is the worse of the two mistakes.
-	bctx, cancel := context.WithTimeout(ctx, defaultNavTimeout)
-	defer cancel()
-
-	err := t.Page.Context(bctx).Navigate(url)
-	if err == nil {
-		return nil
-	}
-	if got, uerr := t.URL(ctx); uerr == nil && strings.HasPrefix(got, "http") && got != "about:blank" {
-		return nil
-	}
-	return err
-}
 
 // URL returns the current page URL.
-func (t *CDPTab) URL(ctx context.Context) (string, error) {
-	if err := t.Ensure(ctx); err != nil {
-		return "", err
-	}
-	t.browser.mu.Lock()
-	client := t.browser.client
-	page := t.Page
-	t.browser.mu.Unlock()
-	info, err := targetInfo(ctx, client, page.TargetID)
-	if err != nil {
-		return "", err
-	}
-	return info.URL, nil
-}
 
 
-func (t *CDPTab) Eval(ctx context.Context, js string) (string, error) {
-	if err := t.Ensure(ctx); err != nil {
-		return "", err
-	}
-	res, err := t.Page.Context(ctx).Eval(asJSFunc(js))
-	if err != nil {
-		return "", err
-	}
-	if res == nil {
-		return "", nil
-	}
-	return res.Value.Str(), nil
-}
 
 // Close closes the tab.
 // CallCDP runs one raw CDP command. It is the narrow capability the mapper needs
 // beyond contracts.Tab — a snapshot or an AX tree is a command, not a page verb —
 // and it is what lets the same mapper drive a launched browser and the one the
 // person already has open.
-func (t *CDPTab) CallCDP(ctx context.Context, method string, params map[string]any) (json.RawMessage, error) {
-	if err := t.Ensure(ctx); err != nil {
-		return nil, err
-	}
-	return t.Page.Context(ctx).Call(ctx, string(t.Page.SessionID), method, params)
-}
 
 // NativeMarkdown asks the browser engine to render the page as Markdown (CDP's
 // LP domain). It lives on the driver because it is a driver capability, not
 // something every driver has; the mapper asks for it through an optional
 // interface and falls back to rendered text when it is absent.
-func (t *CDPTab) NativeMarkdown(ctx context.Context) (string, bool) {
-	if err := t.Ensure(ctx); err != nil {
-		return "", false
-	}
-	raw, err := t.Page.Context(ctx).Call(ctx, string(t.Page.SessionID), "LP.getMarkdown", map[string]any{})
-	if err != nil {
-		return "", false
-	}
-	var s string
-	if json.Unmarshal(raw, &s) == nil && s != "" {
-		return s, true
-	}
-	return "", false
-}
 
 // Title is the document title, from the page rod already holds.
-func (t *CDPTab) Title(ctx context.Context) (string, error) {
-	if err := t.Ensure(ctx); err != nil {
-		return "", err
-	}
-	info, err := t.Page.Info()
-	if err != nil || info == nil {
-		return "", err
-	}
-	return info.Title, nil
-}
 
 
 // Back navigates to the previous page in history.
-func (t *CDPTab) Back(ctx context.Context) error {
-	if err := t.Ensure(ctx); err != nil {
-		return err
-	}
-	return t.Page.NavigateBack()
-}
 
 // Forward navigates to the next page in history.
-func (t *CDPTab) Forward(ctx context.Context) error {
-	if err := t.Ensure(ctx); err != nil {
-		return err
-	}
-	return t.Page.NavigateForward()
-}
 
 // Reload reloads the current page.
-func (t *CDPTab) Reload(ctx context.Context) error {
-	if err := t.Ensure(ctx); err != nil {
-		return err
-	}
-	return t.Page.Reload()
-}
 
 // WaitFor blocks until `condition` (a JS expression) is truthy or the timeout
 // elapses.
-func (t *CDPTab) WaitFor(ctx context.Context, condition string, timeout time.Duration) error {
-	if err := t.Ensure(ctx); err != nil {
-		return err
-	}
-	if timeout <= 0 {
-		timeout = 30 * time.Second
-	}
-	return t.Page.Context(ctx).Timeout(timeout).Wait(&rod.EvalOptions{JS: asJSFunc(condition), ByValue: true})
-}
 
 // Screenshot captures the page as PNG bytes (the whole page if fullPage).
 
@@ -645,13 +456,6 @@ func (t *CDPTab) BlockURLs(ctx context.Context, patterns []string) error {
 // 2026 measurement study of ten thousand sites. A server that reads the headers
 // otherwise sees a browser claiming to be Chrome in one field and admitting
 // something else in the next, which is a louder signal than either alone.
-func (t *CDPTab) applyUserAgent() {
-	if t.browser.userAgent == "" {
-		return
-	}
-	override := proto.EmulationSetUserAgentOverride{UserAgent: t.browser.userAgent}
-	_ = override.Call(t.Page)
-}
 
 // startWatchers subscribes to console, network and dialog events, so the
 // framework records what the page does — and so a blocking dialog is
@@ -703,52 +507,6 @@ const (
 // a driver detail to leak.
 
 
-func (a actable) ScrollIntoView(ctx context.Context) error {
-	return a.el.Context(ctx).ScrollIntoView()
-}
-func (a actable) Focus(ctx context.Context) error { return a.el.Context(ctx).Focus() }
-func (a actable) Input(ctx context.Context, text string) error {
-	el := a.el.Context(ctx)
-	// rod.Input intentionally types at the current caret; the Actable contract is
-	// replace, not append. Select the existing text first so controlled search
-	// boxes do not silently concatenate a new query to their default value.
-	if err := el.SelectAllText(); err != nil {
-		return err
-	}
-	return el.Input(text)
-}
-func (a actable) Select(ctx context.Context, values []string, by contracts.SelectorType) error {
-	rodBy := rod.SelectorTypeText
-	if by == contracts.SelectorCSS {
-		rodBy = rod.SelectorTypeCSSSector
-	}
-	return a.el.Context(ctx).Select(values, true, rodBy)
-}
-func (a actable) Click(ctx context.Context) error {
-	return a.el.Context(ctx).Click(proto.InputMouseButtonLeft, 1)
-}
-func (a actable) Checked(ctx context.Context) (bool, error) {
-	v, err := a.el.Context(ctx).Property("checked")
-	if err != nil {
-		return false, err
-	}
-	return v.Bool(), nil
-}
-func (a actable) SetFiles(ctx context.Context, paths []string) error {
-	return a.el.Context(ctx).SetFiles(paths)
-}
-func (a actable) EvalBool(ctx context.Context, js string) (bool, error) {
-	res, err := a.el.Context(ctx).Eval(js)
-	if err != nil {
-		return false, err
-	}
-	if res == nil {
-		return false, nil
-	}
-	return res.Value.Bool(), nil
-}
-func (a actable) WaitVisible(ctx context.Context) error { return a.el.Context(ctx).WaitVisible() }
-func (a actable) WaitEnabled(ctx context.Context) error { return a.el.Context(ctx).WaitEnabled() }
 
 
 // ActLight runs fn against an element without the actionability ladder. Hovering
@@ -949,160 +707,21 @@ if (depth > 6 || els.length >= 2048) return;
 // DeepScan returns every interactive element in the page - top document, open
 // shadow roots, and iframes including cross-origin ones - each with a path that
 // can be re-resolved.
-func (t *CDPTab) DeepScan(ctx context.Context) (out []contracts.DeepElement, err error) {
-	defer func() {
-		if p := recover(); p != nil {
-			err = fmt.Errorf("deep scan interrupted: %v", p)
-		}
-	}()
-	if err := t.Ensure(ctx); err != nil {
-		return nil, err
-	}
-	if err := t.scanFrame(ctx, t.Page, nil, 0, &out); err != nil {
-		// Report it. A swallowed scan error reads as "nothing is on this page",
-		// which sends the caller looking for a problem that is ours, not the
-		// page's.
-		return out, err
-	}
-	return out, nil
-}
 
 // recoverFramePanic contains driver panics caused by an iframe disappearing
 // between discovery and evaluation. The parent page remains usable, so a lost
 // child frame should not take down the daemon or discard other frames.
 
-func (t *CDPTab) scanFrame(ctx context.Context, page *rod.Page, frameSels []string, depth int, out *[]contracts.DeepElement) error {
-	if page == nil {
-		return fmt.Errorf("scanning a nil frame")
-	}
-	if depth > 4 || len(*out) >= 80 {
-		return nil
-	}
-	// Bound the scan. An unbounded evaluation here makes map and find hang on a
-	// heavy page with nothing to show for it.
-	bctx, cancel := context.WithTimeout(ctx, defaultActionTimeout)
-	defer cancel()
-	raw, err := page.Context(bctx).Eval(asJSFunc(scanFrameJS))
-	if err != nil {
-		return fmt.Errorf("scanning the page: %w", err)
-	}
-	var res struct {
-		Els []struct {
-			Role  string               `json:"role"`
-			Name  string               `json:"name"`
-			Ctx   string               `json:"ctx"`
-			Steps []contracts.DeepStep `json:"steps"`
-		} `json:"els"`
-		Frames []string `json:"frames"`
-	}
-	if s := raw.Value.Str(); s != "" {
-		if err := json.Unmarshal([]byte(s), &res); err != nil {
-			return fmt.Errorf("reading the scan result: %w", err)
-		}
-	}
-	// Visit child frames before collecting this document's elements. A long
-	// navigation or footer can otherwise consume the bounded deep-scan budget
-	// before controls inside an iframe are reached.
-	for _, fsel := range res.Frames {
-		start := len(*out)
-		err := recoverFramePanic(func() error {
-			ifr, err := page.Context(ctx).Element(fsel)
-			if err != nil || ifr == nil {
-				return nil // a frame that vanished is not a scan failure
-			}
-			child, err := ifr.Frame()
-			if err != nil || child == nil {
-				return nil
-			}
-			next := make([]string, len(frameSels), len(frameSels)+1)
-			copy(next, frameSels)
-			next = append(next, fsel)
-			return t.scanFrame(ctx, child, next, depth+1, out)
-		})
-		if err != nil {
-			// Drop any partial results from the frame whose execution context
-			// disappeared; keep scanning the parent and its remaining frames.
-			*out = (*out)[:start]
-		}
-	}
-	for _, e := range res.Els {
-		*out = append(*out, contracts.DeepElement{
-			Role: e.Role, Name: e.Name, Context: e.Ctx,
-			Path: contracts.DeepPath{Frames: frameSels, Steps: e.Steps},
-		})
-	}
-	return nil
-}
 
 // resolveDeep resolves a deep: locator into a real rod element via its CDP
 // object id. Frames are descended at the CDP level (so cross-origin works),
 // then shadow roots are walked by script within the final frame. Because the
 // result is a real element, ordinary mouse and keyboard actions work on it.
 
-func (t *CDPTab) scrollFramePathIntoView(ctx context.Context, frames []string) error {
-	cur := t.Page.Context(ctx)
-	for _, selector := range frames {
-		iframe, err := cur.Element(selector)
-		if err != nil {
-			return fmt.Errorf("frame %q not found: %w", selector, err)
-		}
-		if err := iframe.Context(ctx).ScrollIntoView(); err != nil {
-			return err
-		}
-		child, err := iframe.Frame()
-		if err != nil {
-			return err
-		}
-		cur = child.Context(ctx)
-	}
-	return nil
-}
 
 // toTopLevelPoint maps a point in the final frame's viewport to the top-level
 // page's viewport. CDP mouse input is dispatched to the top-level target, while
 // getBoundingClientRect inside an iframe is local to that frame.
-func (t *CDPTab) toTopLevelPoint(ctx context.Context, frames []string, x, y float64) (float64, float64, error) {
-	if len(frames) == 0 {
-		return x, y, nil
-	}
-	cur := t.Page.Context(ctx)
-	offsetX, offsetY := 0.0, 0.0
-	scaleX, scaleY := 1.0, 1.0
-	for _, selector := range frames {
-		iframe, err := cur.Element(selector)
-		if err != nil {
-			return 0, 0, fmt.Errorf("frame %q not found: %w", selector, err)
-		}
-		res, err := iframe.Context(ctx).Eval(`() => {
-			const r = this.getBoundingClientRect();
-			const sx = this.offsetWidth ? r.width / this.offsetWidth : 1;
-			const sy = this.offsetHeight ? r.height / this.offsetHeight : 1;
-			return [r.left, r.top, sx, sy, this.clientLeft, this.clientTop];
-		}`)
-		if err != nil {
-			return 0, 0, err
-		}
-		if res == nil || len(res.Value.Arr()) < 6 {
-			return 0, 0, fmt.Errorf("could not measure frame %q", selector)
-		}
-		v := res.Value.Arr()
-		left, top := v[0].Num(), v[1].Num()
-		frameScaleX, frameScaleY := v[2].Num(), v[3].Num()
-		if frameScaleX <= 0 || frameScaleY <= 0 {
-			return 0, 0, fmt.Errorf("frame %q has an invalid size", selector)
-		}
-		offsetX += (left + v[4].Num()*frameScaleX) * scaleX
-		offsetY += (top + v[5].Num()*frameScaleY) * scaleY
-		scaleX *= frameScaleX
-		scaleY *= frameScaleY
-		child, err := iframe.Frame()
-		if err != nil {
-			return 0, 0, err
-		}
-		cur = child.Context(ctx)
-	}
-	return offsetX + x*scaleX, offsetY + y*scaleY, nil
-}
 
 // asJSFunc turns a bare JS expression into a function definition, because the
 // CDP evaluate path calls the script as a function (a bare expression would be
@@ -1131,10 +750,8 @@ func (t *CDPTab) Call(ctx context.Context, method string, params any) (json.RawM
 // NoteNavigation records where this tab was told to go. The navigate action drives
 // rod directly, so it has to tell the tab — and the tab needs to know, because a
 // PDF never becomes the page and leaves no other trace that we asked for one.
-func (t *CDPTab) NoteNavigation(url string) { t.navURL = url }
 
 // LastURL is where this tab was last told to navigate.
-func (t *CDPTab) LastURL() string { return t.navURL }
 
 // PageIDs returns target ids visible in this tab's browser context, so a caller
 // can notice its own popup without observing another tenant's pages.
@@ -1154,46 +771,13 @@ func (t *CDPTab) LastURL() string { return t.navURL }
 // is the shape of a receipt, a statement or an export — the shopping case.
 
 // sanitizeName reduces a page-supplied filename to something safe to write.
-func sanitizeName(n string) string {
-	n = filepath.Base(strings.TrimSpace(n))
-	if n == "" || n == "." || n == ".." || n == string(filepath.Separator) {
-		return "download"
-	}
-	return n
-}
 
 // uniquePath avoids overwriting an earlier download of the same name.
-func uniquePath(p string) string {
-	if _, err := os.Stat(p); os.IsNotExist(err) {
-		return p
-	}
-	ext := filepath.Ext(p)
-	base := strings.TrimSuffix(p, ext)
-	for i := 2; i < 1000; i++ {
-		cand := fmt.Sprintf("%s-%d%s", base, i, ext)
-		if _, err := os.Stat(cand); os.IsNotExist(err) {
-			return cand
-		}
-	}
-	return p
-}
 
 // coverOf reads the classification clickPoint appends to an occluder: "0" paint,
 // "1" a route to the same place, "2" a route somewhere else.
-func coverOf(occ string) string {
-	if i := strings.LastIndex(occ, "|"); i >= 0 {
-		return occ[i+1:]
-	}
-	return "2"
-}
 
 // stripCover removes that classification, leaving what to tell the caller.
-func stripCover(occ string) string {
-	if i := strings.LastIndex(occ, "|"); i >= 0 {
-		return occ[:i]
-	}
-	return occ
-}
 
 // Hover moves the pointer over an element without pressing, and leaves it there.
 // A menu, a tooltip, a hover-only submenu and a nav that expands on hover all
@@ -1231,53 +815,9 @@ const (
 	modShift = 8
 )
 
-func modifierKey(m int) string {
-	switch m {
-	case modAlt:
-		return "Alt"
-	case modCtrl:
-		return "Control"
-	case modMeta:
-		return "Meta"
-	case modShift:
-		return "Shift"
-	}
-	return ""
-}
 
-func modifierVK(m int) int {
-	switch m {
-	case modAlt:
-		return 18
-	case modCtrl:
-		return 17
-	case modMeta:
-		return 91
-	case modShift:
-		return 16
-	}
-	return 0
-}
 
 // resolveKey turns a key name into the four fields a CDP key event needs.
-func resolveKey(name string) (key, code string, vk int, text string, ok bool) {
-	if a, found := keyAliases[strings.ToLower(name)]; found {
-		return a.code, a.code, a.vk, a.text, true
-	}
-	if len(name) == 1 {
-		c := name[0]
-		switch {
-		case c >= 'a' && c <= 'z':
-			up := strings.ToUpper(name)
-			return name, "Key" + up, int(up[0]), name, true
-		case c >= 'A' && c <= 'Z':
-			return name, "Key" + name, int(c), name, true
-		case c >= '0' && c <= '9':
-			return name, "Digit" + name, int(c), name, true
-		}
-	}
-	return "", "", 0, "", false
-}
 
 // Scroll moves the page by (dx, dy) pixels.
 //
@@ -1304,126 +844,6 @@ func resolveKey(name string) (key, code string, vk int, text string, ok bool) {
 // watching for a drag reads the intermediate points: one jump from start to end
 // is often discarded as a stray move rather than accepted as a drag.
 
-func (t *CDPTab) clickPoint(el *rod.Element) (kind string, x, y float64, occluder string, err error) {
-	res, err := el.Eval(`() => {
-		const r = this.getBoundingClientRect();
-		if (!r.width || !r.height) return 'o:';
-		// Hit-test only the part that can receive a real pointer. In particular,
-		// never accept a point outside the viewport as a click location.
-		const left = Math.max(0, r.left), topY = Math.max(0, r.top);
-		const right = Math.min(innerWidth, r.right), bottom = Math.min(innerHeight, r.bottom);
-		if (right - left < 1 || bottom - topY < 1) return 'o:outside viewport|2';
-
-		// elementFromPoint stops at a shadow host: for an element inside a web
-		// component it returns the host, not the element. Descend through the
-		// shadow roots to find what is really on top at that point.
-		const probe = (px, py) => {
-			let top = document.elementFromPoint(px, py);
-			for (let i = 0; top && top.shadowRoot && i < 20; i++) {
-				const inner = top.shadowRoot.elementFromPoint(px, py);
-				if (!inner || inner === top) break;
-				top = inner;
-			}
-			return top;
-		};
-			const mine = (top) => {
-				if (!top) return false;
-				if (top === this || this.contains(top)) return true;
-				// A generic ancestor can receive the event instead of this target and
-				// leave the apparent click inert. Accept an ancestor only when its nearest
-				// actionable element is the same control (for example, a span inside a link).
-				const act = nearestActable(top);
-				if (act && (act === this || act.contains(this) || this.contains(act))) return true;
-				// A host on the chain that reaches this element is how it is reached,
-			// not something laid over it.
-			for (let n = this.getRootNode(); n && n.host; n = n.host.getRootNode()) {
-				if (top === n.host) return true;
-			}
-			return false;
-		};
-			const describe = (top) => {
-				if (!top) return 'something';
-				// innerText forces layout and recursively flattens the entire covered
-				// subtree. On large article pages that can stall hit-testing for the
-				// action timeout, even though this text is only diagnostic.
-				const label = (top.getAttribute('aria-label') || top.getAttribute('title') || top.id || '')
-					.trim().replace(/\s+/g, ' ').slice(0, 60);
-				return top.tagName.toLowerCase() + ' "' + label + '"';
-			};
-		// Can anyone act on this element? A cover nobody can act on cannot be the
-		// thing the caller meant, so it is not an obstruction — it is just paint.
-		const isInteractive = (n) => {
-			if (!n || n.nodeType !== 1) return false;
-			const tag = n.tagName;
-			if (tag === 'A' || tag === 'BUTTON' || tag === 'SELECT' || tag === 'INPUT' ||
-				tag === 'TEXTAREA' || tag === 'SUMMARY') return true;
-			const role = (n.getAttribute('role') || '').toLowerCase();
-			if (['button','link','menuitem','tab','checkbox','radio','option','switch'].includes(role)) return true;
-			if (n.hasAttribute('onclick') || n.hasAttribute('onmousedown') || n.hasAttribute('onpointerdown')) return true;
-			if (n.hasAttribute('href') || n.hasAttribute('contenteditable')) return true;
-			return false;
-		};
-		const nearestActable = (t) => {
-			for (let n = t; n; ) {
-				if (isInteractive(n)) return n;
-				n = n.parentElement || (n.getRootNode() && n.getRootNode().host);
-				if (n === document.body || n === document) break;
-			}
-			return null;
-		};
-		// What does the cover lead to?
-		//   0  nothing — it is paint, so it cannot be what the caller meant
-		//   1  the same thing this element leads to, so reaching it reaches the target
-		//   2  something else — a real ambiguity, and the one case worth refusing
-		const coverKind = (top) => {
-			const a = nearestActable(top);
-			if (!a) return '0';
-			if (a === this || a.contains(this) || this.contains(a)) return '1';
-			return '2';
-		};
-
-		// Sample the visible intersection, centre first, then interior points.
-		const fx = [0.5, 0.5, 0.5, 0.25, 0.75, 0.25, 0.75, 0.5, 0.5];
-		const fy = [0.5, 0.25, 0.75, 0.5, 0.5, 0.25, 0.75, 0.12, 0.88];
-		let firstBad = '';
-		for (let i = 0; i < fx.length; i++) {
-			const px = left + (right - left) * fx[i];
-			const py = topY + (bottom - topY) * fy[i];
-			if (px < 1 || py < 1 || px >= innerWidth || py >= innerHeight) continue;
-			const top = probe(px, py);
-			if (mine(top)) {
-				return 'p:' + px.toFixed(1) + ',' + py.toFixed(1);
-			}
-			if (!firstBad) firstBad = describe(top) + '|' + coverKind(top);
-		}
-		return 'o:' + firstBad;
-	}`)
-	if err != nil {
-		return "", 0, 0, "", err
-	}
-	if res == nil {
-		return "c", 0, 0, "", nil
-	}
-	raw := res.Value.Str()
-	switch {
-	case raw == "c":
-		return "c", 0, 0, "", nil
-	case strings.HasPrefix(raw, "p:"):
-		parts := strings.SplitN(strings.TrimPrefix(raw, "p:"), ",", 2)
-		if len(parts) != 2 {
-			return "c", 0, 0, "", nil
-		}
-		px, e1 := strconv.ParseFloat(parts[0], 64)
-		py, e2 := strconv.ParseFloat(parts[1], 64)
-		if e1 != nil || e2 != nil {
-			return "c", 0, 0, "", nil
-		}
-		return "p", px, py, "", nil
-	case strings.HasPrefix(raw, "o:"):
-		return "o", 0, 0, strings.TrimPrefix(raw, "o:"), nil
-	}
-	return "c", 0, 0, "", nil
-}
 
 // ClickAt clicks the element at a point a click would actually land on. It
 // prefers the centre and falls back to an interior point, so a link whose centre
@@ -1459,46 +879,6 @@ func (t *CDPTab) clickPoint(el *rod.Element) (kind string, x, y float64, occlude
 // exposed, using Chrome's own computed accessible name instead of recomputing it
 // from DOM text. This matters for names composed from hidden labels, aria-hidden
 // descendants, and other browser-specific accessible-name rules.
-func (t *CDPTab) findByAccessibilityRoleName(ctx context.Context, role, name string, nth int) (*rod.Element, error) {
-	if nth < 1 {
-		nth = 1
-	}
-	page := t.Page.Context(ctx)
-	tree, err := (proto.AccessibilityGetFullAXTree{}).Call(page)
-	if err != nil {
-		return nil, fmt.Errorf("reading native accessibility tree: %w", err)
-	}
-	wantName := strings.Join(strings.Fields(name), " ")
-	matched := 0
-	for _, node := range tree.Nodes {
-		if node.Ignored || node.Role == nil || node.Name == nil || node.BackendDOMNodeID == 0 {
-			continue
-		}
-		if role != "*" && node.Role.Value.Str() != role {
-			continue
-		}
-		if strings.Join(strings.Fields(node.Name.Value.Str()), " ") != wantName {
-			continue
-		}
-		matched++
-		if matched != nth {
-			continue
-		}
-		resolved, err := (proto.DOMResolveNode{BackendNodeID: node.BackendDOMNodeID}).Call(page)
-		if err != nil {
-			return nil, fmt.Errorf("resolving native accessibility node: %w", err)
-		}
-		if resolved == nil || resolved.Object == nil {
-			return nil, fmt.Errorf("native accessibility node has no DOM object")
-		}
-		el, err := page.ElementFromObject(resolved.Object)
-		if err != nil {
-			return nil, fmt.Errorf("wrapping native accessibility node: %w", err)
-		}
-		return el, nil
-	}
-	return nil, fmt.Errorf("no native accessibility element with role=%q name=%q (found %d)", role, name, matched)
-}
 
 // cdpHostPort extracts host:port from a ws:// or http:// CDP URL.
 
@@ -1619,34 +999,9 @@ const changeJS = `(function () {
 
 // installChangeWatch arms the counter on the current document and on every
 // document after it, so the count is always available.
-func (t *CDPTab) installChangeWatch() {
-	if t.Page == nil {
-		return
-	}
-	_, _ = t.Page.EvalOnNewDocument(changeJS)
-	_, _ = t.Page.Eval(changeJS)
-}
 
 // PageChanged reports whether the page has moved since the last call: its
 // document URL (excluding an in-page fragment) changed, or the DOM mutated.
 // A hash-only anchor move does not change the document content and should not
 // trigger an expensive full-page accessibility remap. The first call always
 // says yes, because nothing has been observed yet.
-func (t *CDPTab) PageChanged(ctx context.Context) (bool, error) {
-	res, err := t.Page.Context(ctx).Eval(`() => { const u = new URL(location.href); u.hash = ''; return JSON.stringify({g: window.__owh_gen || 0, u: u.href}); }`)
-	if err != nil {
-		return true, err
-	}
-	var cur struct {
-		G int    `json:"g"`
-		U string `json:"u"`
-	}
-	if err := json.Unmarshal([]byte(res.Value.Str()), &cur); err != nil {
-		return true, err
-	}
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	changed := !t.genSeen || t.lastGen != cur.G || t.lastURL != cur.U
-	t.lastGen, t.lastURL, t.genSeen = cur.G, cur.U, true
-	return changed, nil
-}
