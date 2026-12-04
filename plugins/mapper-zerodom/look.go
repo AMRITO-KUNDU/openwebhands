@@ -588,7 +588,6 @@ func (m *ZeroDOMMapper) Look(ctx context.Context, tab contracts.Tab) (contracts.
 		Title:   title,
 		Outline: strings.TrimRight(out.String(), "\n"),
 		Targets: targets,
-		Nodes:   nodes,
 		Tokens:  out.Len() / 4,
 	}, nil
 }

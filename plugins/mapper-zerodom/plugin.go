@@ -414,7 +414,6 @@ func (m *ZeroDOMMapper) Read(ctx context.Context, tab contracts.Tab, opts contra
 		URL:        url,
 		Title:      title,
 		Text:       text,
-		Tokens:     len(text) / 4,
 		Truncated:  truncated,
 		TotalChars: total,
 	}, nil
@@ -564,7 +563,6 @@ func fitContent(url, title, text string, opts contracts.ReadOptions) contracts.P
 		URL:        url,
 		Title:      title,
 		Text:       text,
-		Tokens:     len(text) / 4,
 		Truncated:  truncated,
 		TotalChars: total,
 	}

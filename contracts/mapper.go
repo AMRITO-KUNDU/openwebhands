@@ -57,10 +57,7 @@ type PageView struct {
 	Title   string
 	Outline string // the indented, human-readable page
 	Targets []Element
-	// Nodes is every element of the page as an object, in reading order — not only
-	// the ones that can be acted on. The outline already describes all of them;
-	// this is the same page for a caller that would rather read fields than text.
-	Nodes  []Element
+	// Tokens is the size of the outline, so a caller can see what this look cost.
 	Tokens int
 }
 
@@ -443,7 +440,6 @@ type PageContent struct {
 	URL        string
 	Title      string
 	Text       string
-	Tokens     int
 	Truncated  bool
 	TotalChars int
 }
