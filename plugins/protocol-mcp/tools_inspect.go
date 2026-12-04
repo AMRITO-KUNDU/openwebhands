@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
-	"time"
 
 	mcp "github.com/modelcontextprotocol/go-sdk/mcp"
 	"openwebhands/contracts"
@@ -97,22 +96,16 @@ func (p *MCPProtocol) addInspectTools(addTool func(*mcp.Tool, mcp.ToolHandler)) 
 		ws := p.wsFor(ctx)
 		tab := ws.Tab()
 
-		// The answer can arrive two ways and both are the same thing: the caller
-		// passes it, or the person typed it into the live view's box. Neither is a
-		// special case, which is the point.
-		owner := contracts.ClientID(ctx)
-		pending, havePending := contracts.PendingAskFor(owner)
+		// Stateless on purpose. The page says what it is waiting on; the caller
+		// answers by calling again with `answer`. There used to be a mailbox here so
+		// a live view could type into it, and the mailbox outlived the live view.
 		answer := argStr(req, "answer")
-		if answer == "" && havePending {
-			if v, ok := contracts.TakeAnswerFor(owner, pending.ID); ok {
-				answer = v
-			}
-		}
-
 		if answer != "" {
-			if !havePending || pending.Field == "" {
-				return textResult("I have an answer but nothing pending that takes one. Look at the page with browser_look."), nil
+			blk, _ := tab.FindBlock(ctx)
+			if blk.Kind == "" || blk.Where == "" {
+				return textResult("I have an answer but the page is not waiting on anything. Look at the page with browser_look."), nil
 			}
+			pending := contracts.Ask{Field: blk.Where}
 			matches, rerr := ws.Mapper().Resolve(ctx, tab, pending.Field)
 			if rerr != nil || len(matches) == 0 {
 				return textResult(fmt.Sprintf("the answer is ready, but no field matching %q was found. Look at the page with browser_look.", pending.Field)), nil
@@ -127,26 +120,18 @@ func (p *MCPProtocol) addInspectTools(addTool func(*mcp.Tool, mcp.ToolHandler)) 
 			if _, kerr := ws.Dispatcher().Keys(ctx, tab, "Enter"); kerr != nil {
 				return nil, kerr
 			}
-			contracts.ClearAskFor(owner)
 			return textResult(fmt.Sprintf(
 				"Put the person's answer into %q and pressed Enter.\n"+
 					"Check the page with browser_look — if it says the code was wrong or expired, "+
 					"call browser_ask again.", pending.Field)), nil
 		}
 
-		// Nothing to use yet: find what is needed, take a live picture of it, and
-		// leave the question standing so the live view can show it.
+		// Nothing to use yet: find what is needed and take a live picture of it.
 		blk, _ := tab.FindBlock(ctx)
 		if blk.Kind == "" {
-			if havePending {
-				contracts.ClearAskFor(owner)
-				return textResult("the page is not waiting on anything now — it was " + pending.Detail + ". Carry on with browser_look."), nil
-			}
 			return textResult("nothing on this page needs a person. Carry on with browser_look."), nil
 		}
 		ask := contracts.Ask{
-			ID:     fmt.Sprintf("ask-%d", time.Now().UnixNano()),
-			Owner:  owner,
 			Kind:   blk.Kind,
 			Detail: blk.Detail,
 			Field:  blk.Where,
@@ -156,7 +141,6 @@ func (p *MCPProtocol) addInspectTools(addTool func(*mcp.Tool, mcp.ToolHandler)) 
 				ask.Image = png
 			}
 		}
-		contracts.PostAsk(ask)
 
 		what := "something only a person can give"
 		switch blk.Kind {
