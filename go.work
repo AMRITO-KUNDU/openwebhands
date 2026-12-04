@@ -12,6 +12,7 @@ use (
 	./plugins/action-navigate
 	./plugins/dispatcher-default
 	./plugins/browser-cdp
+	./plugins/browser-extension
 		./plugins/mapper-zerodom
 	./plugins/observer-network
 	./plugins/observer-events

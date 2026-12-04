@@ -1,0 +1,39 @@
+{
+  "manifest_version": 3,
+  "name": "openwebhands",
+  "version": "0.1.0",
+  "description": "Lets a local agent drive this browser through openwebhands, using the tabs, logins and extensions you already have.",
+  "minimum_chrome_version": "116",
+  "permissions": [
+    "debugger",
+    "tabs",
+    "tabGroups",
+    "storage",
+    "scripting",
+    "alarms",
+    "webNavigation",
+    "notifications"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "background": {
+    "service_worker": "src/worker.js",
+    "type": "module"
+  },
+  "options_page": "options.html",
+  "action": {
+    "default_title": "Lend this tab to openwebhands"
+  },
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "src/handoff.js",
+        "src/handoff.css"
+      ],
+      "matches": [
+        "<all_urls>"
+      ]
+    }
+  ]
+}

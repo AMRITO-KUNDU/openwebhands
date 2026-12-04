@@ -9,6 +9,27 @@ versions until 1.0.
 
 ## [Unreleased]
 
+### Added
+
+- **The browser you already have open.** A Chromium extension (`extension/`) and a
+  driver (`plugins/browser-extension/`) let an agent drive the running browser —
+  your tabs, your logins, your extensions — with no relaunch and no
+  `--remote-debugging-port`. `openwebhands extension` serves MCP over stdio
+  against it; the CLI prints the loopback relay URL and the pairing token.
+  - transport: a loopback WebSocket, token-checked in constant time, refusing a
+    protocol-version mismatch rather than half-working
+  - the extension runs every command through `chrome.debugger`, so the agent sees
+    exactly the CDP surface the launched driver sees
+  - agent tabs live in a collapsed "agent" group; idle tabs detach
+  - **handoff**: a card in a closed shadow root hands the tab to the person for a
+    login, a 2FA prompt or a payment, and only a real click on Continue resumes
+    the agent. A page cannot forge it.
+  - **lend a tab**: the toolbar button hands an open tab to the agent, and takes
+    it back mid-work
+  - `contracts.Browser` is now the only thing the CLI depends on: the workspace
+    pool takes the interface and treats an isolated browser context as an optional
+    driver capability
+
 ### Changed
 
 - **Calls answer instead of going quiet.** Every tool now emits an MCP progress

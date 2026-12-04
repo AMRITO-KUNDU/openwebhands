@@ -20,11 +20,12 @@ import (
 	"openwebhands/contracts"
 	"openwebhands/kernel"
 	browser "openwebhands/plugins/browser-cdp"
+	extension "openwebhands/plugins/browser-extension"
 	dispatcher "openwebhands/plugins/dispatcher-default"
 	mapper "openwebhands/plugins/mapper-zerodom"
 	audit "openwebhands/plugins/observer-audit"
 	events "openwebhands/plugins/observer-events"
-		observer "openwebhands/plugins/observer-network"
+	observer "openwebhands/plugins/observer-network"
 	mcp "openwebhands/plugins/protocol-mcp"
 	socket "openwebhands/plugins/protocol-socket"
 	"openwebhands/plugins/record"
@@ -54,6 +55,9 @@ type Config struct {
 	// Deployment limits.
 	// MaxWorkspaces caps concurrent clients (0 = unlimited).
 	MaxWorkspaces int
+	// ExtensionAddr is the loopback address the browser extension dials.
+	ExtensionAddr string
+
 	// WorkspaceIdleMinutes frees a client's tab after this much inactivity.
 
 	// token and keys so they do not appear in `ps`.
@@ -303,6 +307,9 @@ func main() {
 		case "serve":
 			runServe(args[1:])
 			return
+		case "extension":
+			runExtension(args[1:])
+			return
 		case "demo":
 			runDemo(args[1:])
 			return
@@ -343,6 +350,35 @@ func main() {
 // workspaceIdleTimeout frees a client's tab after this much inactivity.
 const workspaceIdleTimeout = 30 * time.Minute
 
+// newDriver picks the browser behind the same contract. "extension" drives the
+// browser the person already has open, through the extension; anything else
+// launches or attaches over CDP.
+func newDriver(cfg Config) contracts.Browser {
+	if cfg.BrowserMode == "extension" {
+		token, err := extension.LoadOrCreateToken()
+		if err != nil {
+			log.Fatalf("extension token: %v", err)
+		}
+		relay := extension.NewRelay(extensionAddr(cfg), token)
+		log.Printf("waiting for the extension on %s", relay.URL())
+		log.Printf("pairing token: %s", token)
+		return extension.New(relay)
+	}
+	return browser.NewCDPBrowser(cfg.CDPURL)
+}
+
+func extensionAddr(cfg Config) string {
+	if cfg.ExtensionAddr != "" {
+		return cfg.ExtensionAddr
+	}
+	return "127.0.0.1:8787"
+}
+
+// isolatedTabs is a driver that can open a tab in its own browser context.
+type isolatedTabs interface {
+	NewIsolatedTab(ctx context.Context) (contracts.Tab, error)
+}
+
 func newDispatcher(m *mapper.ZeroDOMMapper) *dispatcher.Dispatcher {
 	return dispatcher.New(m.HandleMap, m)
 }
@@ -363,7 +399,7 @@ func (w *workspace) Dispatcher() contracts.ActionDispatcher { return w.dispatche
 // workspacePool builds one workspace per client id. HTTP tenant keys receive
 // isolated browser contexts; local MCP sessions keep default-profile tabs.
 type workspacePool struct {
-	browser     *browser.CDPBrowser
+	browser     contracts.Browser
 	pinchTabURL string
 	max         int
 	// extractor and pdfReader are shared by every workspace's mapper: both are
@@ -374,7 +410,7 @@ type workspacePool struct {
 	byClient  map[string]*workspace
 }
 
-func newWorkspacePool(b *browser.CDPBrowser, pinchTabURL string, max int, ext contracts.Extractor, pdf contracts.PDFReader) *workspacePool {
+func newWorkspacePool(b contracts.Browser, pinchTabURL string, max int, ext contracts.Extractor, pdf contracts.PDFReader) *workspacePool {
 	return &workspacePool{browser: b, pinchTabURL: pinchTabURL, max: max, extractor: ext, pdfReader: pdf, byClient: map[string]*workspace{}}
 }
 
@@ -391,7 +427,13 @@ func (p *workspacePool) For(clientID string) (contracts.Workspace, error) {
 	var tab contracts.Tab
 	var err error
 	if contracts.IsTenantWorkspaceKey(clientID) {
-		tab, err = p.browser.NewIsolatedTab(context.Background())
+		// An isolated browser context is a CDP-driver capability. A driver that
+		// cannot create one gets a plain tab rather than failing the workspace.
+		if iso, ok := p.browser.(isolatedTabs); ok {
+			tab, err = iso.NewIsolatedTab(context.Background())
+		} else {
+			tab, err = p.browser.NewTab(context.Background())
+		}
 	} else {
 		tab, err = p.browser.NewTab(context.Background())
 	}
@@ -465,7 +507,7 @@ func (p *workspacePool) closeWorkspace(w *workspace) {
 func bootstrap(ctx context.Context, cfg Config) (kernel.Dependencies, *kernel.Registry, func()) {
 	bus := kernel.NewBus()
 
-	browserInst := browser.NewCDPBrowser(cfg.CDPURL)
+	browserInst := newDriver(cfg)
 	if err := browserInst.Launch(ctx, contracts.LaunchConfig{
 		Headless:    cfg.Headless,
 		UserDataDir: cfg.Profile,
@@ -559,6 +601,30 @@ func runMCP() {
 		log.Fatalf("MCP server error: %v", err)
 	}
 }
+
+// runExtension serves MCP over stdio while driving the browser the person
+// already has open, through the extension. It is the local-first path: no
+// relaunch, no separate profile, the tabs and logins that are already there.
+func runExtension(args []string) {
+	fs := flag.NewFlagSet("extension", flag.ExitOnError)
+	addr := fs.String("addr", "127.0.0.1:8787", "loopback address the extension dials")
+	configPath := fs.String("config", "", "path to config file")
+	_ = fs.Parse(args)
+
+	ctx := context.Background()
+	cfg := mustLoadConfig(*configPath)
+	cfg.BrowserMode = "extension"
+	cfg.ExtensionAddr = *addr
+	log.Printf("%s %s | mode=extension addr=%s", contracts.ProductName, Version, *addr)
+
+	deps, reg, cleanup := bootstrap(ctx, cfg)
+	defer cleanup()
+
+	if err := reg.Add(ctx, &mcp.MCPProtocol{}, deps); err != nil {
+		log.Fatalf("MCP server error: %v", err)
+	}
+}
+
 func runServe(args []string) {
 	fs := flag.NewFlagSet("serve", flag.ExitOnError)
 	configPath := fs.String("config", "", "path to config file")
@@ -637,6 +703,8 @@ Start the daemon once, then drive the web with simple commands:
   openwebhands doctor [--browser] [--client ID] [--print] [--yes]
                                       diagnose local setup; ask y/n before agent-config changes
   openwebhands serve                 start the daemon (owns the browser session)
+  openwebhands extension             serve MCP over stdio against the browser you
+                                     already have open, through the extension
 
 Then, from your agent or shell:
 

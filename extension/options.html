@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>openwebhands — connect</title>
+<style>
+  body { font: 14px/1.55 ui-sans-serif, system-ui, sans-serif; max-width: 520px; margin: 40px auto; padding: 0 20px; color: #16130f; }
+  h1 { font-size: 18px; margin: 0 0 4px; }
+  p.lead { color: #6b6155; margin: 0 0 22px; }
+  label { display: block; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: #6b6155; margin: 16px 0 6px; }
+  input { width: 100%; box-sizing: border-box; padding: 8px 10px; font: 13px ui-monospace, monospace; border: 1px solid rgba(22,19,15,.25); border-radius: 4px; }
+  button { margin-top: 18px; padding: 8px 16px; font: inherit; background: #16130f; color: #fff; border: 0; border-radius: 4px; cursor: pointer; }
+  .status { margin-top: 14px; font-size: 13px; min-height: 20px; }
+  .ok { color: #2f5d3a; } .bad { color: #a4241b; }
+  code { background: #f2efe9; padding: 1px 5px; border-radius: 3px; font-size: 12px; }
+</style>
+</head>
+<body>
+  <h1>Connect this browser</h1>
+  <p class="lead">Run <code>openwebhands serve --extension</code> in a terminal. It prints the two values below. Nothing is sent anywhere: the agent talks to this browser over loopback only.</p>
+
+  <label for="relay">Relay URL</label>
+  <input id="relay" placeholder="ws://127.0.0.1:8787/extension" autocomplete="off">
+
+  <label for="token">Pairing token</label>
+  <input id="token" placeholder="64 hex characters" autocomplete="off">
+
+  <button id="save">Save and connect</button>
+  <div class="status" id="status"></div>
+
+  <script src="options.js"></script>
+</body>
+</html>
