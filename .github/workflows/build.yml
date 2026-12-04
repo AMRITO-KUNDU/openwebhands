@@ -57,3 +57,21 @@ jobs:
         env:
           WORKFLOW_REPEATS: "1"
         run: make task-success
+
+  browser:
+    # The loop the product exists for, against a real Chromium and the fixtures.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Set up Go
+        uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version: '1.25.x'
+      - name: Install Chromium
+        run: sudo apt-get update && sudo apt-get install -y chromium-browser || sudo apt-get install -y chromium
+      - name: Look, find by name, click
+        run: |
+          cd plugins/browser-cdp
+          go test -run TestFixture -v ./...
