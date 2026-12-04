@@ -1,7 +1,0 @@
-{
-  "name": "smoke (no browser needed)",
-  "steps": [
-    {"op": "ping", "note": "daemon is alive"},
-    {"op": "totp", "args": {"secret": "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"}, "note": "2FA code for the RFC test secret"}
-  ]
-}
