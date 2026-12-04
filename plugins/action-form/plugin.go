@@ -12,7 +12,7 @@ import (
 
 // FormAction implements the form-control actions using go-rod.
 type FormAction struct {
-	HandleMap map[string]string // handle -> XPath / "ax:role|name" / PinchTab ref
+	HandleMap map[string]string // handle -> locator (XPath, "ax:role|name", or a deep path)
 }
 
 func (a *FormAction) resolve(ctx context.Context, tab contracts.Tab, handle string) (contracts.Actable, error) {

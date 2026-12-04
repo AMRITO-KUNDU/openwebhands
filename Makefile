@@ -118,7 +118,7 @@ task-success: build
 
 # Run Python SDK tests using the standard library (no pytest dependency)
 test-python:
-	@if [ -d sdk/python ]; then cd sdk/python && python3 -m unittest discover -s tests -v; else echo "no python sdk"; fi
+	@echo "the python client was removed: agents speak MCP"
 
 # Run end-to-end tests
 test-e2e: build
@@ -126,7 +126,7 @@ test-e2e: build
 	python3 scripts/mcp-smoke.py ./openwebhands
 
 # Run all tests
-test-all: check test-python test-e2e
+test-all: check test-e2e
 
 # Run linter
 lint:

@@ -24,29 +24,9 @@ var interactiveRoles = map[string]bool{
 	"a": true, "input": true, "textarea": true, "select": true,
 }
 
-// pinchtabElement represents an element from PinchTab's /snapshot endpoint.
-type pinchtabElement struct {
-	Ref     string `json:"ref"`
-	Role    string `json:"role"`
-	Name    string `json:"name"`
-	Text    string `json:"text"`
-	Tag     string `json:"tag"`
-	Checked bool   `json:"checked"`
-	Value   string `json:"value"`
-}
-
-// pinchtabSnapshotResponse represents the response from PinchTab /snapshot.
-type pinchtabSnapshotResponse struct {
-	URL      string            `json:"url"`
-	Title    string            `json:"title"`
-	Elements []pinchtabElement `json:"elements"`
-}
-
 // ZeroDOMMapper implements contracts.PageMapper.
 type ZeroDOMMapper struct {
-	PinchTabURL  string
 	HandleMap    map[string]string
-	PinchtabRefs map[string]bool
 	httpClient   *http.Client
 
 	// Stable refs: an element identity maps to a ref that persists across Map
@@ -94,11 +74,9 @@ func (m *ZeroDOMMapper) axIdent(role, name string) string {
 }
 
 // NewZeroDOMMapper creates a new ZeroDOMMapper.
-func NewZeroDOMMapper(pinchtabURL string) *ZeroDOMMapper {
+func NewZeroDOMMapper() *ZeroDOMMapper {
 	return &ZeroDOMMapper{
-		PinchTabURL:  pinchtabURL,
 		HandleMap:    make(map[string]string),
-		PinchtabRefs: make(map[string]bool),
 		httpClient:   &http.Client{Timeout: 30 * time.Second},
 		refByKey:     make(map[string]string),
 	}
@@ -203,9 +181,6 @@ func (m *ZeroDOMMapper) syncPage(url string) bool {
 	for k := range m.HandleMap {
 		delete(m.HandleMap, k)
 	}
-	for k := range m.PinchtabRefs {
-		delete(m.PinchtabRefs, k)
-	}
 	m.refMeta = make(map[string]contracts.Element)
 	m.axSeen = map[string]int{}
 	m.lastLook = nil
@@ -233,7 +208,7 @@ func (m *ZeroDOMMapper) SetPDFReader(r contracts.PDFReader) { m.pdfReader = r }
 // page: Chrome hands it to a viewer, leaving the tab on about:blank, where a fetch
 // would be cross-origin and would fail for a reason that has nothing to do with
 // the file.
-func (m *ZeroDOMMapper) fetchURL(ctx context.Context, tab *browser.CDPTab, url string) ([]byte, bool) {
+func (m *ZeroDOMMapper) fetchURL(ctx context.Context, tab contracts.Tab, url string) ([]byte, bool) {
 	if m.httpClient == nil || url == "" {
 		return nil, false
 	}
@@ -242,9 +217,6 @@ func (m *ZeroDOMMapper) fetchURL(ctx context.Context, tab *browser.CDPTab, url s
 		return nil, false
 	}
 	req.Header.Set("User-Agent", "openwebhands")
-	if c := tab.CookieHeader(ctx, url); c != "" {
-		req.Header.Set("Cookie", c)
-	}
 	resp, err := m.httpClient.Do(req)
 	if err != nil {
 		return nil, false
@@ -307,7 +279,6 @@ func (m *ZeroDOMMapper) Find(ctx context.Context, tab contracts.Tab, query, by s
 		ident := contracts.EncodeDeep(d.Path)
 		ref := m.refFor(ident)
 		m.HandleMap[ref] = ident
-		m.PinchtabRefs[ref] = true
 		attrs := map[string]string{}
 		if d.Context != "" {
 			attrs["context"] = d.Context
@@ -338,32 +309,13 @@ func (m *ZeroDOMMapper) reset() {
 	m.axSeen = map[string]int{}
 }
 
-// callPinchTab calls the PinchTab /snapshot endpoint.
-func (m *ZeroDOMMapper) callPinchTab(ctx context.Context, filter string, format string) (*pinchtabSnapshotResponse, error) {
-	if m.PinchTabURL == "" {
-		return nil, fmt.Errorf("pinchtab URL not configured")
-	}
-	url := fmt.Sprintf("%s/snapshot?filter=%s&format=%s", m.PinchTabURL, filter, format)
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
-	if err != nil {
-		return nil, err
-	}
-	resp, err := m.httpClient.Do(req)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("pinchtab returned status %d", resp.StatusCode)
-	}
-	var result pinchtabSnapshotResponse
-	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
-		return nil, fmt.Errorf("decoding pinchtab snapshot: %w", err)
-	}
-	return &result, nil
-}
-
-// Map gets interactive elements, preferring PinchTab and falling back to go-rod.
+// Map gets the interactive elements of the page for delta comparison.
+//
+// There is one way to read a page here and it is the one the agent uses: the
+// browser's own accessibility and DOM over CDP. An earlier version preferred an
+// external "PinchTab" service when one was configured, which sent page structure
+// off the machine and gave the same page two different shapes depending on a
+// config string. A local tool has one source of truth.
 func (m *ZeroDOMMapper) Map(ctx context.Context, tab contracts.Tab) (contracts.PageState, error) {
 	cdpTab, ok := tab.(*browser.CDPTab)
 	if !ok {
@@ -374,43 +326,6 @@ func (m *ZeroDOMMapper) Map(ctx context.Context, tab contracts.Tab) (contracts.P
 	}
 	if u, err := cdpTab.URL(ctx); err == nil {
 		m.syncPage(u)
-	}
-
-	snapshot, err := m.callPinchTab(ctx, "interactive", "compact")
-	if err == nil && snapshot != nil {
-		m.reset()
-		var contractElements []contracts.Element
-		for _, el := range snapshot.Elements {
-			if !interactiveRoles[el.Role] && !interactiveRoles[el.Tag] {
-				continue
-			}
-			name := el.Name
-			if name == "" {
-				name = el.Text
-			}
-			if name == "" {
-				name = el.Value
-			}
-			if name == "" {
-				continue
-			}
-			handleStr := m.refFor(el.Ref)
-			m.HandleMap[handleStr] = el.Ref
-			m.PinchtabRefs[handleStr] = true
-			contractElements = append(contractElements, contracts.Element{
-				Handle: handleStr,
-				Role:   el.Role,
-				Name:   name,
-				Attrs:  map[string]string{"ref": el.Ref},
-			})
-		}
-		m.remember(contractElements)
-		return contracts.PageState{
-			URL:      snapshot.URL,
-			Title:    snapshot.Title,
-			Elements: contractElements,
-			Tokens:   estimateTokens(contractElements),
-		}, nil
 	}
 
 	return m.mapWithRod(ctx, cdpTab)
@@ -456,7 +371,6 @@ func (m *ZeroDOMMapper) mapWithRod(ctx context.Context, cdpTab *browser.CDPTab) 
 		}
 		handleStr := m.refFor(name)
 		m.HandleMap[handleStr] = xpath
-		m.PinchtabRefs[handleStr] = true
 
 		contractElements = append(contractElements, contracts.Element{
 			Handle: handleStr,
@@ -476,7 +390,6 @@ func (m *ZeroDOMMapper) mapWithRod(ctx context.Context, cdpTab *browser.CDPTab) 
 	if deep, derr := cdpTab.DeepScan(ctx); derr == nil {
 		for _, d := range deep {
 			// Skip only what the primary pass already listed. Do NOT skip
-			// top-level elements: the primary pass is PinchTab, which is
 			// frequently absent, and discarding non-nested elements then hides
 			// every ordinary field on the page — a textarea a caller needs to
 			// fill becomes unreachable.
@@ -487,7 +400,6 @@ func (m *ZeroDOMMapper) mapWithRod(ctx context.Context, cdpTab *browser.CDPTab) 
 			ident := contracts.EncodeDeep(d.Path)
 			h := m.refFor(ident)
 			m.HandleMap[h] = ident
-			m.PinchtabRefs[h] = true
 			attrs := map[string]string{"deep": "true"}
 			if d.Context != "" {
 				attrs["context"] = d.Context
@@ -535,29 +447,24 @@ func getElementName(el *rod.Element) string {
 // lets an agent understand a page well enough to decide where to go next —
 // navigation, not just scraping.
 func (m *ZeroDOMMapper) Read(ctx context.Context, tab contracts.Tab, opts contracts.ReadOptions) (contracts.PageContent, error) {
-	cdpTab, ok := tab.(*browser.CDPTab)
-	if !ok {
-		return contracts.PageContent{}, fmt.Errorf("tab is not a CDPTab")
-	}
-	if err := cdpTab.Ensure(ctx); err != nil {
+	// Read is written against the contract, not a driver: the same code serves a
+	// launched browser and the one the person already has open.
+	if err := tab.Ensure(ctx); err != nil {
 		return contracts.PageContent{}, err
 	}
 	// A page may expose an interactive but incomplete document immediately after
 	// navigation. Wait for its bounded load event before taking the text snapshot.
-	_ = cdpTab.WaitLoad(ctx, 5*time.Second)
+	_ = tab.WaitLoad(ctx, 5*time.Second)
 
-	url, _ := cdpTab.URL(ctx)
-	title := ""
-	if info, err := cdpTab.Page.Info(); err == nil && info != nil {
-		title = info.Title
-	}
+	url, _ := tab.URL(ctx)
+	title, _ := tab.Title(ctx)
 
 	// When navigation lands on an in-page anchor, read that section rather
 	// than starting at the top of a potentially very long reference page.
 	// Explicit selectors remain authoritative; offsets are applied by
 	// fitContent to the section text just as they are to a full-page read.
 	if opts.Selector == "" {
-		if section, ok := fragmentSection(ctx, cdpTab); ok {
+		if section, ok := fragmentSection(ctx, tab); ok {
 			return fitContent(url, title, section, opts), nil
 		}
 	}
@@ -567,11 +474,11 @@ func (m *ZeroDOMMapper) Read(ctx context.Context, tab contracts.Tab, opts contra
 	// omit visible metadata from that projection, so supplement it with non-duplicate
 	// lines from the current rendered body rather than silently losing those details.
 	if opts.Selector == "" {
-		if md, ok := nativeMarkdown(ctx, cdpTab); ok && strings.TrimSpace(md) != "" {
-			if headings, err := cdpTab.Eval(ctx, `() => Array.from(document.querySelectorAll("h1,h2,h3,h4,h5,h6")).filter(el => el.getClientRects().length).map(el => (el.innerText || el.textContent || "").trim()).filter(Boolean).join("\n")`); err == nil {
+		if md, ok := nativeMarkdown(ctx, tab); ok && strings.TrimSpace(md) != "" {
+			if headings, err := tab.Eval(ctx, `() => Array.from(document.querySelectorAll("h1,h2,h3,h4,h5,h6")).filter(el => el.getClientRects().length).map(el => (el.innerText || el.textContent || "").trim()).filter(Boolean).join("\n")`); err == nil {
 				md = supplementVisibleHeadings(md, headings)
 			}
-			if body, err := cdpTab.Eval(ctx, "() => document.body ? document.body.innerText : ''"); err == nil {
+			if body, err := tab.Eval(ctx, "() => document.body ? document.body.innerText : ''"); err == nil {
 				md = supplementVisibleText(md, body)
 			}
 			return fitContent(url, title, md, opts), nil
@@ -585,11 +492,11 @@ func (m *ZeroDOMMapper) Read(ctx context.Context, tab contracts.Tab, opts contra
 	// The tab's own URL is not enough: Chrome renders a PDF out-of-band and leaves
 	// the tab on about:blank, so the request we made is the only record of it.
 	docURL := url
-	if !isPDFURL(docURL) && isPDFURL(cdpTab.LastURL()) {
-		docURL = cdpTab.LastURL()
+	if !isPDFURL(docURL) && isPDFURL(tab.LastURL()) {
+		docURL = tab.LastURL()
 	}
 	if m.pdfReader != nil && isPDFURL(docURL) {
-		if data, ok := m.fetchURL(ctx, cdpTab, docURL); ok {
+		if data, ok := m.fetchURL(ctx, tab, docURL); ok {
 			if text, ok := m.pdfReader.Text(ctx, data); ok {
 				return fitContent(url, title, text, opts), nil
 			}
@@ -602,15 +509,15 @@ func (m *ZeroDOMMapper) Read(ctx context.Context, tab contracts.Tab, opts contra
 	// finds nothing (a listing, a search page, an application screen) this falls
 	// through to the raw text, which is always a truthful answer.
 	if m.extractor != nil && opts.Selector == "" {
-		if html, herr := cdpTab.Eval(ctx, "() => document.documentElement.outerHTML"); herr == nil && strings.TrimSpace(html) != "" {
+		if html, herr := tab.Eval(ctx, "() => document.documentElement.outerHTML"); herr == nil && strings.TrimSpace(html) != "" {
 			if content, ok := m.extractor.Extract(ctx, html, url); ok {
-				if headings, err := cdpTab.Eval(ctx, `() => Array.from(document.querySelectorAll("h1,h2,h3,h4,h5,h6")).filter(el => el.getClientRects().length).map(el => (el.innerText || el.textContent || "").trim()).filter(Boolean).join("\n")`); err == nil {
+				if headings, err := tab.Eval(ctx, `() => Array.from(document.querySelectorAll("h1,h2,h3,h4,h5,h6")).filter(el => el.getClientRects().length).map(el => (el.innerText || el.textContent || "").trim()).filter(Boolean).join("\n")`); err == nil {
 					content = supplementVisibleHeadings(content, headings)
 				}
 				// An extractor may omit visible metadata such as authors even when it
 				// correctly captures the article. Preserve its main-content focus, but
 				// add any meaningful rendered lines it left out.
-				if body, berr := cdpTab.Eval(ctx, "() => document.body ? document.body.innerText : ''"); berr == nil {
+				if body, berr := tab.Eval(ctx, "() => document.body ? document.body.innerText : ''"); berr == nil {
 					content = supplementVisibleText(content, body)
 				}
 				return fitContent(url, title, content, opts), nil
@@ -627,7 +534,7 @@ func (m *ZeroDOMMapper) Read(ctx context.Context, tab contracts.Tab, opts contra
 	// fails to satisfy — read then timed out on pages whose text was plainly
 	// there. A direct query does not wait and cannot fail that way.
 	js := fmt.Sprintf(`() => { const e = document.querySelector(%s); return e ? (e.innerText || e.textContent || '') : ''; }`, jsString(selector))
-	text, err := cdpTab.Eval(ctx, js)
+	text, err := tab.Eval(ctx, js)
 	if err != nil {
 		return contracts.PageContent{}, fmt.Errorf("reading %q: %w", selector, err)
 	}
@@ -667,7 +574,7 @@ func (m *ZeroDOMMapper) Read(ctx context.Context, tab contracts.Tab, opts contra
 // fragment. It prefers the nearest semantic section, then article, then the
 // content following a targeted heading. A short or missing target is not useful
 // context, so callers can fall back to the normal whole-page reader.
-func fragmentSection(ctx context.Context, tab *browser.CDPTab) (string, bool) {
+func fragmentSection(ctx context.Context, tab contracts.Tab) (string, bool) {
 	js := `() => {
 		if (!location.hash || location.hash === "#") return "";
 		const target = document.querySelector(":target");
@@ -693,23 +600,20 @@ func fragmentSection(ctx context.Context, tab *browser.CDPTab) (string, bool) {
 	return text, true
 }
 
-// nativeMarkdown asks the browser engine for Markdown directly (CDP).
-func nativeMarkdown(ctx context.Context, tab *browser.CDPTab) (string, bool) {
-	raw, err := tab.Page.Call(ctx, string(tab.Page.SessionID), "LP.getMarkdown", map[string]any{})
-	if err != nil {
+// markdownProvider is a driver that can ask the browser engine for Markdown
+// directly (CDP's LP domain). It is optional: a driver that cannot simply falls
+// through to reading the rendered text, which is always truthful.
+type markdownProvider interface {
+	NativeMarkdown(ctx context.Context) (string, bool)
+}
+
+// nativeMarkdown asks the driver for the engine's own Markdown, when it has one.
+func nativeMarkdown(ctx context.Context, tab contracts.Tab) (string, bool) {
+	mp, ok := tab.(markdownProvider)
+	if !ok {
 		return "", false
 	}
-	var s string
-	if json.Unmarshal(raw, &s) == nil && s != "" {
-		return s, true
-	}
-	var obj struct {
-		Markdown string `json:"markdown"`
-	}
-	if json.Unmarshal(raw, &obj) == nil && obj.Markdown != "" {
-		return obj.Markdown, true
-	}
-	return "", false
+	return mp.NativeMarkdown(ctx)
 }
 
 // supplementVisibleHeadings preserves visible section titles that a Markdown or
@@ -887,8 +791,4 @@ func sortElems(es []contracts.Element) {
 	})
 }
 
-// GetPinchtabRef returns the PinchTab reference or XPath for a given handle.
-func (m *ZeroDOMMapper) GetPinchtabRef(handle string) (string, bool) {
-	ref, ok := m.HandleMap[handle]
-	return ref, ok
-}
+

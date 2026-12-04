@@ -12,7 +12,7 @@ import (
 // TestRefsAreStableButNeverReusedAcrossPages locks in the ref model: refs remain
 // stable on a page, while an old page's handle cannot alias a new page's control.
 func TestRefsAreStableButNeverReusedAcrossPages(t *testing.T) {
-	m := NewZeroDOMMapper("")
+	m := NewZeroDOMMapper()
 	m.syncPage("https://a")
 
 	if got := m.refFor("username"); got != "1" {
@@ -45,7 +45,7 @@ func TestRefsAreStableButNeverReusedAcrossPages(t *testing.T) {
 
 // TestDiffByRoleName covers the delta keying used by delta-only responses.
 func TestDiffByRoleName(t *testing.T) {
-	m := NewZeroDOMMapper("")
+	m := NewZeroDOMMapper()
 	before := []contracts.Element{
 		{Handle: "1", Role: "button", Name: "Go"},
 		{Handle: "2", Role: "textbox", Name: "Email", Value: ""},
@@ -94,7 +94,7 @@ func TestFindReturnsAllMatchesBeyondFormerLimit(t *testing.T) {
 		elements[i] = deepLink(fmt.Sprintf("Continue %02d", i), "Main", fmt.Sprintf("#continue-%02d", i))
 	}
 	tab := &deepScanTestTab{elements: elements}
-	got, err := NewZeroDOMMapper("").Find(context.Background(), tab, "Continue", "text")
+	got, err := NewZeroDOMMapper().Find(context.Background(), tab, "Continue", "text")
 	if err != nil {
 		t.Fatalf("Find: %v", err)
 	}
@@ -115,7 +115,7 @@ func TestFindMatchesAccessibleNamesInMultipleScripts(t *testing.T) {
 		{"जारी", "जारी रखें"},
 		{"إرسال", "إرسال الطلب"},
 	} {
-		got, err := NewZeroDOMMapper("").Find(context.Background(), tab, tc.query, "text")
+		got, err := NewZeroDOMMapper().Find(context.Background(), tab, tc.query, "text")
 		if err != nil {
 			t.Fatalf("Find(%q): %v", tc.query, err)
 		}
@@ -127,7 +127,7 @@ func TestFindMatchesAccessibleNamesInMultipleScripts(t *testing.T) {
 
 func TestResolvePrefersExactCurrentLookNameOverSubstringMatches(t *testing.T) {
 	const target = "Saturday, November 14, 2026"
-	m := NewZeroDOMMapper("")
+	m := NewZeroDOMMapper()
 	m.lastLook = map[string]contracts.Element{
 		"date-cell":    {Handle: "date-cell", Role: "gridcell", Name: target},
 		"date-14":      {Handle: "date-14", Role: "button", Name: target},
@@ -150,7 +150,7 @@ func TestResolvePrefersExactCurrentLookNameOverSubstringMatches(t *testing.T) {
 
 func TestResolveKeepsDuplicateExactActionableNamesAmbiguous(t *testing.T) {
 	const target = "Done"
-	m := NewZeroDOMMapper("")
+	m := NewZeroDOMMapper()
 	m.lastLook = map[string]contracts.Element{
 		"done-1": {Handle: "done-1", Role: "button", Name: target},
 		"done-2": {Handle: "done-2", Role: "button", Name: target},
@@ -166,7 +166,7 @@ func TestResolveKeepsDuplicateExactActionableNamesAmbiguous(t *testing.T) {
 
 func TestResolvePrefersDeepPathForObservedGenericClickTarget(t *testing.T) {
 	const target = "Close"
-	m := NewZeroDOMMapper("")
+	m := NewZeroDOMMapper()
 	m.lastLook = map[string]contracts.Element{
 		"ax-close": {Handle: "ax-close", Role: "generic", Name: target},
 	}
@@ -189,7 +189,7 @@ func TestResolvePrefersDeepPathForObservedGenericClickTarget(t *testing.T) {
 
 func TestResolveKeepsDuplicateDeepGenericClickTargetsAmbiguous(t *testing.T) {
 	const target = "Close"
-	m := NewZeroDOMMapper("")
+	m := NewZeroDOMMapper()
 	m.lastLook = map[string]contracts.Element{
 		"ax-close": {Handle: "ax-close", Role: "generic", Name: target},
 	}
@@ -210,7 +210,7 @@ func TestResolveKeepsDuplicateDeepGenericClickTargetsAmbiguous(t *testing.T) {
 
 func TestResolveDoesNotUseSingleSharedWordForLongMissingTarget(t *testing.T) {
 	const target = "Netaji Subhash Chandra Bose International Airport"
-	m := NewZeroDOMMapper("")
+	m := NewZeroDOMMapper()
 	distractor := deepLink("International sites", "Footer", "#international-sites")
 	distractor.Role = "button"
 	m.lastLook = map[string]contracts.Element{
@@ -228,7 +228,7 @@ func TestResolveDoesNotUseSingleSharedWordForLongMissingTarget(t *testing.T) {
 
 func TestResolveStillMatchesShortDescriptionFallback(t *testing.T) {
 	const target = "the Email field"
-	m := NewZeroDOMMapper("")
+	m := NewZeroDOMMapper()
 	field := deepLink("Email", "Form", "#email")
 	field.Role = "textbox"
 	got, err := m.Resolve(context.Background(), &deepScanTestTab{elements: []contracts.DeepElement{field}}, target)
@@ -242,7 +242,7 @@ func TestResolveStillMatchesShortDescriptionFallback(t *testing.T) {
 
 func TestHealUsesContextAndRefusesAmbiguity(t *testing.T) {
 	old := contracts.Element{Handle: "old", Role: "link", Name: "Continue", Attrs: map[string]string{"context": "Main"}}
-	m := NewZeroDOMMapper("")
+	m := NewZeroDOMMapper()
 	m.remember([]contracts.Element{old})
 
 	// Identically named footer controls are not interchangeable with the one in
@@ -262,7 +262,7 @@ func TestHealUsesContextAndRefusesAmbiguity(t *testing.T) {
 
 	// Two matches in the same context are still ambiguous: recovery must not
 	// choose whichever item happened to occur first in the scan.
-	m2 := NewZeroDOMMapper("")
+	m2 := NewZeroDOMMapper()
 	m2.remember([]contracts.Element{old})
 	tab.elements = []contracts.DeepElement{
 		deepLink("Continue", "Main", "#main-one"),
@@ -274,7 +274,7 @@ func TestHealUsesContextAndRefusesAmbiguity(t *testing.T) {
 }
 
 func TestSyncPageClearsOldRecoveryMetadata(t *testing.T) {
-	m := NewZeroDOMMapper("")
+	m := NewZeroDOMMapper()
 	m.lastURL = "https://example.test/old"
 	m.remember([]contracts.Element{{Handle: "1", Role: "link", Name: "Old page link"}})
 	m.syncPage("https://example.test/new")

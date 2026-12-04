@@ -12,7 +12,6 @@ import (
 	"unicode"
 
 	"openwebhands/contracts"
-	browser "openwebhands/plugins/browser-cdp"
 )
 
 // The accessibility tree, with the structure a person perceives: what is inside
@@ -139,7 +138,21 @@ func newLiveState() liveState {
 // liveSnapshot reads the DOM snapshot, and degrades to nothing if it fails: a
 // page described from the accessibility tree alone is still a page described,
 // and perception must not fail because a second opinion was unavailable.
-func (m *ZeroDOMMapper) liveSnapshot(ctx context.Context, lt *browser.CDPTab) liveState {
+// cdpCaller is a driver that can run one raw CDP command. The snapshot and the
+// accessibility tree are commands rather than page verbs, so the mapper asks for
+// them directly instead of widening contracts.Tab with two driver-shaped methods.
+type cdpCaller interface {
+	CallCDP(ctx context.Context, method string, params map[string]any) (json.RawMessage, error)
+}
+
+// changeNotifier is a driver that can say whether the page moved since the last
+// time it was asked. The probe writes attributes, so the counter is re-baselined
+// after a look; a driver without one simply pays for a re-scan.
+type changeNotifier interface {
+	PageChanged(ctx context.Context) (bool, error)
+}
+
+func (m *ZeroDOMMapper) liveSnapshot(ctx context.Context, lt cdpCaller, changed func()) liveState {
 	ls := newLiveState()
 
 	// Mark the elements a person could click that the tree cannot tell us about.
@@ -180,15 +193,17 @@ func (m *ZeroDOMMapper) liveSnapshot(ctx context.Context, lt *browser.CDPTab) li
   }
   return n;
 })()`
-	_, _ = lt.Call(ctx, "Runtime.evaluate", map[string]any{
+	_, _ = lt.CallCDP(ctx, "Runtime.evaluate", map[string]any{
 		"expression": liveProbe, "includeCommandLineAPI": true, "returnByValue": true,
 	})
 	// The probe writes attributes, which is a mutation — so the change counter is
 	// re-baselined here. Without this every look would look like a change to the
 	// action that follows it, and the delta gate would never skip anything.
-	defer func() { _, _ = lt.PageChanged(ctx) }()
+	if changed != nil {
+		defer changed()
+	}
 
-	raw, err := lt.Call(ctx, "DOMSnapshot.captureSnapshot", map[string]any{
+	raw, err := lt.CallCDP(ctx, "DOMSnapshot.captureSnapshot", map[string]any{
 		// Asked for so an obstruction can be told from decoration. Paint over a
 		// button is not always a cover: an inert translucent sheet means nothing
 		// and the button under it is still what a caller meant. Without these two
@@ -479,11 +494,11 @@ func sensitiveAttrs(attrs []int, table []string) bool {
 // have to hold a ref in its head between them. Refs are still emitted, because a
 // caller may want them, but nothing here requires one.
 func (m *ZeroDOMMapper) Look(ctx context.Context, tab contracts.Tab) (contracts.PageView, error) {
-	lt, ok := tab.(*browser.CDPTab)
+	lt, ok := tab.(cdpCaller)
 	if !ok {
-		return contracts.PageView{}, fmt.Errorf("tab is not a CDPTab")
+		return contracts.PageView{}, fmt.Errorf("this browser driver cannot take a page snapshot")
 	}
-	if err := lt.Ensure(ctx); err != nil {
+	if err := tab.Ensure(ctx); err != nil {
 		return contracts.PageView{}, err
 	}
 	// A fresh navigation can expose its final URL before its document and
@@ -491,13 +506,13 @@ func (m *ZeroDOMMapper) Look(ctx context.Context, tab contracts.Tab) (contracts.
 	// the first observation does not mistake a partial page for an empty one.
 	//
 	// A blank initial tab needs the same wait because its URL may arrive later.
-	initialURL, _ := lt.URL(ctx)
+	initialURL, _ := tab.URL(ctx)
 	freshPage := initialURL == "" || initialURL != m.lastURL
 	ready := false
 	if freshPage {
 		deadline := time.Now().Add(5 * time.Second)
 		for time.Now().Before(deadline) {
-			if st, err := lt.Eval(ctx, "document.readyState"); err == nil &&
+			if st, err := tab.Eval(ctx, "document.readyState"); err == nil &&
 				strings.Contains(st, "complete") {
 				ready = true
 				break
@@ -509,13 +524,13 @@ func (m *ZeroDOMMapper) Look(ctx context.Context, tab contracts.Tab) (contracts.
 			}
 		}
 	}
-	pageURL, _ := lt.URL(ctx)
+	pageURL, _ := tab.URL(ctx)
 	freshPage = m.syncPage(pageURL) || freshPage
 
 	var resp axFullResponse
 	settle := time.Now().Add(3 * time.Second)
 	for {
-		raw, err := lt.Call(ctx, "Accessibility.getFullAXTree", map[string]any{})
+		raw, err := lt.CallCDP(ctx, "Accessibility.getFullAXTree", map[string]any{})
 		if err != nil {
 			return contracts.PageView{}, fmt.Errorf("accessibility tree: %w", err)
 		}
@@ -542,7 +557,11 @@ func (m *ZeroDOMMapper) Look(ctx context.Context, tab contracts.Tab) (contracts.
 	}
 
 	// The tree says what the page declares; the snapshot says what is true now.
-	ls := m.liveSnapshot(ctx, lt)
+	var changed func()
+	if cn, ok := tab.(changeNotifier); ok {
+		changed = func() { _, _ = cn.PageChanged(ctx) }
+	}
+	ls := m.liveSnapshot(ctx, lt, changed)
 
 	// The controls a person aims at. Marked before the walk so the geometry test
 	// can ask whether a node is inside one of them.
@@ -709,7 +728,6 @@ func (m *ZeroDOMMapper) Look(ctx context.Context, tab contracts.Tab) (contracts.
 				ident := m.axIdent(role, name)
 				h := m.refFor(ident)
 				m.HandleMap[h] = ident
-				m.PinchtabRefs[h] = true
 				node.Handle = h
 				targets = append(targets, node)
 			}

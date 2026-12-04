@@ -8,7 +8,9 @@ import (
 )
 
 func newTestPool(max int) *workspacePool {
-	return newWorkspacePool(browser.NewCDPBrowser("ws://127.0.0.1:9222"), "http://127.0.0.1:8080", max, nil, nil)
+	// A CDP driver with no URL allocates tabs without connecting, which is all
+	// this test needs: isolation is about allocation, not about a live browser.
+	return newWorkspacePool(browser.NewCDPBrowser(""), max, nil, nil)
 }
 
 // TestWorkspacePoolIsolatesClients covers per-client isolation: the same client

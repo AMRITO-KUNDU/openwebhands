@@ -9,7 +9,7 @@ import (
 
 func TestResolvePrefersExactActionableARIAOptionOverWrapper(t *testing.T) {
 	const target = "Netaji Subhash Chandra Bose International Airport CCU"
-	m := NewZeroDOMMapper("")
+	m := NewZeroDOMMapper()
 	m.lastLook = map[string]contracts.Element{
 		"airport-option": {Handle: "airport-option", Role: "option", Name: target},
 		"option-wrapper": {Handle: "option-wrapper", Role: "generic", Name: target},
@@ -26,7 +26,7 @@ func TestResolvePrefersExactActionableARIAOptionOverWrapper(t *testing.T) {
 
 func TestResolveFindsExactARIAOptionBeforeSharedWordDistractors(t *testing.T) {
 	const target = "Netaji Subhash Chandra Bose International Airport"
-	m := NewZeroDOMMapper("")
+	m := NewZeroDOMMapper()
 	flightTab := deepLink("International flights from India", "Main", "#flight-tab")
 	flightTab.Role = "tab"
 	footerButton := deepLink("International sites", "Footer", "#international-sites")

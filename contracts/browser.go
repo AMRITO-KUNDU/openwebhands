@@ -145,6 +145,11 @@ type Tab interface {
 	// Eval runs a JavaScript expression and returns its value as a string.
 	Eval(ctx context.Context, js string) (string, error)
 
+	// Title is the document title. It is on the contract because every driver can
+	// answer it and the mapper needs it: reading it from a driver-specific page
+	// object was the last thing tying the mapper to one driver.
+	Title(ctx context.Context) (string, error)
+
 	// WaitFor blocks until the JavaScript expression `condition` evaluates to a
 	// truthy value, or the timeout elapses. This is the primary resilience tool:
 	// it replaces fixed sleeps with a real signal that the page is ready.

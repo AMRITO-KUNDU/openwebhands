@@ -11,7 +11,7 @@ import (
 
 // ClickAction implements contracts.ActionDispatcher.Click using go-rod.
 type ClickAction struct {
-	HandleMap map[string]string // handle -> XPath / "ax:role|name" / PinchTab ref
+	HandleMap map[string]string // handle -> locator (XPath, "ax:role|name", or a deep path)
 }
 
 // Click clicks an element identified by handle.

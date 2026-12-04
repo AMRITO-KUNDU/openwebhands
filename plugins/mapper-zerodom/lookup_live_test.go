@@ -47,7 +47,7 @@ func TestLiveLongSiblingListsRemainFindable(t *testing.T) {
 		t.Fatalf("Navigate: %v", err)
 	}
 
-	m := NewZeroDOMMapper("")
+	m := NewZeroDOMMapper()
 	view, err := m.Look(ctx, tab)
 	if err != nil {
 		t.Fatalf("Look: %v", err)
@@ -139,7 +139,7 @@ func TestLiveReadScopesFragmentToSection(t *testing.T) {
 	if !ok || !strings.Contains(fragment, "Fragment section marker") {
 		t.Fatalf("fragment section extraction failed: ok=%v text=%q", ok, fragment)
 	}
-	content, err := NewZeroDOMMapper("").Read(ctx, tab, contracts.ReadOptions{MaxChars: 2000})
+	content, err := NewZeroDOMMapper().Read(ctx, tab, contracts.ReadOptions{MaxChars: 2000})
 	if err != nil {
 		t.Fatalf("Read: %v", err)
 	}
@@ -173,7 +173,7 @@ func TestLiveArxivReadIncludesRenderedAuthor(t *testing.T) {
 	if err := tab.WaitFor(ctx, "document.body && document.body.innerText.includes('Vaswani')", 30*time.Second); err != nil {
 		t.Fatalf("wait for rendered paper authors: %v", err)
 	}
-	content, err := NewZeroDOMMapper("").Read(ctx, tab, contracts.ReadOptions{MaxChars: 16000})
+	content, err := NewZeroDOMMapper().Read(ctx, tab, contracts.ReadOptions{MaxChars: 16000})
 	if err != nil {
 		t.Fatalf("Read: %v", err)
 	}
@@ -209,7 +209,7 @@ func TestLiveMDNCompatibilityClickFitsControllerBudget(t *testing.T) {
 	if err := tab.WaitFor(ctx, "document.body && document.body.innerText.includes('Browser compatibility')", 30*time.Second); err != nil {
 		t.Fatalf("wait for compatibility link: %v", err)
 	}
-	m := NewZeroDOMMapper("")
+	m := NewZeroDOMMapper()
 	view, err := m.Look(ctx, tab)
 	if err != nil {
 		t.Fatalf("Look: %v", err)
@@ -263,7 +263,7 @@ func TestLiveMDNReadIncludesLaterHeading(t *testing.T) {
 	}
 	const heading = "Obtaining a list of matches"
 	cdpTab := tab.(*browser.CDPTab)
-	content, err := NewZeroDOMMapper("").Read(ctx, tab, contracts.ReadOptions{MaxChars: 9000})
+	content, err := NewZeroDOMMapper().Read(ctx, tab, contracts.ReadOptions{MaxChars: 9000})
 	if err != nil {
 		t.Fatalf("Read: %v", err)
 	}

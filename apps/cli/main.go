@@ -40,7 +40,6 @@ var Version = "dev"
 type Config struct {
 	BrowserMode string
 	CDPURL      string
-	PinchTabURL string
 	Headless    bool
 	MetricsPort int
 	// Mode is "launch" (default) or "attach".
@@ -75,7 +74,6 @@ func defaults() Config {
 	return Config{
 		BrowserMode: "chrome",
 		CDPURL:      "ws://127.0.0.1:9222",
-		PinchTabURL: "",
 		Headless:    true,
 		MetricsPort: 9090,
 		Mode:        "launch",
@@ -90,7 +88,6 @@ func defaults() Config {
 type fileConfig struct {
 	BrowserMode   *string `yaml:"browser_mode"`
 	CDPURL        *string `yaml:"cdp_url"`
-	PinchTabURL   *string `yaml:"pinchtab_url"`
 	Headless      *bool   `yaml:"headless"`
 	MetricsPort   *int    `yaml:"metrics_port"`
 	Mode          *string `yaml:"mode"`
@@ -133,7 +130,6 @@ func (c *Config) applyFile(path string) error {
 	}
 	setStr(&c.BrowserMode, f.BrowserMode)
 	setStr(&c.CDPURL, f.CDPURL)
-	setStr(&c.PinchTabURL, f.PinchTabURL)
 	setBool(&c.Headless, f.Headless)
 	setInt(&c.MetricsPort, f.MetricsPort)
 	setStr(&c.Mode, f.Mode)
@@ -176,7 +172,6 @@ func (c *Config) applyEnv() error {
 		c.CDPURL = v
 	}
 	if v := os.Getenv("PINCHTAB_URL"); v != "" {
-		c.PinchTabURL = v
 	}
 	if err := setBool("HEADLESS", os.Getenv("HEADLESS"), &c.Headless); err != nil {
 		return err
@@ -400,7 +395,6 @@ func (w *workspace) Dispatcher() contracts.ActionDispatcher { return w.dispatche
 // isolated browser contexts; local MCP sessions keep default-profile tabs.
 type workspacePool struct {
 	browser     contracts.Browser
-	pinchTabURL string
 	max         int
 	// extractor and pdfReader are shared by every workspace's mapper: both are
 	// stateless, and the same plugin instances are what the dependency carries.
@@ -410,8 +404,8 @@ type workspacePool struct {
 	byClient  map[string]*workspace
 }
 
-func newWorkspacePool(b contracts.Browser, pinchTabURL string, max int, ext contracts.Extractor, pdf contracts.PDFReader) *workspacePool {
-	return &workspacePool{browser: b, pinchTabURL: pinchTabURL, max: max, extractor: ext, pdfReader: pdf, byClient: map[string]*workspace{}}
+func newWorkspacePool(b contracts.Browser, max int, ext contracts.Extractor, pdf contracts.PDFReader) *workspacePool {
+	return &workspacePool{browser: b, max: max, extractor: ext, pdfReader: pdf, byClient: map[string]*workspace{}}
 }
 
 func (p *workspacePool) For(clientID string) (contracts.Workspace, error) {
@@ -440,7 +434,7 @@ func (p *workspacePool) For(clientID string) (contracts.Workspace, error) {
 	if err != nil {
 		return nil, err
 	}
-	m := mapper.NewZeroDOMMapper(p.pinchTabURL)
+	m := mapper.NewZeroDOMMapper()
 	if p.extractor != nil {
 		m.SetExtractor(p.extractor)
 	}
@@ -520,13 +514,13 @@ func bootstrap(ctx context.Context, cfg Config) (kernel.Dependencies, *kernel.Re
 	}
 	recorderInst := record.New()
 
-	pool := newWorkspacePool(browserInst, cfg.PinchTabURL, cfg.MaxWorkspaces, nil, nil)
+	pool := newWorkspacePool(browserInst, cfg.MaxWorkspaces, nil, nil)
 	tab, err := browserInst.NewTab(ctx)
 	if err != nil {
 		log.Fatalf("failed to create tab: %v", err)
 	}
 
-	mapperInst := mapper.NewZeroDOMMapper(cfg.PinchTabURL)
+	mapperInst := mapper.NewZeroDOMMapper()
 	dispatcher := newDispatcher(mapperInst)
 
 	deps := kernel.Dependencies{

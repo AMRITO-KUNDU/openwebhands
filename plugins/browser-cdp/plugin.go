@@ -977,6 +977,48 @@ func (t *CDPTab) Eval(ctx context.Context, js string) (string, error) {
 }
 
 // Close closes the tab.
+// CallCDP runs one raw CDP command. It is the narrow capability the mapper needs
+// beyond contracts.Tab — a snapshot or an AX tree is a command, not a page verb —
+// and it is what lets the same mapper drive a launched browser and the one the
+// person already has open.
+func (t *CDPTab) CallCDP(ctx context.Context, method string, params map[string]any) (json.RawMessage, error) {
+	if err := t.Ensure(ctx); err != nil {
+		return nil, err
+	}
+	return t.Page.Context(ctx).Call(ctx, string(t.Page.SessionID), method, params)
+}
+
+// NativeMarkdown asks the browser engine to render the page as Markdown (CDP's
+// LP domain). It lives on the driver because it is a driver capability, not
+// something every driver has; the mapper asks for it through an optional
+// interface and falls back to rendered text when it is absent.
+func (t *CDPTab) NativeMarkdown(ctx context.Context) (string, bool) {
+	if err := t.Ensure(ctx); err != nil {
+		return "", false
+	}
+	raw, err := t.Page.Context(ctx).Call(ctx, string(t.Page.SessionID), "LP.getMarkdown", map[string]any{})
+	if err != nil {
+		return "", false
+	}
+	var s string
+	if json.Unmarshal(raw, &s) == nil && s != "" {
+		return s, true
+	}
+	return "", false
+}
+
+// Title is the document title, from the page rod already holds.
+func (t *CDPTab) Title(ctx context.Context) (string, error) {
+	if err := t.Ensure(ctx); err != nil {
+		return "", err
+	}
+	info, err := t.Page.Info()
+	if err != nil || info == nil {
+		return "", err
+	}
+	return info.Title, nil
+}
+
 func (t *CDPTab) Close(ctx context.Context) error {
 	var page *rod.Page
 	var contextBrowser *rod.Browser
@@ -1830,7 +1872,7 @@ func retry(ctx context.Context, attempts int, fn func() error) error {
 //	"ax:role|name" → resolve by ARIA role + accessible name (re-resolves after
 //	                  a re-render, so it survives DOM churn)
 //	"deep:[...]"   → walk into iframes / shadow roots to the element
-//	otherwise      → PinchTab ref (data-pinchtab-ref attribute)
+//	"#css"         → any other identifier is a CSS selector
 //
 // ResolveElement returns the element in the contract's vocabulary, which is what a
 // plugin may hold. resolveRod is the same lookup, unexported, for the driver's own
@@ -1854,7 +1896,9 @@ func (t *CDPTab) resolveRod(ctx context.Context, identifier string) (*rod.Elemen
 	case strings.HasPrefix(identifier, contracts.DeepPrefix):
 		return t.resolveDeep(ctx, identifier)
 	default:
-		return t.Page.Element(fmt.Sprintf("[data-pinchtab-ref=%q]", identifier))
+		// Any other identifier is a CSS selector. It used to be a PinchTab ref,
+		// which meant a handle only worked if an external service had produced it.
+		return t.Page.Element(identifier)
 	}
 }
 

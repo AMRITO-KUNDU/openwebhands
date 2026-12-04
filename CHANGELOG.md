@@ -9,6 +9,28 @@ versions until 1.0.
 
 ## [Unreleased]
 
+### Removed
+
+- **PinchTab.** The mapper could be pointed at an external `/snapshot` service
+  and would prefer it over the browser's own tree, sending page structure off the
+  machine and giving the same page two different shapes depending on a config
+  string. `pinchtab_url`, `callPinchTab`, its response types and the
+  `data-pinchtab-ref` handle branch in the CDP driver are gone. One page, one
+  source of truth.
+- **The Python client** (`sdk/python`), and its CI and Makefile steps. An agent
+  reaches this over MCP; a second client in a second language is a second thing
+  to keep in step.
+
+### Changed
+
+- **The mapper is written against the contract, not the driver.** `Read` and
+  `Look` take `contracts.Tab`; the raw CDP commands they need (a DOM snapshot, an
+  accessibility tree) come from an optional capability (`CallCDP`), as do native
+  Markdown and the page-change probe. `Title` joined the contract because both
+  drivers can answer it and the mapper was reading it from a rod page object.
+  Only the delta path (`Map`) still needs the CDP driver, and it degrades to no
+  delta rather than failing when the driver cannot do it.
+
 ### Added
 
 - **The browser you already have open.** A Chromium extension (`extension/`) and a

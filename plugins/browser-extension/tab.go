@@ -50,6 +50,22 @@ func (t *ExtTab) URL(ctx context.Context) (string, error) {
 	return t.url, nil
 }
 
+// CallCDP runs one raw CDP command, the same capability the launched driver
+// exposes, so the mapper's snapshot path works unchanged over the extension.
+func (t *ExtTab) CallCDP(ctx context.Context, method string, params map[string]any) (json.RawMessage, error) {
+	return t.cdp(ctx, method, params)
+}
+
+// Title is the document title, read from the page rather than from a cached tab
+// record: a single-page app changes it without a navigation.
+func (t *ExtTab) Title(ctx context.Context) (string, error) {
+	v, err := t.Eval(ctx, "document.title")
+	if err != nil {
+		return "", err
+	}
+	return strings.Trim(v, `"`), nil
+}
+
 func (t *ExtTab) Close(ctx context.Context) error {
 	return t.drv.CloseTab(ctx, t.ID())
 }

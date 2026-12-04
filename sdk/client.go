@@ -39,8 +39,6 @@ type Config struct {
 	Headless bool
 	// ExtraArgs are extra browser flags (launch mode only).
 	ExtraArgs []string
-	// PinchTabURL is optional; leave empty to use the built-in DOM mapper.
-	PinchTabURL string
 }
 
 // Client is an embedded browser session. It is not safe for concurrent use —
@@ -76,7 +74,7 @@ func New(ctx context.Context, cfg Config) (*Client, error) {
 	if err != nil {
 		return nil, err
 	}
-	m := mapper.NewZeroDOMMapper(cfg.PinchTabURL)
+	m := mapper.NewZeroDOMMapper()
 	c := &Client{
 		browser: b,
 		mapper:  m,

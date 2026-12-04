@@ -10,7 +10,7 @@ import (
 
 // FillAction implements contracts.ActionDispatcher.Fill using go-rod.
 type FillAction struct {
-	HandleMap map[string]string // handle -> XPath / "ax:role|name" / PinchTab ref
+	HandleMap map[string]string // handle -> locator (XPath, "ax:role|name", or a deep path)
 }
 
 // Fill fills an element identified by handle and verifies the resulting live
