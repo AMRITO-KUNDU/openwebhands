@@ -8,10 +8,8 @@ import (
 	"os"
 	"regexp"
 	"strings"
-	"sync"
 	"time"
 
-	"github.com/go-rod/rod"
 	"github.com/go-rod/rod/lib/launcher"
 	"github.com/go-rod/rod/lib/launcher/flags"
 	"github.com/go-rod/rod/lib/proto"
@@ -20,7 +18,6 @@ import (
 
 var tabCounter int64
 
-type popupAttachContextKey struct{}
 
 // popupAttachContext exposes the operation context as a value for CDP calls,
 // while its cancellation tree remains rooted in the long-lived browser context.
@@ -37,9 +34,6 @@ func (c *popupAttachContext) Value(key any) any {
 }
 
 
-type requestContextCDPClient struct {
-	rod.CDPClient
-}
 
 func (c *requestContextCDPClient) Call(ctx context.Context, sessionID, method string, params interface{}) ([]byte, error) {
 	if request, ok := ctx.Value(popupAttachContextKey{}).(context.Context); ok && request != nil {
@@ -51,69 +45,9 @@ func (c *requestContextCDPClient) Call(ctx context.Context, sessionID, method st
 // CDPBrowser implements contracts.Browser using go-rod over CDP. The
 // connection is established lazily on first use, so the process starts (and
 // serves tools/list) even before a browser is reachable.
-type CDPBrowser struct {
-	mu       sync.Mutex
-	client   *rod.Browser
-	tabs     []*CDPTab
-	current  *CDPTab
-	cdpURL   string
-	headless bool
-	mode     string
-	proxy    string
-	// profile is a persistent browser profile directory. It is how an agent works
-	// inside a session a person already established, rather than being shut out of
-	// it: the cookies, the storage and the logins are already there, so most checks
-	// never appear in the first place.
-	profile  string
-	execPath string
-	// launcher is the process we started, kept so it can be stopped. rod's
-	// Browser.Close is not enough: it disposes a browser CONTEXT when one exists
-	// and leaves the browser running, which is why browsers outlived the daemon,
-	// never flushed their profiles, and piled up.
-	launcher   *launcher.Launcher
-	userAgent  string
-	extraArgs  []string
-	extensions []string
-}
 
 // CDPTab wraps rod.Page to implement contracts.Tab. Page is populated on
 // first use (see Ensure).
-type CDPTab struct {
-	Page           *rod.Page // Exported for action plugins to access
-	fallbackPage   *rod.Page
-	id             string
-	browser        *CDPBrowser
-	isolated       bool
-	contextBrowser *rod.Browser
-	closed         bool
-
-	// lastGen and lastURL remember what the page looked like at the last check,
-	// so a caller can ask "did anything move?" for the price of one small
-	// evaluation instead of a full re-scan of the page.
-	lastGen int
-	lastURL string
-	genSeen bool
-
-	// navURL is where this tab was last told to go. It is needed because some
-	// documents do not become the page: Chrome renders a PDF out-of-band, leaving
-	// the tab on about:blank with no URL of its own, so the only record that we
-	// asked for a PDF is the request we made.
-	navURL string
-
-	// Watchdog buffers: what the page did, captured by the event layer.
-	mu        sync.Mutex
-	console   []contracts.ConsoleMessage
-	network   []contracts.NetworkEvent
-	dialogs   []contracts.Dialog
-	maxEvents int
-
-	popupMu            sync.Mutex
-	popupWatchDone     chan struct{}
-	popupWatchCancel   context.CancelFunc
-	popupPendingTarget proto.TargetTargetID
-	popupGeneration    uint64
-	popupGraceWaited   bool
-}
 
 // NewCDPBrowser creates a new CDPBrowser instance.
 
@@ -541,7 +475,6 @@ func (e *actionabilityError) Error() string {
 // coveredError means the element cannot be acted on because something is over
 // it. Retrying will not help — the overlay is not going to move — so it stops the
 // retry loop and carries the explanation.
-type coveredError struct{ what string }
 
 func (e *coveredError) Error() string {
 	return fmt.Sprintf("not clicked: %s covers it at the click point — dismiss it, or target that element instead", e.what)
