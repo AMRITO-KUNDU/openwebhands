@@ -137,13 +137,13 @@ func (p *MCPProtocol) addRunRecordTool(addTool func(*mcpsdk.Tool, mcpsdk.ToolHan
 			return nil, fmt.Errorf("browser workspace is unavailable")
 		}
 		started := time.Now().UTC()
-		before, err := ws.Mapper().Look(ctx, ws.Tab())
+		before, err := ws.Mapper().Map(ctx, ws.Tab())
 		if err != nil {
 			return nil, fmt.Errorf("read page before run: %w", err)
 		}
 		results, actionErr := ws.Dispatcher().Act(ctx, ws.Tab(), steps)
 		checkResult, checkErr := ws.Dispatcher().Assert(ctx, ws.Tab(), condition)
-		after, afterErr := ws.Mapper().Look(ctx, ws.Tab())
+		after, afterErr := ws.Mapper().Map(ctx, ws.Tab())
 		if afterErr != nil {
 			after = before
 		}

@@ -52,6 +52,39 @@ func sameAsPrev(prev map[string]contracts.Element, t contracts.Element) bool {
 	return describe(p.Role, p.Name, p.Value) == describe(t.Role, t.Name, t.Value)
 }
 
+// deltaOf is the change between two looks, or nil when there is nothing to
+// compare against (the first look, or the first after a navigation).
+func deltaOf(now []contracts.Element, prev map[string]contracts.Element) (*contracts.PageDelta, int) {
+	if prev == nil {
+		return nil, 0
+	}
+	cur := make(map[string]contracts.Element, len(now))
+	for _, t := range now {
+		cur[t.Handle] = t
+	}
+	d := &contracts.PageDelta{}
+	unchanged := 0
+	for _, t := range now {
+		p, ok := prev[t.Handle]
+		switch {
+		case !ok:
+			d.Added = append(d.Added, t)
+		case describe(p.Role, p.Name, p.Value) != describe(t.Role, t.Name, t.Value):
+			d.Changed = append(d.Changed, t)
+		default:
+			unchanged++
+		}
+	}
+	for _, p := range prev {
+		if _, ok := cur[p.Handle]; !ok {
+			d.Removed = append(d.Removed, p)
+		}
+	}
+	sort.SliceStable(d.Added, func(i, j int) bool { return d.Added[i].Handle < d.Added[j].Handle })
+	sort.SliceStable(d.Changed, func(i, j int) bool { return d.Changed[i].Handle < d.Changed[j].Handle })
+	return d, unchanged
+}
+
 // writeDelta reports what changed since the previous look, actionable first. What
 // did not change is still named — in one line rather than not at all — so a caller
 // keeps the ability to act on it by name without paying to be told about it twice.

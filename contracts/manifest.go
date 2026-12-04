@@ -7,5 +7,4 @@ type Manifest struct {
 	Entry    string         `yaml:"entry"`
 	Provides []string       `yaml:"provides"`
 	Requires []string       `yaml:"requires"`
-	Config   map[string]any `yaml:"config"`
 }

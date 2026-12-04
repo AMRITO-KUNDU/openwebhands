@@ -173,6 +173,7 @@ func bootstrap(ctx context.Context, cfg Config) (kernel.Dependencies, *kernel.Re
 		Proxy:       cfg.Proxy,
 		UserAgent:   cfg.UserAgent,
 		Extensions:  cfg.Extensions,
+		ExtraArgs:   cfg.BrowserArgs,
 	}); err != nil {
 		log.Fatalf("failed to configure browser: %v", err)
 	}
@@ -282,6 +283,7 @@ func probeBrowser(ctx context.Context, cfg Config) error {
 		Proxy:       cfg.Proxy,
 		UserAgent:   cfg.UserAgent,
 		Extensions:  cfg.Extensions,
+		ExtraArgs:   cfg.BrowserArgs,
 	}); err != nil {
 		return fmt.Errorf("configure browser: %w", err)
 	}

@@ -186,7 +186,7 @@ func (p *MCPProtocol) addActionTools(addTool func(*mcp.Tool, mcp.ToolHandler)) {
 
 		// Mini page summary: gives the agent immediate context without a second round-trip.
 		// Capped at 10 targets to keep the response lean (Article V: delta-only by default).
-		if view, lerr := p.wsFor(ctx).Mapper().Look(ctx, p.wsFor(ctx).Tab()); lerr == nil && len(view.Targets) > 0 {
+		if view, lerr := p.wsFor(ctx).Mapper().Map(ctx, p.wsFor(ctx).Tab()); lerr == nil && len(view.Targets) > 0 {
 			var sb strings.Builder
 			fmt.Fprintf(&sb, "\nPage: %q\n", view.Title)
 			const previewCap = 10

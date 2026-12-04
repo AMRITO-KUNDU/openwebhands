@@ -59,6 +59,12 @@ type PageView struct {
 	Targets []Element
 	// Tokens is the size of the outline, so a caller can see what this look cost.
 	Tokens int
+	// Delta is what changed since the previous look of this page, and nil on the
+	// first look or after a navigation. It is what lets the default view cost one
+	// line instead of a whole page.
+	Delta *PageDelta
+	// Unchanged is how many targets read exactly as they did last time.
+	Unchanged int
 }
 
 // Element is one node of a page, as an object.
@@ -246,8 +252,32 @@ func targetLine(e Element) string {
 // landmark lands in a catch-all group at the end.
 func (v PageView) Compact() string {
 	var sb strings.Builder
-	fmt.Fprintf(&sb, "Page: %q (%s)\n", v.Title, v.URL)
 
+	// The whole point of the delta: a page that did not change costs one line, not
+	// a second copy of itself. Before this, the default view re-rendered every
+	// target on every call and the delta only existed in the full outline.
+	if d := v.Delta; d != nil {
+		if len(d.Added) == 0 && len(d.Changed) == 0 && len(d.Removed) == 0 {
+			// No title, no URL: the caller already knows which page this is, and
+			// paying for the header on every no-op step is the tax this removes.
+			fmt.Fprintf(&sb, "no change since the last look (%d unchanged — act on any by name)\n", v.Unchanged)
+			return sb.String()
+		}
+		fmt.Fprintf(&sb, "Page: %q (%s)\ndelta since the last look: %d added, %d changed, %d gone (%d unchanged)\n",
+			v.Title, v.URL, len(d.Added), len(d.Changed), len(d.Removed), v.Unchanged)
+		for _, e := range d.Added {
+			fmt.Fprintf(&sb, "  +%s", targetLine(e))
+		}
+		for _, e := range d.Changed {
+			fmt.Fprintf(&sb, "  ~%s", targetLine(e))
+		}
+		for _, e := range d.Removed {
+			fmt.Fprintf(&sb, "  -[%s] %s \"%s\"\n", e.Handle, e.Role, e.Name)
+		}
+		return sb.String()
+	}
+
+	fmt.Fprintf(&sb, "Page: %q (%s)\n", v.Title, v.URL)
 	grouped := groupByLandmark(v.Targets)
 	const sectionCap = 15
 	total := 0

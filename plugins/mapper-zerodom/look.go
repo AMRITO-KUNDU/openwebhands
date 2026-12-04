@@ -397,6 +397,10 @@ func (m *ZeroDOMMapper) Look(ctx context.Context, tab contracts.Tab) (contracts.
 		out.WriteString(consoleErrors(o.Console()))
 	}
 
+	// What changed, now that the targets exist. This is the number the default
+	// view answers with, so it has to be computed after the walk, not before it.
+	delta, unchanged := deltaOf(targets, prev)
+
 	// Remember this description so the next look can be a delta against it.
 	m.lastLook = make(map[string]contracts.Element, len(targets))
 	for _, t := range targets {
@@ -404,10 +408,12 @@ func (m *ZeroDOMMapper) Look(ctx context.Context, tab contracts.Tab) (contracts.
 	}
 
 	return contracts.PageView{
-		URL:     pageURL,
-		Title:   title,
-		Outline: strings.TrimRight(out.String(), "\n"),
-		Targets: targets,
+		URL:       pageURL,
+		Title:     title,
+		Outline:   strings.TrimRight(out.String(), "\n"),
+		Delta:     delta,
+		Unchanged: unchanged,
+		Targets:   targets,
 		Tokens:  out.Len() / 4,
 	}, nil
 }

@@ -32,6 +32,11 @@ type Config struct {
 	// Launch mode only, because a browser we merely attached to is already running.
 	Extensions []string
 
+	// BrowserArgs are extra flags for a browser we launch: --no-sandbox in a
+	// container, --ignore-certificate-errors behind a proxy that re-signs TLS.
+	// Launch mode only, for the same reason as Extensions.
+	BrowserArgs []string
+
 	// Deployment limits.
 	// ExtensionAddr is the loopback address the browser extension dials.
 	ExtensionAddr string
@@ -70,8 +75,9 @@ type fileConfig struct {
 	Proxy         *string `yaml:"proxy"`
 	ProxyURL      *string `yaml:"proxy_url"`
 	UserAgent     *string `yaml:"user_agent"`
-	Profile       *string `yaml:"profile"`
-	Record        *bool   `yaml:"record"`
+	Profile       *string   `yaml:"profile"`
+	Record        *bool     `yaml:"record"`
+	BrowserArgs   *[]string `yaml:"browser_args"`
 }
 
 // applyFile reads config.yaml over the defaults. A real YAML parser does the
@@ -105,6 +111,12 @@ func (c *Config) applyFile(path string) error {
 	setStr(&c.Proxy, f.Proxy)
 	setStr(&c.Proxy, f.ProxyURL) // the key the shipped config.yaml actually uses
 	setStr(&c.UserAgent, f.UserAgent)
+	if f.BrowserArgs != nil {
+		c.BrowserArgs = *f.BrowserArgs
+	}
+	if f.BrowserArgs != nil {
+		c.BrowserArgs = *f.BrowserArgs
+	}
 	setStr(&c.Profile, f.Profile)
 	setBool(&c.Record, f.Record)
 	return nil
@@ -138,6 +150,12 @@ func (c *Config) applyEnv() error {
 	}
 	if err := setBool("OPENWEBHANDS_RECORD", contracts.Env("RECORD"), &c.Record); err != nil {
 		return err
+	}
+	if v := os.Getenv("OPENWEBHANDS_BROWSER_ARGS"); v != "" {
+		c.BrowserArgs = strings.Fields(v)
+	}
+	if v := os.Getenv("OPENWEBHANDS_BROWSER_ARGS"); v != "" {
+		c.BrowserArgs = strings.Fields(v)
 	}
 	if v := os.Getenv("BROWSER_PROFILE"); v != "" {
 		c.Profile = v

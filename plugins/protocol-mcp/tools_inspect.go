@@ -65,7 +65,7 @@ func (p *MCPProtocol) addInspectTools(addTool func(*mcp.Tool, mcp.ToolHandler)) 
 		// Describe the page first, so the picture carries exactly the handles the
 		// text outline carries. A vision model and the text must name the same
 		// elements, or grounding an action is guesswork.
-		view, err := ws.Mapper().Look(ctx, ws.Tab())
+		view, err := ws.Mapper().Map(ctx, ws.Tab())
 		if err != nil {
 			return nil, err
 		}

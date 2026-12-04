@@ -327,11 +327,12 @@ func stepNeedsTarget(action string) bool {
 	}
 }
 
-// batchPageState is the page as the model already sees it. It used to copy a
-// PageView into a second type that differed only by dropping the outline, which
-// meant two names for one page and a conversion at every boundary.
+// batchPageState is the page for a delta comparison. It uses Map rather than
+// Look on purpose: Map does not record "what the caller was last shown", so an
+// internal scan between two looks cannot make the caller's next look answer "no
+// change" about a page they have never seen.
 func batchPageState(ctx context.Context, mapper contracts.PageMapper, tab contracts.Tab) (contracts.PageView, error) {
-	return mapper.Look(ctx, tab)
+	return mapper.Map(ctx, tab)
 }
 
 // Act runs a sequence of actions in one call and reports what each did, including
