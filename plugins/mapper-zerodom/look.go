@@ -4,12 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"math"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
-	"unicode"
 
 	"openwebhands/contracts"
 )
@@ -122,18 +120,6 @@ type liveState struct {
 	opaque map[int]bool
 }
 
-func newLiveState() liveState {
-	return liveState{
-		value:        map[int]string{},
-		checked:      map[int]bool{},
-		clickable:    map[int]bool{},
-		secretValues: map[string]bool{},
-		paint:        map[int]int{},
-		bounds:       map[int][4]float64{},
-		opaque:       map[int]bool{},
-		propagating:  map[int]bool{},
-	}
-}
 
 // liveSnapshot reads the DOM snapshot, and degrades to nothing if it fails: a
 // page described from the accessibility tree alone is still a page described,
@@ -152,215 +138,14 @@ type changeNotifier interface {
 	PageChanged(ctx context.Context) (bool, error)
 }
 
-func (m *ZeroDOMMapper) liveSnapshot(ctx context.Context, lt cdpCaller, changed func()) liveState {
-	ls := newLiveState()
-
-	// Mark the elements a person could click that the tree cannot tell us about.
-	//
-	// Chrome's own isClickable flag misses the two commonest interactive things on
-	// a modern page: an element whose only interactivity is CSS (a hover menu, a
-	// styled card), and an element whose only handler is a framework listener with
-	// no role, no href and no onclick attribute. A person sees a pointer cursor and
-	// a thing that responds; the tree sees a generic div.
-	//
-	// The mark is an attribute rather than a returned list, because the snapshot is
-	// keyed by node and an attribute travels with the node. Reading a list of
-	// elements back would mean resolving each one to a node id — three CDP calls and
-	// a describeNode per element — to learn something one attribute already says.
-	// getEventListeners is the debugger API, which is why this asks for the command
-	// line API; without it the probe degrades to the cursor alone.
-	liveProbe := `(() => {
-  let n = 0;
-  const listeners = (e) => {
-    try {
-      if (typeof getEventListeners !== 'function') return false;
-      const l = getEventListeners(e);
-      // mouseover and mouseenter are here because a menu that opens on hover is
-      // interactive, and a hover trigger often carries no click handler at all.
-      // mousemove is deliberately absent: it fires on everything and would mark
-      // the whole page.
-      return !!((l.click && l.click.length) || (l.mousedown && l.mousedown.length) ||
-                (l.pointerdown && l.pointerdown.length) || (l.mouseup && l.mouseup.length) ||
-                (l.mouseover && l.mouseover.length) || (l.mouseenter && l.mouseenter.length));
-    } catch (err) { return false; }
-  };
-  for (const e of document.querySelectorAll('*')) {
-    if (n > 4000) break;
-    let live = false;
-    try { live = getComputedStyle(e).cursor === 'pointer'; } catch (err) {}
-    if (!live) live = listeners(e);
-    if (live) { e.setAttribute('data-owh-live', '1'); n++; }
-  }
-  return n;
-})()`
-	_, _ = lt.CallCDP(ctx, "Runtime.evaluate", map[string]any{
-		"expression": liveProbe, "includeCommandLineAPI": true, "returnByValue": true,
-	})
-	// The probe writes attributes, which is a mutation — so the change counter is
-	// re-baselined here. Without this every look would look like a change to the
-	// action that follows it, and the delta gate would never skip anything.
-	if changed != nil {
-		defer changed()
-	}
-
-	raw, err := lt.CallCDP(ctx, "DOMSnapshot.captureSnapshot", map[string]any{
-		// Asked for so an obstruction can be told from decoration. Paint over a
-		// button is not always a cover: an inert translucent sheet means nothing
-		// and the button under it is still what a caller meant. Without these two
-		// the mapper reads rgba(0,0,0,0.02) as a wall.
-		"computedStyles":    []string{"background-color", "opacity"},
-		"includePaintOrder": true,
-	})
-	if err != nil {
-		return ls
-	}
-	var snap domSnapshot
-	if err := json.Unmarshal(raw, &snap); err != nil {
-		return ls
-	}
-
-	for _, doc := range snap.Documents {
-		ids := doc.Nodes.BackendNodeId
-		at := func(i int) (int, bool) {
-			if i < 0 || i >= len(ids) {
-				return 0, false
-			}
-			return ids[i], true
-		}
-		for j, idx := range doc.Nodes.InputValue.Index {
-			if j >= len(doc.Nodes.InputValue.Value) {
-				continue
-			}
-			si := doc.Nodes.InputValue.Value[j]
-			if si < 0 || si >= len(snap.Strings) {
-				continue
-			}
-			id, ok := at(idx)
-			if !ok {
-				continue
-			}
-			// A secret is never carried, whatever else the page shows. A password,
-			// a card number and a one-time code are the three things a model must
-			// not be able to read out of a page it was pointed at, because page
-			// content is untrusted input and the value is right there in it.
-			// idx, not j: these rare arrays are sparse, so j counts entries
-			// while idx is the node's position — and attributes are indexed by
-			// position. Using j here read a different node's attributes.
-			if idx >= 0 && idx < len(doc.Nodes.Attributes) && sensitiveAttrs(doc.Nodes.Attributes[idx], snap.Strings) {
-				if snap.Strings[si] != "" {
-					ls.secretValues[snap.Strings[si]] = true
-				}
-				continue
-			}
-			if snap.Strings[si] != "" {
-				ls.value[id] = snap.Strings[si]
-			}
-		}
-		// Listed means true — there is no value array to consult.
-		for _, idx := range doc.Nodes.InputChecked.Index {
-			if id, ok := at(idx); ok {
-				ls.checked[id] = true
-			}
-		}
-		for _, idx := range doc.Nodes.IsClickable.Index {
-			if id, ok := at(idx); ok {
-				ls.clickable[id] = true
-			}
-		}
-		// Anything the live probe marked is interactive too, whatever its role says.
-		// The index here is the node's POSITION, not its place in a sparse list —
-		// the same distinction that made an earlier version of this silently read a
-		// different node's attributes.
-		for idx, id := range ids {
-			if idx >= len(doc.Nodes.Attributes) {
-				break
-			}
-			if attrEquals(doc.Nodes.Attributes[idx], snap.Strings, "data-owh-live", "1") {
-				ls.clickable[id] = true
-			}
-		}
-		for k, ni := range doc.Layout.NodeIndex {
-			id, ok := at(ni)
-			if !ok {
-				continue
-			}
-			if k < len(doc.Layout.PaintOrders) {
-				ls.paint[id] = doc.Layout.PaintOrders[k]
-			}
-			if k < len(doc.Layout.Bounds) && len(doc.Layout.Bounds[k]) >= 4 {
-				b := doc.Layout.Bounds[k]
-				ls.bounds[id] = [4]float64{b[0], b[1], b[2], b[3]}
-			}
-			if k < len(doc.Layout.ComputedStyles) {
-				bg, op := "", ""
-				for _, st := range doc.Layout.ComputedStyles[k] {
-					switch st.Name {
-					case "background-color":
-						bg = st.Value
-					case "opacity":
-						op = st.Value
-					}
-				}
-				ls.opaque[id] = isOpaque(bg, op)
-			}
-		}
-	}
-	return ls
-}
 
 // attrEquals reports whether a node's attributes hold name=value.
-func attrEquals(attrs []int, table []string, name, value string) bool {
-	for i := 0; i+1 < len(attrs); i += 2 {
-		n, v := attrs[i], attrs[i+1]
-		if n < 0 || n >= len(table) || v < 0 || v >= len(table) {
-			continue
-		}
-		if table[n] == name && table[v] == value {
-			return true
-		}
-	}
-	return false
-}
 
 // isOpaque reports whether a background and opacity actually hide what is behind.
 //
 // A background with no alpha, or an alpha near zero, is paint that means nothing;
 // an opacity below 0.8 lets what is under it show through. browser-use draws the
 // same line (paint_order.py:208-217).
-func isOpaque(background, opacity string) bool {
-	if opacity != "" {
-		if v, err := strconv.ParseFloat(strings.TrimSuffix(strings.TrimSpace(opacity), "%"), 64); err == nil {
-			if strings.HasSuffix(strings.TrimSpace(opacity), "%") {
-				v /= 100
-			}
-			if v < 0.8 {
-				return false
-			}
-		}
-	}
-	b := strings.TrimSpace(background)
-	if b == "" || b == "transparent" {
-		return false
-	}
-	// rgb(...) is fully opaque; rgba(...) carries the alpha as its fourth value.
-	if strings.HasPrefix(b, "rgba(") {
-		inner := strings.TrimSuffix(strings.TrimPrefix(b, "rgba("), ")")
-		parts := strings.Split(inner, ",")
-		if len(parts) < 4 {
-			return false
-		}
-		a, err := strconv.ParseFloat(strings.TrimSpace(parts[3]), 64)
-		if err != nil || a <= 0.5 {
-			return false
-		}
-		return true
-	}
-	if strings.HasPrefix(b, "rgb(") {
-		return true
-	}
-	// A colour keyword or a hex value is opaque unless it is "transparent".
-	return true
-}
 
 // formRoles are the roles that stay a target in their own right even when they
 // sit inside a control — a text box inside a form, a checkbox inside a row. They
@@ -379,33 +164,6 @@ var formRoles = map[string]bool{
 // inside a propagating ancestor, keeping form elements, named controls and
 // anything with its own handler (serializer.py:772-923). The caller decides what
 // counts as a control and marks it; this only does the geometry.
-func (ls liveState) contained(id int) bool {
-	b, ok := ls.bounds[id]
-	if !ok || b[2] < 8 || b[3] < 8 {
-		return false
-	}
-	area := b[2] * b[3]
-	for other := range ls.propagating {
-		if other == id {
-			continue
-		}
-		ob, ok := ls.bounds[other]
-		if !ok || ob[2] < 8 || ob[3] < 8 {
-			continue
-		}
-		x1 := math.Max(b[0], ob[0])
-		y1 := math.Max(b[1], ob[1])
-		x2 := math.Min(b[0]+b[2], ob[0]+ob[2])
-		y2 := math.Min(b[1]+b[3], ob[1]+ob[3])
-		if x2 <= x1 || y2 <= y1 {
-			continue
-		}
-		if (x2-x1)*(y2-y1) >= area*0.99 {
-			return true
-		}
-	}
-	return false
-}
 
 // occluded reports whether something painted on top of an element covers it.
 //
@@ -418,40 +176,6 @@ func (ls liveState) contained(id int) bool {
 // What this cannot see is a transparent coverer — a decorative layer would read
 // as an obstruction. That needs the computed background and opacity, which the
 // snapshot is not asked for yet.
-func (ls liveState) occluded(id int) bool {
-	b, ok := ls.bounds[id]
-	if !ok || b[2] < 8 || b[3] < 8 {
-		return false
-	}
-	pi, ok := ls.paint[id]
-	if !ok {
-		return false
-	}
-	area := b[2] * b[3]
-	for other, ob := range ls.bounds {
-		if other == id || ob[2] < 8 || ob[3] < 8 {
-			continue
-		}
-		po, ok := ls.paint[other]
-		if !ok || po <= pi {
-			continue // painted before it: underneath
-		}
-		if !ls.opaque[other] {
-			continue // paint that hides nothing is not a cover
-		}
-		x1 := math.Max(b[0], ob[0])
-		y1 := math.Max(b[1], ob[1])
-		x2 := math.Min(b[0]+b[2], ob[0]+ob[2])
-		y2 := math.Min(b[1]+b[3], ob[1]+ob[3])
-		if x2 <= x1 || y2 <= y1 {
-			continue
-		}
-		if (x2-x1)*(y2-y1) >= area*0.99 {
-			return true
-		}
-	}
-	return false
-}
 
 // sensitiveAttrs reports whether a node's attributes mark it as a field whose
 // value must not be recorded. The names are the ones that actually carry
@@ -460,31 +184,6 @@ func (ls liveState) occluded(id int) bool {
 //
 // The check is deliberately on the attribute, not on the value: a value-based
 // test would only catch a secret after it had already been read.
-func sensitiveAttrs(attrs []int, table []string) bool {
-	const (
-		attrType         = "type"
-		attrAutocomplete = "autocomplete"
-	)
-	for i := 0; i+1 < len(attrs); i += 2 {
-		name, val := attrs[i], attrs[i+1]
-		if name < 0 || name >= len(table) || val < 0 || val >= len(table) {
-			continue
-		}
-		switch table[name] {
-		case attrType:
-			switch table[val] {
-			case "password", "file", "hidden":
-				return true
-			}
-		case attrAutocomplete:
-			v := table[val]
-			if strings.HasPrefix(v, "cc-") || v == "one-time-code" {
-				return true
-			}
-		}
-	}
-	return false
-}
 
 // Look returns the page the way a person would describe it: the structure in
 // reading order, what each element is, what state it is in, and what it will do.
@@ -1074,354 +773,35 @@ func botWall(title, body string) string {
 }
 
 // describe renders one element the way a person would say it.
-func describe(role, name, value string) string {
-	if role == "StaticText" {
-		role = "text"
-	}
-	switch {
-	case name != "" && value != "" && value != name:
-		return fmt.Sprintf("%s %q = %q", role, name, value)
-	case name != "":
-		return fmt.Sprintf("%s %q", role, name)
-	case value != "":
-		return fmt.Sprintf("%s = %q", role, value)
-	default:
-		return role
-	}
-}
 
 // stateOf renders the states a person can see at a glance.
-func stateOf(n axFullNode) string {
-	var parts []string
-	for _, p := range n.Properties {
-		v := asString(p.Value.Value)
-		switch p.Name {
-		case "required":
-			if v == "true" {
-				parts = append(parts, "required")
-			}
-		case "disabled":
-			if v == "true" {
-				parts = append(parts, "disabled")
-			}
-		case "checked":
-			if v == "true" {
-				parts = append(parts, "checked")
-			} else if v == "false" {
-				parts = append(parts, "unchecked")
-			}
-		case "expanded":
-			if v == "true" {
-				parts = append(parts, "expanded")
-			} else if v == "false" {
-				parts = append(parts, "collapsed")
-			}
-		case "invalid":
-			if v != "" && v != "false" {
-				parts = append(parts, "invalid")
-			}
-		}
-	}
-	if asString(n.Value.Value) == "" && isField(n) {
-		parts = append(parts, "empty")
-	}
-	return strings.Join(parts, ", ")
-}
 
-func isField(n axFullNode) bool {
-	switch asString(n.Role.Value) {
-	case "textbox", "searchbox", "combobox", "spinbutton":
-		return true
-	}
-	return false
-}
 
 // affordance says what an element will do, in the words a person would use. It
 // is the difference between "button 'Sign in'" and knowing that pressing it
 // submits the form.
 // propValue returns one accessibility property as text, or "".
-func propValue(n axFullNode, name string) string {
-	for _, p := range n.Properties {
-		if p.Name == name {
-			return asString(p.Value.Value)
-		}
-	}
-	return ""
-}
 
 // shortURL trims a URL to what identifies it: no scheme, no trailing slash, and a
 // cap. The outline is read by an agent that pays per character, so a destination
 // that runs to two hundred characters is worth less than one that runs to sixty.
-func shortURL(u string) string {
-	u = strings.TrimPrefix(strings.TrimPrefix(u, "https://"), "http://")
-	u = strings.TrimSuffix(u, "/")
-	if len(u) > 64 {
-		u = u[:64] + "\u2026"
-	}
-	return u
-}
 
-func affordance(role string, n axFullNode) string {
-	for _, p := range n.Properties {
-		if p.Name == "hasPopup" && asString(p.Value.Value) != "" && asString(p.Value.Value) != "false" {
-			return "opens a menu"
-		}
-	}
-	switch role {
-	case "textbox", "searchbox", "spinbutton":
-		return "type here"
-	case "combobox", "listbox":
-		return "choose a value"
-	case "checkbox", "radio", "switch":
-		return "toggle"
-	case "button":
-		return "click"
-	case "link":
-		// Say where it goes. "follows a link" on its own leaves the caller to click
-		// and find out, which costs a step and a whole page read. Every rival in
-		// this lane prints the destination — it is the one thing their output had
-		// that ours did not, and reading the previews side by side is what showed
-		// it. The URL is already in the accessibility node, so this costs no round
-		// trip; it costs characters, which is why it is trimmed.
-		if u := propValue(n, "url"); u != "" {
-			return shortURL(u)
-		}
-		return ""
-	case "slider":
-		return "drag to set a value"
-	case "tab":
-		return "switch to this tab"
-	case "menuitem":
-		return "choose this menu item"
-	case "option":
-		return "select this option"
-	}
-	return ""
-}
 
 // Resolve finds the elements a person's description refers to. It reports every
 // match and never chooses between them: a caller that is about to act must
 // refuse an ambiguous target rather than guess, which is what prevents a
 // misclick.
-func (m *ZeroDOMMapper) Resolve(ctx context.Context, tab contracts.Tab, query string) ([]contracts.Element, error) {
-	q := strings.TrimSpace(query)
-	if q == "" {
-		return nil, fmt.Errorf("target is empty")
-	}
-
-	// 1. Prefer an exact name from the most recent live accessibility look. Some
-	// trees expose the same name on a control and its gridcell/generic wrappers;
-	// prefer a known interactive role when present, but preserve duplicate
-	// actionable matches so the caller can refuse ambiguity. The DOM text scan
-	// below can also expose only a repeated piece of a control's name (for example,
-	// the day number "14"), making an otherwise exact target look ambiguous.
-	// lastLook is replaced with the complete current target set by Look.
-	var observedExact []contracts.Element
-	for _, e := range m.lastLook {
-		if e.Name != "" && strings.EqualFold(strings.TrimSpace(e.Name), q) {
-			observedExact = append(observedExact, e)
-		}
-	}
-	if len(observedExact) > 0 {
-		var actionableExact []contracts.Element
-		for _, e := range observedExact {
-			if interactiveRoles[strings.ToLower(strings.TrimSpace(e.Role))] {
-				actionableExact = append(actionableExact, e)
-			}
-		}
-		if len(actionableExact) > 0 {
-			observedExact = actionableExact
-		} else {
-			// Chrome may expose a visually clickable, non-semantic target only as a
-			// generic AX node. That handle cannot be resolved by role/name at click time.
-			// Prefer an exact current deep DOM locator for such a target when available;
-			// if it is not found, retain the observed AX target rather than guessing.
-			genericExact := false
-			for _, e := range observedExact {
-				role := strings.ToLower(strings.TrimSpace(e.Role))
-				if role == "generic" || role == "statictext" {
-					genericExact = true
-					break
-				}
-			}
-			if genericExact {
-				found, findErr := m.Find(ctx, tab, q, "text")
-				if findErr == nil {
-					var deepExact []contracts.Element
-					for _, e := range found {
-						if !strings.EqualFold(strings.TrimSpace(e.Name), q) {
-							continue
-						}
-						locator, ok := m.Locator(e.Handle)
-						if ok && strings.HasPrefix(locator, contracts.DeepPrefix) {
-							deepExact = append(deepExact, e)
-						}
-					}
-					if len(deepExact) > 0 {
-						sort.SliceStable(deepExact, func(i, j int) bool { return deepExact[i].Handle < deepExact[j].Handle })
-						return deepExact, nil
-					}
-				}
-			}
-		}
-		sort.SliceStable(observedExact, func(i, j int) bool { return observedExact[i].Handle < observedExact[j].Handle })
-		return observedExact, nil
-	}
-
-	// 2. An exact name from the deep scan is better than a substring, so prefer it.
-	els, err := m.Find(ctx, tab, q, "text")
-	if err != nil {
-		return nil, err
-	}
-	var exact []contracts.Element
-	for _, e := range els {
-		if strings.EqualFold(strings.TrimSpace(e.Name), q) {
-			exact = append(exact, e)
-		}
-	}
-	if len(exact) > 0 {
-		return exact, nil
-	}
-	if len(els) > 0 {
-		return els, nil
-	}
-
-	// 3. Nothing matched. A caller — often a model — may describe the target
-	// ("the Email field") rather than quote it, so retry on significant words.
-	// For multiword names, require multiple independent terms to match: otherwise
-	// a missing long target such as an airport name can resolve to an unrelated
-	// control that happens to contain one common word such as "International".
-	words := significantWords(q)
-	minOverlap := requiredSignificantWordOverlap(words)
-	for _, w := range words {
-		got, gerr := m.Find(ctx, tab, w, "text")
-		if gerr != nil || len(got) == 0 {
-			continue
-		}
-		if minOverlap <= 1 {
-			return got, nil
-		}
-		var supported []contracts.Element
-		for _, candidate := range got {
-			if significantWordOverlap(candidate.Name, words) >= minOverlap {
-				supported = append(supported, candidate)
-			}
-		}
-		if len(supported) > 0 {
-			return supported, nil
-		}
-	}
-
-	// 4. Last resort: the list `look` handed the caller. It says "act on any of
-	// these by name", so a name from that list must resolve — otherwise we
-	// advertise targets and then refuse to act on them. This runs last so it
-	// cannot make an ordinary target ambiguous; it only reaches what nothing else
-	// can, such as a control the browser reports as clickable whose role we do
-	// not model.
-	var advertised []contracts.Element
-	for _, e := range m.refMeta {
-		if e.Name != "" && strings.EqualFold(strings.TrimSpace(e.Name), q) {
-			advertised = append(advertised, e)
-		}
-	}
-	if len(advertised) > 0 {
-		sort.SliceStable(advertised, func(i, j int) bool { return advertised[i].Handle < advertised[j].Handle })
-		return advertised, nil
-	}
-	return nil, nil
-}
 
 // significantWords returns the words of a phrase that are worth matching on,
 // longest first: "the Email field" should try "Email", not "the".
-func significantWords(q string) []string {
-	stop := map[string]bool{
-		"the": true, "a": true, "an": true, "this": true, "that": true, "its": true,
-		"field": true, "button": true, "link": true, "box": true, "input": true,
-		"click": true, "type": true, "into": true, "on": true, "in": true, "to": true,
-		"and": true, "for": true, "with": true, "please": true,
-	}
-	var out []string
-	for _, w := range strings.FieldsFunc(q, func(r rune) bool {
-		return !unicode.IsLetter(r) && !unicode.IsDigit(r)
-	}) {
-		if len(w) < 2 || stop[strings.ToLower(w)] {
-			continue
-		}
-		out = append(out, w)
-	}
-	sort.SliceStable(out, func(i, j int) bool { return len(out[i]) > len(out[j]) })
-	return out
-}
 
-func requiredSignificantWordOverlap(words []string) int {
-	switch n := len(words); {
-	case n <= 1:
-		return n
-	case n < 5:
-		return 2
-	default:
-		return (n + 1) / 2
-	}
-}
 
-func significantWordOverlap(name string, words []string) int {
-	lowerName := strings.ToLower(name)
-	seen := make(map[string]bool, len(words))
-	matched := 0
-	for _, word := range words {
-		lowerWord := strings.ToLower(word)
-		if seen[lowerWord] {
-			continue
-		}
-		seen[lowerWord] = true
-		if strings.Contains(lowerName, lowerWord) {
-			matched++
-		}
-	}
-	return matched
-}
 
 // squeeze collapses the whitespace a landmark's name carries from the markup. An
 // accessible name can hold newlines and runs of spaces, and a landmark is printed
 // inside an error message — where a line break turns one candidate into two lines
 // and makes the list hard to read, or to parse.
-func squeeze(s string) string { return strings.Join(strings.Fields(s), " ") }
 
 // linkHeadingLabel returns a concise, visible heading only when an oversized
 // link's AX name contains that descendant heading. This avoids losing the actual
 // destination while making a card target addressable by the title a person sees.
-func linkHeadingLabel(n axFullNode, byID map[string]axFullNode) string {
-	if asString(n.Role.Value) != "link" {
-		return ""
-	}
-	fullName := squeeze(asString(n.Name.Value))
-	if fullName == "" {
-		return ""
-	}
-	var findHeading func([]string, int) string
-	findHeading = func(ids []string, depth int) string {
-		if depth > 6 {
-			return ""
-		}
-		for _, id := range ids {
-			child, ok := byID[id]
-			if !ok {
-				continue
-			}
-			if asString(child.Role.Value) == "heading" {
-				if name := squeeze(asString(child.Name.Value)); name != "" {
-					return name
-				}
-			}
-			if name := findHeading(child.ChildIds, depth+1); name != "" {
-				return name
-			}
-		}
-		return ""
-	}
-	heading := findHeading(n.ChildIds, 0)
-	if heading == "" || len(fullName) <= len(heading)+32 || !strings.Contains(strings.ToLower(fullName), strings.ToLower(heading)) {
-		return ""
-	}
-	return heading
-}
