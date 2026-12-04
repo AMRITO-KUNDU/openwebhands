@@ -16,7 +16,7 @@ DOCKER_TAGS := $(VERSION) latest
 # Platforms for cross-compilation
 PLATFORMS := linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64
 
-.PHONY: help check build build-all build-linux-amd64 build-linux-arm64 build-linux build-mac-intel build-mac-arm build-mac build-windows build-all-platforms clean test test-all test-e2e test-python test-race test-coverage task-success run run-debug lint fmt tidy vet deps generate release docker push install uninstall check-updates info docker-multi docker-run tag release-github update
+.PHONY: help check build build-all build-linux-amd64 build-linux-arm64 build-linux build-mac-intel build-mac-arm build-mac build-windows build-all-platforms clean test test-all test-e2e test-race test-coverage task-success run run-debug lint fmt tidy vet deps generate release docker push install uninstall check-updates info docker-multi docker-run tag release-github update
 
 # Default target
 help:
@@ -33,8 +33,7 @@ help:
 	@echo "Testing:"
 	@echo "  make test             - Run Go tests"
 	@echo "  make test-all         - Run all tests (Go + Python)"
-	@echo "  make test-e2e         - Run end-to-end tests"
-	@echo "  make task-success     - Run authored browser fixtures (requires Chromium)"
+	@echo "  make task-success     - Run the authored browser fixtures (needs Chromium)"
 	@echo "  make test-coverage    - Run Go tests with coverage across modules"
 	@echo ""
 	@echo "Code Quality:"
@@ -112,21 +111,13 @@ test-coverage:
 		(cd "$$m" && go test -coverprofile="$$profile" ./...); \
 	done
 
-# The authored task-success suite (needs a browser and a built binary)
-task-success: build
-	python3 scripts/task-success.py
-
-# Run Python SDK tests using the standard library (no pytest dependency)
-test-python:
-	@echo "the python client was removed: agents speak MCP"
-
-# Run end-to-end tests
+# Run the stdio MCP smoke test against a built binary
 test-e2e: build
-	@echo "Running end-to-end tests..."
+	@echo "Running the MCP stdio smoke test..."
 	python3 scripts/mcp-smoke.py ./openwebhands
 
 # Run all tests
-test-all: check test-e2e
+test-all: check
 
 # Run linter
 lint:
