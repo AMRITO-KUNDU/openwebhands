@@ -1,15 +1,14 @@
-# A single-host deployment: the openwebhands daemon plus a Chrome sidecar it
-# attaches to over CDP. Good for a team or a pilot; for production use the
+# A single-host setup: a Chrome sidecar, and openwebhands attached to it over CDP.
 #
-#   export OPENWEBHANDS_HTTP_TOKEN="$(openssl rand -hex 32)"
-#   docker compose up -d
-#   curl -H "Authorization: Bearer $OPENWEBHANDS_HTTP_TOKEN" http://localhost:8080/healthz
+#   docker compose run --rm -i openwebhands
 #
-# Never expose this without a token: /mcp drives a real browser.
+# The server speaks MCP over stdio, so it is not a long-running service you
+# connect to over the network — `run --rm -i` wires your agent's stdin to it.
+# Nothing here publishes a port, because nothing here listens on one.
 
 services:
   # The browser. Its own container keeps Chrome's footprint and privileges away
-  # from the daemon, and lets you replace either side independently.
+  # from the server, and lets you replace either side independently.
   chrome:
     image: chromedp/headless-shell:latest
     command:
@@ -25,25 +24,19 @@ services:
     security_opt:
       - no-new-privileges:true
     restart: unless-stopped
-    # No published port: only the daemon needs to reach it.
+    # No published port: only the server needs to reach it.
 
   openwebhands:
     build:
       context: .
-    command: ["mcp-http", "--addr", ":8080"]
+    stdin_open: true         # MCP runs over stdin/stdout
     depends_on:
       - chrome
     environment:
       CDP_URL: ws://chrome:9222
       # The sidecar is the browser; attach to it rather than launching another.
       BROWSER_LAUNCH_MODE: attach
-      OPENWEBHANDS_HTTP_TOKEN: ${OPENWEBHANDS_HTTP_TOKEN:?set OPENWEBHANDS_HTTP_TOKEN first}
-      OPENWEBHANDS_HTTP_FILE_ROOT: /tmp/openwebhands-http-files
-      OPENWEBHANDS_MAX_WORKSPACES: "25"
-      OPENWEBHANDS_WORKSPACE_IDLE_MINUTES: "30"
-    ports:
-      - "8080:8080"          # MCP over HTTP, /healthz, /readyz
-      - "127.0.0.1:9090:9090" # Prometheus metrics (local only by default)
+      HEADLESS: "true"
     read_only: true
     tmpfs:
       - /tmp
@@ -51,10 +44,3 @@ services:
       - no-new-privileges:true
     cap_drop:
       - ALL
-    restart: unless-stopped
-    healthcheck:
-      test: ["CMD", "openwebhands", "healthcheck", "--url", "http://127.0.0.1:8080/healthz"]
-      interval: 30s
-      timeout: 5s
-      retries: 3
-      start_period: 10s
