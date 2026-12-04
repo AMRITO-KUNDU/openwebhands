@@ -9,8 +9,8 @@
 //
 //	if _, err := c.Navigate(ctx, "https://example.com"); err != nil { return err }
 //	page, err := c.Map(ctx)
-//	// page.Elements[i].Handle is the ref you click or fill.
-//	_, err = c.Click(ctx, page.Elements[0].Handle)
+//	// page.Targets[i].Handle is the ref you click or fill.
+//	_, err = c.Click(ctx, page.Targets[0].Handle)
 package openwebhands
 
 import (
@@ -111,7 +111,7 @@ func (c *Client) URL(ctx context.Context) (string, error) {
 // ---- Reading ----
 
 // Map returns the page's interactive elements, each with a stable ref.
-func (c *Client) Map(ctx context.Context) (contracts.PageState, error) {
+func (c *Client) Map(ctx context.Context) (contracts.PageView, error) {
 	return c.mapper.Map(ctx, c.tab)
 }
 

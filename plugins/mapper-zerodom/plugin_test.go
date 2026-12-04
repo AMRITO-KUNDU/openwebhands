@@ -55,8 +55,8 @@ func TestDiffByRoleName(t *testing.T) {
 		{Handle: "2", Role: "button", Name: "Submit"},
 	}
 	d := m.Diff(
-		contracts.PageState{URL: "https://a", Elements: before},
-		contracts.PageState{URL: "https://b", Elements: after},
+		contracts.PageView{URL: "https://a", Targets: before},
+		contracts.PageView{URL: "https://b", Targets: after},
 	)
 	if len(d.Added) != 1 || d.Added[0].Name != "Submit" {
 		t.Errorf("Added = %+v, want one 'Submit'", d.Added)

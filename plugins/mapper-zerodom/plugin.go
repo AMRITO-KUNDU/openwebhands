@@ -275,21 +275,21 @@ func (m *ZeroDOMMapper) reset() {
 // thing. Before this it walked the page a second time through rod, which meant
 // two ways to describe one page and a driver the mapper could not be swapped
 // away from.
-func (m *ZeroDOMMapper) Map(ctx context.Context, tab contracts.Tab) (contracts.PageState, error) {
+func (m *ZeroDOMMapper) Map(ctx context.Context, tab contracts.Tab) (contracts.PageView, error) {
 	m.reset()
 	if err := tab.Ensure(ctx); err != nil {
-		return contracts.PageState{}, err
+		return contracts.PageView{}, err
 	}
 	url, err := tab.URL(ctx)
 	if err != nil {
-		return contracts.PageState{}, err
+		return contracts.PageView{}, err
 	}
 	m.syncPage(url)
 	title, _ := tab.Title(ctx)
 
 	deep, err := tab.DeepScan(ctx)
 	if err != nil {
-		return contracts.PageState{}, err
+		return contracts.PageView{}, err
 	}
 
 	elements := make([]contracts.Element, 0, len(deep))
@@ -315,11 +315,11 @@ func (m *ZeroDOMMapper) Map(ctx context.Context, tab contracts.Tab) (contracts.P
 	}
 	m.remember(elements)
 
-	return contracts.PageState{
-		URL:      url,
-		Title:    title,
-		Elements: elements,
-		Tokens:   estimateTokens(elements),
+	return contracts.PageView{
+		URL:     url,
+		Title:   title,
+		Targets: elements,
+		Tokens:  estimateTokens(elements),
 	}, nil
 }
 
@@ -598,15 +598,15 @@ type axResponse struct {
 // Diff computes the difference between two page states. Elements are identified
 // by role + accessible name (stable across re-renders), not by the per-call
 // handle, so the delta is meaningful between two Map calls.
-func (m *ZeroDOMMapper) Diff(before, after contracts.PageState) contracts.PageDelta {
+func (m *ZeroDOMMapper) Diff(before, after contracts.PageView) contracts.PageDelta {
 	key := func(e contracts.Element) string { return e.Role + "|" + e.Name }
 
 	beforeSet := map[string]contracts.Element{}
-	for _, e := range before.Elements {
+	for _, e := range before.Targets {
 		beforeSet[key(e)] = e
 	}
 	afterSet := map[string]contracts.Element{}
-	for _, e := range after.Elements {
+	for _, e := range after.Targets {
 		afterSet[key(e)] = e
 	}
 

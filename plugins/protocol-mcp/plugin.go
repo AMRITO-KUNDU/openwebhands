@@ -304,10 +304,10 @@ func deltaText(res contracts.ActionResult) string {
 // formatDelta renders a PageDelta compactly.
 func formatDelta(d contracts.PageDelta) string { return d.String() }
 
-// formatState formats a PageState as a numbered list.
-func formatState(state contracts.PageState) string {
+// formatState formats a page as a numbered list.
+func formatState(state contracts.PageView) string {
 	var sb strings.Builder
-	for _, e := range state.Elements {
+	for _, e := range state.Targets {
 		sb.WriteString(fmt.Sprintf("[%s] %s '%s'\n", e.Handle, e.Role, e.Name))
 	}
 	return sb.String()

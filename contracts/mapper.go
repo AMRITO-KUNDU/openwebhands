@@ -14,11 +14,11 @@ type PageMapper interface {
 	Locator(handle string) (string, bool)
 
 	// Map returns the page's interactive elements as a compact, indexed list.
-	Map(ctx context.Context, tab Tab) (PageState, error)
+	Map(ctx context.Context, tab Tab) (PageView, error)
 
 	// Diff computes the difference between two page states, so an agent can be
 	// told only what changed rather than re-reading the whole page.
-	Diff(before, after PageState) PageDelta
+	Diff(before, after PageView) PageDelta
 
 	// Read returns the page's readable text (not just interactive elements),
 	// capped at a token budget. This is what lets an agent understand a page
@@ -62,13 +62,6 @@ type PageView struct {
 	// this is the same page for a caller that would rather read fields than text.
 	Nodes  []Element
 	Tokens int
-}
-
-type PageState struct {
-	URL      string
-	Title    string
-	Elements []Element
-	Tokens   int
 }
 
 // Element is one node of a page, as an object.

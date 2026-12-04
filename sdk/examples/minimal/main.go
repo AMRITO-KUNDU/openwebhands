@@ -36,5 +36,5 @@ func main() {
 	if err != nil {
 		log.Fatalf("map page: %v", err)
 	}
-	fmt.Printf("%s — %d interactive controls\n", page.Title, len(page.Elements))
+	fmt.Printf("%s — %d interactive controls\n", page.Title, len(page.Targets))
 }

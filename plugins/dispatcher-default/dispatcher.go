@@ -27,7 +27,7 @@ type Dispatcher struct {
 	// lastState is what the caller last saw, used as the "before" of a delta so a
 	// page is scanned once per action rather than twice.
 	mu             sync.Mutex
-	lastState      *contracts.PageState
+	lastState      *contracts.PageView
 	FillAction     *fillPkg.FillAction
 	ClickAction    *clickPkg.ClickAction
 	NavigateAction *navigatePkg.NavigateAction
@@ -62,7 +62,7 @@ func New(handleMap map[string]string, m contracts.PageMapper) *Dispatcher {
 // fresh scan: scanning the page twice per action doubles the cost on a heavy page
 // and is how a bounded operation still exceeded its budget on a real site.
 func (d *Dispatcher) withDelta(ctx context.Context, tab contracts.Tab, action func() (contracts.ActionResult, error)) (contracts.ActionResult, error) {
-	before := contracts.PageState{}
+	before := contracts.PageView{}
 	if d.Mapper != nil {
 		d.mu.Lock()
 		if d.lastState != nil {
@@ -327,12 +327,11 @@ func stepNeedsTarget(action string) bool {
 	}
 }
 
-func batchPageState(ctx context.Context, mapper contracts.PageMapper, tab contracts.Tab) (contracts.PageState, error) {
-	view, err := mapper.Look(ctx, tab)
-	if err != nil {
-		return contracts.PageState{}, err
-	}
-	return contracts.PageState{URL: view.URL, Title: view.Title, Elements: view.Targets}, nil
+// batchPageState is the page as the model already sees it. It used to copy a
+// PageView into a second type that differed only by dropping the outline, which
+// meant two names for one page and a conversion at every boundary.
+func batchPageState(ctx context.Context, mapper contracts.PageMapper, tab contracts.Tab) (contracts.PageView, error) {
+	return mapper.Look(ctx, tab)
 }
 
 // Act runs a sequence of actions in one call and reports what each did, including
@@ -346,7 +345,7 @@ func (d *Dispatcher) Act(ctx context.Context, tab contracts.Tab, steps []contrac
 	// DOM mutation counter is unchanged, but assigning input.value often changes
 	// live state without a DOM mutation. Batch readback therefore brackets each
 	// successful action with a mapper state capture.
-	var batchState *contracts.PageState
+	var batchState *contracts.PageView
 	if d.Mapper != nil {
 		state, err := batchPageState(ctx, d.Mapper, tab)
 		if err != nil {
