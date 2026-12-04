@@ -4,14 +4,12 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"image"
 	"image/color"
 	"image/draw"
 	"image/png"
 	"net"
-	"net/http"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -21,9 +19,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	backoff "github.com/cenkalti/backoff/v7"
 	"github.com/go-rod/rod"
-	"github.com/go-rod/rod/lib/cdp"
 	"github.com/go-rod/rod/lib/launcher"
 	"github.com/go-rod/rod/lib/launcher/flags"
 	"github.com/go-rod/rod/lib/proto"
@@ -128,29 +124,9 @@ type CDPTab struct {
 }
 
 // NewCDPBrowser creates a new CDPBrowser instance.
-func NewCDPBrowser(cdpURL string) *CDPBrowser {
-	if cdpURL == "" {
-		cdpURL = "ws://127.0.0.1:9222"
-	}
-	return &CDPBrowser{cdpURL: cdpURL}
-}
 
 // Launch records configuration. The connection is deferred, so startup never
 // depends on a browser being up.
-func (b *CDPBrowser) Launch(ctx context.Context, cfg contracts.LaunchConfig) error {
-	if strings.Contains(strings.TrimSpace(cfg.Proxy), ",") {
-		return fmt.Errorf("proxy pools are not supported; configure one fixed proxy")
-	}
-	b.headless = cfg.Headless
-	b.profile = strings.TrimSpace(cfg.UserDataDir)
-	b.execPath = strings.TrimSpace(cfg.ExecPath)
-	b.mode = cfg.Mode
-	b.proxy = strings.TrimSpace(cfg.Proxy)
-	b.userAgent = cfg.UserAgent
-	b.extraArgs = cfg.ExtraArgs
-	b.extensions = cfg.Extensions
-	return nil
-}
 
 // connect establishes the CDP connection if it is not already open.
 
@@ -162,101 +138,10 @@ func (b *CDPBrowser) Launch(ctx context.Context, cfg contracts.LaunchConfig) err
 // browserCandidates lists where a Chromium-family browser usually lives. Brave
 // counts: it is Chromium and speaks the same protocol, so a machine that has
 // Brave needs nothing installed.
-func browserCandidates() []string {
-	var out []string
-	for _, env := range []string{"OPENWEBHANDS_BROWSER_BIN", "ROD_BROWSER_BIN", "CHROME_PATH"} {
-		if v := os.Getenv(env); v != "" {
-			out = append(out, v)
-		}
-	}
-	home, _ := os.UserHomeDir()
-	pf := os.Getenv("ProgramFiles")
-	pf86 := os.Getenv("ProgramFiles(x86)")
-	local := os.Getenv("LOCALAPPDATA")
-	for _, p := range []string{
-		"/usr/bin/chromium", "/usr/bin/chromium-browser", "/usr/local/bin/chromium",
-		"/usr/bin/google-chrome", "/usr/bin/google-chrome-stable", "/usr/local/bin/google-chrome",
-		"/snap/bin/chromium",
-		"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-		"/Applications/Chromium.app/Contents/MacOS/Chromium",
-		"/Applications/Brave Browser.app/Contents/MacOS/Brave Browser",
-		filepath.Join(pf, `Google\Chrome\Application\chrome.exe`),
-		filepath.Join(pf86, `Google\Chrome\Application\chrome.exe`),
-		filepath.Join(local, `Google\Chrome\Application\chrome.exe`),
-		filepath.Join(pf, `BraveSoftware\Brave-Browser\Application\brave.exe`),
-		filepath.Join(pf86, `BraveSoftware\Brave-Browser\Application\brave.exe`),
-		filepath.Join(local, `BraveSoftware\Brave-Browser\Application\brave.exe`),
-		filepath.Join(pf, `Microsoft\Edge\Application\msedge.exe`),
-		filepath.Join(pf86, `Microsoft\Edge\Application\msedge.exe`),
-		filepath.Join(home, `Applications/Google Chrome.app/Contents/MacOS/Google Chrome`),
-	} {
-		if p != "" {
-			out = append(out, p)
-		}
-	}
-	if appData := os.Getenv("APPDATA"); appData != "" {
-		if matches, err := filepath.Glob(filepath.Join(appData, "rod", "browser", "*", "chrome.exe")); err == nil {
-			out = append(out, matches...)
-		}
-	}
-	return out
-}
 
 // findBrowser returns the first installed browser, or "" to let rod fetch one.
-func findBrowser() string {
-	for _, p := range browserCandidates() {
-		if st, err := os.Stat(p); err == nil && !st.IsDir() {
-			return p
-		}
-	}
-	return ""
-}
 
-func resolveControlURL(raw string) string {
-	u := strings.TrimSpace(raw)
-	if u == "" || strings.Contains(u, "/devtools/browser/") {
-		return u
-	}
-	base := u
-	if !strings.Contains(base, "://") {
-		base = "http://" + base
-	}
-	base = strings.TrimSuffix(base, "/")
-	base = strings.Replace(base, "wss://", "https://", 1)
-	base = strings.Replace(base, "ws://", "http://", 1)
 
-	req, err := http.NewRequest(http.MethodGet, base+"/json/version", nil)
-	if err != nil {
-		return u
-	}
-	resp, err := (&http.Client{Timeout: 5 * time.Second}).Do(req)
-	if err != nil {
-		return u
-	}
-	defer resp.Body.Close()
-
-	var v struct {
-		WebSocketDebuggerURL string `json:"webSocketDebuggerUrl"`
-	}
-	if err := json.NewDecoder(resp.Body).Decode(&v); err != nil || v.WebSocketDebuggerURL == "" {
-		return u
-	}
-	return v.WebSocketDebuggerURL
-}
-
-func connectRodBrowser(ctx context.Context, controlURL string) (*rod.Browser, error) {
-	transport, err := cdp.StartWithURL(ctx, controlURL, nil)
-	if err != nil {
-		return nil, err
-	}
-	// Supplying a client skips Rod's own connection step; clear its default URL
-	// so Connect initializes events without trying to open a second transport.
-	client := rod.New().ControlURL("").Client(&requestContextCDPClient{CDPClient: transport})
-	if err := client.Connect(); err != nil {
-		return nil, err
-	}
-	return client, nil
-}
 
 func (b *CDPBrowser) connect(ctx context.Context) error {
 	b.mu.Lock()
@@ -439,39 +324,6 @@ func (b *CDPBrowser) SendCDP(ctx context.Context, tab contracts.Tab, method stri
 
 // Close releases isolated contexts created by this driver. It shuts down Chrome
 // only when this process launched it; an attached user's browser stays open.
-func (b *CDPBrowser) Close(ctx context.Context) error {
-	b.mu.Lock()
-	client := b.client
-	launched := b.mode == "launch"
-	tabs := append([]*CDPTab(nil), b.tabs...)
-	b.client, b.tabs, b.current = nil, nil, nil
-	b.mu.Unlock()
-
-	for _, tab := range tabs {
-		if tab.isolated {
-			_ = tab.Close(ctx)
-		} else {
-			tab.cancelLatePopupWatch()
-		}
-	}
-	if client != nil && launched {
-		// Graceful first: this is what lets Chrome write its profile out.
-		_ = client.Close()
-	}
-	if b.launcher != nil {
-		// Then make sure it is actually gone. rod's Browser.Close only disposes a
-		// browser context when one exists, so on its own it left the browser
-		// running — measured: 16 chrome processes while the daemon ran, 15 still
-		// alive after it exited. A profile only persists if the browser that owns
-		// it is allowed to finish.
-		//
-		// Kill, not Cleanup: Cleanup also deletes the user-data-dir, which is
-		// exactly what a persistent profile exists to keep.
-		b.launcher.Kill()
-		b.launcher = nil
-	}
-	return nil
-}
 
 // ---- Tab ----
 
@@ -491,18 +343,6 @@ func (t *CDPTab) WaitLoad(ctx context.Context, timeout time.Duration) error {
 	return nil
 }
 
-func newIsolatedBrowserContext(browser *rod.Browser) (*rod.Browser, error) {
-	result, err := (proto.TargetCreateBrowserContext{DisposeOnDetach: true}).Call(browser)
-	if err != nil {
-		return nil, err
-	}
-	if result == nil || result.BrowserContextID == "" {
-		return nil, fmt.Errorf("browser returned an empty isolated context id")
-	}
-	contextBrowser := *browser
-	contextBrowser.BrowserContextID = result.BrowserContextID
-	return &contextBrowser, nil
-}
 
 
 
@@ -698,34 +538,6 @@ func (t *CDPTab) Title(ctx context.Context) (string, error) {
 	return info.Title, nil
 }
 
-func (t *CDPTab) Close(ctx context.Context) error {
-	var page *rod.Page
-	var contextBrowser *rod.Browser
-	if t.browser != nil {
-		t.browser.mu.Lock()
-		page = t.Page
-		contextBrowser = t.contextBrowser
-		t.Page = nil
-		t.fallbackPage = nil
-		t.contextBrowser = nil
-		t.closed = true
-		t.browser.mu.Unlock()
-	} else {
-		page = t.Page
-		t.Page = nil
-	}
-	t.cancelLatePopupWatch()
-	var closeErr error
-	if page != nil {
-		closeErr = page.Close()
-	}
-	if contextBrowser != nil {
-		if err := contextBrowser.Close(); closeErr == nil {
-			closeErr = err
-		}
-	}
-	return closeErr
-}
 
 // Back navigates to the previous page in history.
 func (t *CDPTab) Back(ctx context.Context) error {
@@ -1254,18 +1066,7 @@ const (
 // the driver. It is the only place rod.Element crosses into an action callback, and
 // it is one line per method on purpose - anything clever here would be somewhere for
 // a driver detail to leak.
-type actable struct {
-	el     *rod.Element
-	frames []string
-}
 
-func actionFrames(identifier string) []string {
-	path, ok := contracts.DecodeDeep(identifier)
-	if !ok || len(path.Frames) == 0 {
-		return nil
-	}
-	return append([]string(nil), path.Frames...)
-}
 
 func (a actable) ScrollIntoView(ctx context.Context) error {
 	return a.el.Context(ctx).ScrollIntoView()
@@ -1314,58 +1115,12 @@ func (a actable) EvalBool(ctx context.Context, js string) (bool, error) {
 func (a actable) WaitVisible(ctx context.Context) error { return a.el.Context(ctx).WaitVisible() }
 func (a actable) WaitEnabled(ctx context.Context) error { return a.el.Context(ctx).WaitEnabled() }
 
-func (t *CDPTab) Act(ctx context.Context, identifier string, fn func(contracts.Actable) error) error {
-	return retry(ctx, actionAttempts, func() error {
-		// Bound each attempt hard, at the one place every action passes through.
-		// An element resolved through the deep path comes from a context-bound
-		// page and does NOT inherit the page timeout, so rod would otherwise wait
-		// forever — precisely the hang the bounded waits exist to prevent. The
-		// context bounds it even if a rod call ignores its own timeout.
-		actx, cancel := context.WithTimeout(ctx, defaultActionTimeout)
-		defer cancel()
-
-		if err := t.Ensure(actx); err != nil {
-			return err
-		}
-		el, err := t.resolveRod(actx, identifier)
-		if err != nil {
-			return err
-		}
-		frames := actionFrames(identifier)
-		if err := t.scrollFramePathIntoView(actx, frames); err != nil {
-			return err
-		}
-		el = el.Timeout(defaultActionTimeout)
-		if err := t.waitActionable(el); err != nil {
-			return err
-		}
-		return fn(actable{el: el, frames: frames})
-	})
-}
 
 // ActLight runs fn against an element without the actionability ladder. Hovering
 // and dragging need the element to exist and to be reachable; they do not need
 // it to be enabled, settled and uncovered the way a click does. Waiting for all
 // of that before moving a pointer is latency bought with nothing — and hover was
 // paying it on every call.
-func (t *CDPTab) ActLight(ctx context.Context, identifier string, fn func(contracts.Actable) error) error {
-	return retry(ctx, actionAttempts, func() error {
-		actx, cancel := context.WithTimeout(ctx, defaultActionTimeout)
-		defer cancel()
-		if err := t.Ensure(actx); err != nil {
-			return err
-		}
-		el, err := t.resolveRod(actx, identifier)
-		if err != nil {
-			return err
-		}
-		frames := actionFrames(identifier)
-		if err := t.scrollFramePathIntoView(actx, frames); err != nil {
-			return err
-		}
-		return fn(actable{el: el.Timeout(defaultActionTimeout), frames: frames})
-	})
-}
 
 // waitActionable applies the non-pointer preconditions shared by actions: the
 // element must be visible, enabled, and no longer moving. Hit-testing belongs in
@@ -1375,10 +1130,6 @@ func (t *CDPTab) ActLight(ctx context.Context, identifier string, fn func(contra
 // A retry cannot fix it — a disabled button is still disabled 150 ms later — so
 // it is reported at once with the stage that failed, and the caller learns why
 // instead of paying for a second full wait.
-type actionabilityError struct {
-	stage  string
-	detail string
-}
 
 func (e *actionabilityError) Error() string {
 	if e.detail == "" {
@@ -1387,34 +1138,9 @@ func (e *actionabilityError) Error() string {
 	return "the control is " + e.stage + ", so it was not acted on: " + e.detail
 }
 
-func (t *CDPTab) waitActionable(el *rod.Element) error {
-	if err := el.WaitVisible(); err != nil {
-		return &actionabilityError{stage: "not visible", detail: shortErr(err)}
-	}
-	if err := el.WaitEnabled(); err != nil {
-		return &actionabilityError{stage: "disabled", detail: shortErr(err)}
-	}
-	if err := el.WaitStable(50 * time.Millisecond); err != nil {
-		return &actionabilityError{stage: "still moving", detail: shortErr(err)}
-	}
-	return nil
-}
 
 // shortErr keeps one line of a driver error. The full text names rod internals
 // and costs tokens without telling the caller anything it can act on.
-func shortErr(err error) string {
-	if err == nil {
-		return ""
-	}
-	msg := err.Error()
-	if i := strings.IndexByte(msg, '\n'); i > 0 {
-		msg = msg[:i]
-	}
-	if len(msg) > 160 {
-		msg = msg[:160] + "..."
-	}
-	return msg
-}
 
 // retry runs fn up to attempts times with linear backoff, returning the last
 // error. It is the mechanical part of the resilience layer: a bounded policy,
@@ -1428,38 +1154,6 @@ func (e *coveredError) Error() string {
 	return fmt.Sprintf("not clicked: %s covers it at the click point — dismiss it, or target that element instead", e.what)
 }
 
-func retry(ctx context.Context, attempts int, fn func() error) error {
-	op := func() (struct{}, error) {
-		err := fn()
-		var ce *coveredError
-		if errors.As(err, &ce) {
-			// Retrying cannot uncover it, so stop now rather than spend the budget.
-			return struct{}{}, backoff.Permanent(err)
-		}
-		var ae *actionabilityError
-		if errors.As(err, &ae) {
-			// The control is there and cannot be used yet: say so once.
-			return struct{}{}, backoff.Permanent(err)
-		}
-		return struct{}{}, err
-	}
-	b := backoff.NewExponentialBackOff()
-	b.InitialInterval = 150 * time.Millisecond
-	_, err := backoff.Retry(ctx, op, backoff.WithBackOff(b), backoff.WithMaxTries(uint(attempts)))
-	if err == nil {
-		return nil
-	}
-	var ce *coveredError
-	if errors.As(err, &ce) {
-		return err
-	}
-	var ae *actionabilityError
-	if errors.As(err, &ae) {
-		// One attempt by design: the reason is the answer, not the attempt count.
-		return err
-	}
-	return fmt.Errorf("after %d attempts: %w", attempts, err)
-}
 
 // ResolveElement turns a stored handle identifier into a rod element. Handles:
 //
@@ -1473,29 +1167,7 @@ func retry(ctx context.Context, attempts int, fn func() error) error {
 // plugin may hold. resolveRod is the same lookup, unexported, for the driver's own
 // use: Act and ActLight need the rod element because they call driver methods on it
 // that a plugin has no business seeing.
-func (t *CDPTab) ResolveElement(ctx context.Context, identifier string) (contracts.Actable, error) {
-	el, err := t.resolveRod(ctx, identifier)
-	if err != nil {
-		return nil, err
-	}
-	return actable{el: el, frames: actionFrames(identifier)}, nil
-}
 
-func (t *CDPTab) resolveRod(ctx context.Context, identifier string) (*rod.Element, error) {
-	switch {
-	case strings.HasPrefix(identifier, "/"):
-		return t.Page.ElementX(identifier)
-	case strings.HasPrefix(identifier, "ax:"):
-		role, name, nth := splitAX(identifier)
-		return t.findByRoleName(ctx, role, name, nth)
-	case strings.HasPrefix(identifier, contracts.DeepPrefix):
-		return t.resolveDeep(ctx, identifier)
-	default:
-		// Any other identifier is a CSS selector. It used to be a PinchTab ref,
-		// which meant a handle only worked if an external service had produced it.
-		return t.Page.Element(identifier)
-	}
-}
 
 // scanFrameJS runs inside one frame and returns its interactive elements (with
 // shadow paths) and the CSS selectors of the iframes it contains, so the caller
@@ -1663,14 +1335,6 @@ func (t *CDPTab) DeepScan(ctx context.Context) (out []contracts.DeepElement, err
 // recoverFramePanic contains driver panics caused by an iframe disappearing
 // between discovery and evaluation. The parent page remains usable, so a lost
 // child frame should not take down the daemon or discard other frames.
-func recoverFramePanic(fn func() error) (err error) {
-	defer func() {
-		if p := recover(); p != nil {
-			err = fmt.Errorf("frame scan interrupted: %v", p)
-		}
-	}()
-	return fn()
-}
 
 func (t *CDPTab) scanFrame(ctx context.Context, page *rod.Page, frameSels []string, depth int, out *[]contracts.DeepElement) error {
 	if page == nil {
@@ -1739,53 +1403,6 @@ func (t *CDPTab) scanFrame(ctx context.Context, page *rod.Page, frameSels []stri
 // object id. Frames are descended at the CDP level (so cross-origin works),
 // then shadow roots are walked by script within the final frame. Because the
 // result is a real element, ordinary mouse and keyboard actions work on it.
-func (t *CDPTab) resolveDeep(ctx context.Context, identifier string) (*rod.Element, error) {
-	path, ok := contracts.DecodeDeep(identifier)
-	if !ok {
-		return nil, fmt.Errorf("bad deep locator")
-	}
-	cur := t.Page.Context(ctx)
-	for _, sel := range path.Frames {
-		ifr, err := cur.Element(sel)
-		if err != nil {
-			return nil, fmt.Errorf("frame %q not found: %w", sel, err)
-		}
-		child, err := ifr.Frame()
-		if err != nil {
-			return nil, err
-		}
-		cur = child.Context(ctx)
-	}
-	stepsJSON, err := json.Marshal(path.Steps)
-	if err != nil {
-		return nil, err
-	}
-	js := fmt.Sprintf(`() => {
-		let root = document;
-		const steps = %s;
-		for (const st of steps) {
-			const el = root.querySelector(st.s);
-			if (!el) return null;
-			if (st.t === 's') { root = el.shadowRoot; if (!root) return null; }
-			else { root = el; }
-		}
-		return root;
-	}`, string(stepsJSON))
-	res, err := cur.Evaluate(&rod.EvalOptions{JS: js, ByValue: false})
-	if err != nil {
-		return nil, err
-	}
-	if res == nil || res.ObjectID == "" {
-		return nil, fmt.Errorf("deep element not found")
-	}
-	el, err := cur.ElementFromObject(res)
-	if err != nil {
-		return nil, err
-	}
-	// Carry the action bound: this page was created from a context, not from the
-	// timed page, so without this the element has no timeout at all.
-	return el.Timeout(defaultActionTimeout), nil
-}
 
 func (t *CDPTab) scrollFramePathIntoView(ctx context.Context, frames []string) error {
 	cur := t.Page.Context(ctx)
@@ -1855,16 +1472,6 @@ func (t *CDPTab) toTopLevelPoint(ctx context.Context, frames []string, x, y floa
 // asJSFunc turns a bare JS expression into a function definition, because the
 // CDP evaluate path calls the script as a function (a bare expression would be
 // invoked as `(<expr>).apply(...)` and fail).
-func asJSFunc(js string) string {
-	c := strings.TrimSpace(js)
-	if c == "" {
-		return c
-	}
-	if isFunctionScript(c) {
-		return c
-	}
-	return "() => (" + c + ")"
-}
 
 // arrowParams matches a function's parameter list: "()", "(a, b)", "x", or "".
 var arrowParams = regexp.MustCompile(`^(\(\s*[\w$,\s]*\)|[\w$]*)?$`)
@@ -1878,34 +1485,6 @@ var arrowParams = regexp.MustCompile(`^(\(\s*[\w$,\s]*\)|[\w$]*)?$`)
 // made rod call .apply on something that is not callable. So the arrow is only
 // taken as a function when the text before it is a parameter list, and a
 // parenthesised function must close at the very end.
-func isFunctionScript(c string) bool {
-	if strings.HasPrefix(c, "function") || strings.HasPrefix(c, "async function") {
-		return true
-	}
-	// An async arrow, "async () => ..." or "async x => ...": judge what follows.
-	if strings.HasPrefix(c, "async ") || strings.HasPrefix(c, "async(") {
-		if rest := strings.TrimSpace(strings.TrimPrefix(c, "async")); rest != "" && isFunctionScript(rest) {
-			return true
-		}
-	}
-	// A top-level arrow: everything before the first "=>" must be a parameter
-	// list, never a call or a member access.
-	if i := strings.Index(c, "=>"); i >= 0 && arrowParams.MatchString(strings.TrimSpace(c[:i])) {
-		return true
-	}
-	// A parenthesised function expression, "(() => {...})". An IIFE has "()"
-	// after the closing paren and is an expression, so it gets wrapped.
-	if strings.HasPrefix(c, "(") {
-		end := matchingParen(c, 0)
-		if end != len(c)-1 {
-			return false
-		}
-		// Parentheses alone do not make an expression callable: ({key: value}) is
-		// an object expression and must be wrapped before the CDP call path.
-		return isFunctionScript(strings.TrimSpace(c[1:end]))
-	}
-	return false
-}
 
 // Call runs one CDP method on the page, bounded by the action timeout.
 func (t *CDPTab) Call(ctx context.Context, method string, params any) (json.RawMessage, error) {
@@ -2378,42 +1957,10 @@ func (t *CDPTab) clickPoint(el *rod.Element) (kind string, x, y float64, occlude
 // matchingParen returns the index of the ")" closing the "(" at start, or -1.
 // Parentheses inside string literals are not accounted for; that is acceptable
 // because this is only consulted for scripts that begin with "(".
-func matchingParen(s string, start int) int {
-	depth := 0
-	for i := start; i < len(s); i++ {
-		switch s[i] {
-		case '(':
-			depth++
-		case ')':
-			depth--
-			if depth == 0 {
-				return i
-			}
-		}
-	}
-	return -1
-}
 
 // splitAX parses "ax:role|name", with an optional "#n" for the nth element of
 // that role and name. Two buttons both called "Submit" are different elements,
 // and must be addressable separately or the caller cannot help but misclick.
-func splitAX(id string) (role, name string, nth int) {
-	body := strings.TrimPrefix(id, "ax:")
-	nth = 1
-	if i := strings.LastIndex(body, "#"); i >= 0 {
-		if n, err := strconv.Atoi(body[i+1:]); err == nil {
-			nth = n
-			body = body[:i]
-		}
-	}
-	if nth < 1 {
-		nth = 1
-	}
-	if i := strings.Index(body, "|"); i >= 0 {
-		return body[:i], body[i+1:], nth
-	}
-	return body, "", nth
-}
 
 // findByRoleName resolves an element from the role and name the accessibility tree
 // reported. It uses Chrome's AX tree first so lookup follows the browser's actual
@@ -2429,102 +1976,6 @@ func splitAX(id string) (role, name string, nth int) {
 // attribute, because a CSS selector cannot reach into a shadow root either. The
 // first half of that mistake found nothing; the second half would have found the
 // wrong thing.
-func (t *CDPTab) findByRoleName(ctx context.Context, role, name string, nth int) (*rod.Element, error) {
-	if el, err := t.findByAccessibilityRoleName(ctx, role, name, nth); err == nil {
-		return el.Timeout(defaultActionTimeout), nil
-	}
-
-	js := fmt.Sprintf(`() => {
-			const wantRole = %q, rawWantName = %q, wantNth = %d;
-			const norm = s => (s || '').trim().replace(/\s+/g, ' ');
-			const inputType = el => typeof el.type === 'string' ? el.type.toLowerCase() : '';
-			const wantName = norm(rawWantName);
-			const all = [];
-		const walk = (root) => {
-			for (const el of root.querySelectorAll('*')) {
-				all.push(el);
-				if (el.shadowRoot) walk(el.shadowRoot);
-			}
-		};
-		walk(document);
-
-		const text = el => norm(el && (el.innerText || el.textContent || ''));
-		const nameOf = el => {
-			const labelledBy = el.getAttribute('aria-labelledby');
-			if (labelledBy) {
-				const label = labelledBy.split(/\s+/).map(id => text(document.getElementById(id))).filter(Boolean).join(' ');
-				if (norm(label)) return norm(label);
-			}
-			const aria = norm(el.getAttribute('aria-label'));
-			if (aria) return aria;
-			if (el.labels && el.labels.length) {
-				const label = [...el.labels].map(text).filter(Boolean).join(' ');
-				if (norm(label)) return norm(label);
-			}
-				const tag = el.tagName.toLowerCase(), type = inputType(el);
-				if (tag === 'a' && roleOf(el) === 'link') {
-					const heading = el.querySelector('h1,h2,h3,h4,h5,h6');
-				const title = norm(heading && (heading.innerText || heading.textContent || ''));
-				const full = text(el);
-				if (title && full.length > title.length + 32 && full.includes(title)) return title;
-			}
-			if (tag === 'img' || (tag === 'input' && type === 'image')) {
-				const alt = norm(el.getAttribute('alt'));
-				if (alt) return alt;
-			}
-			const title = norm(el.getAttribute('title'));
-			if (title) return title;
-			const placeholder = norm(el.getAttribute('placeholder'));
-			if (placeholder) return placeholder;
-			if (tag === 'input' && ['button','submit','reset'].includes(type) && norm(el.value)) return norm(el.value);
-			return norm(text(el) || el.value || '');
-		};
-		const roleOf = el => {
-			const explicit = (el.getAttribute('role') || '').trim().split(/\s+/)[0];
-			if (explicit) return explicit;
-				const tag = el.tagName.toLowerCase(), type = inputType(el);
-				if (tag === 'a' && el.hasAttribute('href')) return 'link';
-				if (tag === 'button' || tag === 'summary') return 'button';
-			if (tag === 'textarea') return 'textbox';
-			if (tag === 'select') return el.multiple ? 'listbox' : 'combobox';
-			if (tag === 'option') return 'option';
-			if (tag === 'input') {
-				if (type === 'checkbox') return 'checkbox';
-				if (type === 'radio') return 'radio';
-				if (type === 'range') return 'slider';
-				if (type === 'button' || type === 'submit' || type === 'reset' || type === 'image') return 'button';
-				if (type === 'search') return 'searchbox';
-				if (type === 'number') return 'spinbutton';
-				if (type !== 'hidden' && type !== 'file') return 'textbox';
-			}
-			return tag;
-		};
-		const visible = el => {
-			if (el.hidden) return false;
-			const s = getComputedStyle(el), r = el.getBoundingClientRect();
-			return s.display !== 'none' && s.visibility !== 'hidden' && r.width > 0 && r.height > 0;
-		};
-		// AX names may come from associated labels, aria-labelledby, image alt text,
-		// or normalized whitespace; textContent alone misses all four cases.
-		const named = all.filter(el => visible(el) && nameOf(el) === wantName);
-		const hits = named.filter(el => wantRole === '*' || roleOf(el) === wantRole);
-		return hits[wantNth - 1] || null;
-	}`, role, name, nth)
-
-	page := t.Page.Context(ctx)
-	res, err := page.Evaluate(&rod.EvalOptions{JS: js, ByValue: false})
-	if err != nil {
-		return nil, err
-	}
-	if res == nil || res.ObjectID == "" {
-		return nil, fmt.Errorf("no element with role=%q name=%q", role, name)
-	}
-	el, err := page.ElementFromObject(res)
-	if err != nil {
-		return nil, err
-	}
-	return el.Timeout(defaultActionTimeout), nil
-}
 
 // findByAccessibilityRoleName resolves the same role/name pair that mapping
 // exposed, using Chrome's own computed accessible name instead of recomputing it
@@ -2572,20 +2023,6 @@ func (t *CDPTab) findByAccessibilityRoleName(ctx context.Context, role, name str
 }
 
 // cdpHostPort extracts host:port from a ws:// or http:// CDP URL.
-func cdpHostPort(raw string) (string, bool) {
-	for _, scheme := range []string{"ws://", "wss://", "http://", "https://"} {
-		if len(raw) > len(scheme) && raw[:len(scheme)] == scheme {
-			rest := raw[len(scheme):]
-			for i := 0; i < len(rest); i++ {
-				if rest[i] == '/' {
-					return rest[:i], true
-				}
-			}
-			return rest, true
-		}
-	}
-	return "", false
-}
 
 // blockJS looks for the two things a flow stops for: a code to scan, and a code
 // to type. Both are identified by what the page SAYS, not by a site-specific
