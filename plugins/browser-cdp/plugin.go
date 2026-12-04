@@ -18,12 +18,10 @@ import (
 
 var tabCounter int64
 
-
 // popupAttachContext exposes the operation context as a value for CDP calls,
 // while its cancellation tree remains rooted in the long-lived browser context.
 // Rod uses the same Browser context both for an attach request and for the Page
 // it constructs, so passing a deadline context directly would poison that Page.
-
 func (c *popupAttachContext) Value(key any) any {
 	if _, ok := key.(popupAttachContextKey); ok {
 		c.mu.RLock()
@@ -33,8 +31,6 @@ func (c *popupAttachContext) Value(key any) any {
 	return c.Context.Value(key)
 }
 
-
-
 func (c *requestContextCDPClient) Call(ctx context.Context, sessionID, method string, params interface{}) ([]byte, error) {
 	if request, ok := ctx.Value(popupAttachContextKey{}).(context.Context); ok && request != nil {
 		ctx = request
@@ -42,32 +38,7 @@ func (c *requestContextCDPClient) Call(ctx context.Context, sessionID, method st
 	return c.CDPClient.Call(ctx, sessionID, method, params)
 }
 
-// CDPBrowser implements contracts.Browser using go-rod over CDP. The
-// connection is established lazily on first use, so the process starts (and
-// serves tools/list) even before a browser is reachable.
-
-// CDPTab wraps rod.Page to implement contracts.Tab. Page is populated on
-// first use (see Ensure).
-
-// NewCDPBrowser creates a new CDPBrowser instance.
-
-// Launch records configuration. The connection is deferred, so startup never
-// depends on a browser being up.
-
-// connect establishes the CDP connection if it is not already open.
-
-// resolveControlURL turns a bare "ws://host:port" or "http://host:port" into the
-// browser's real DevTools WebSocket endpoint by asking it. A URL that already
-// carries the /devtools/browser/ path is returned untouched, and any failure
-// returns the input unchanged so the caller reports the URL it was actually given.
-
-// browserCandidates lists where a Chromium-family browser usually lives. Brave
-// counts: it is Chromium and speaks the same protocol, so a machine that has
-// Brave needs nothing installed.
-
 // findBrowser returns the first installed browser, or "" to let rod fetch one.
-
-
 
 func (b *CDPBrowser) connect(ctx context.Context) error {
 	b.mu.Lock()
@@ -157,93 +128,10 @@ func (b *CDPBrowser) connect(ctx context.Context) error {
 	return nil
 }
 
-// NewTab creates a lazily-initialised tab and makes it current.
-
-// NewIsolatedTab creates a tab in its own incognito browser context. HTTP
-// tenants use this so cookies and storage cannot cross tenant boundaries.
-
-
-// OpenTab is an alias for NewTab.
-
-// Tabs returns all open tabs.
-
-// CurrentTab returns the active tab.
-
-// SwitchTab makes the tab with the given id current.
-
-// CloseTab closes the tab with the given id.
-
-// SendCDP is intentionally not implemented at this layer; use the high-level
-// Browser/Tab API or go-rod directly.
-
-// GetCookies returns all cookies visible to the browser.
-
-// SetCookies applies cookies to the browser.
-
-// Close releases isolated contexts created by this driver. It shuts down Chrome
-// only when this process launched it; an attached user's browser stays open.
-
-// ---- Tab ----
-
-// Ensure connects (if needed) and opens the page on first use.
-// WaitIdle blocks until the page has stopped loading and settled, and WaitLoad until
-// it has finished loading. Both exist so a caller can wait for a page without holding
-// the driver's page type, and both treat a timeout as settled rather than failed: a
-// real page keeps loading forever, and the document arriving is what was wanted.
-
-
-
-
-
-
-
-
-
-
-
 // LatePopupPending reports whether the bounded watcher is still checking for a
 // window opened asynchronously by the last click.
 
-
 func (t *CDPTab) ID() string { return t.id }
-
-// Navigate navigates to the given URL.
-
-// URL returns the current page URL.
-
-
-
-// Close closes the tab.
-// CallCDP runs one raw CDP command. It is the narrow capability the mapper needs
-// beyond contracts.Tab — a snapshot or an AX tree is a command, not a page verb —
-// and it is what lets the same mapper drive a launched browser and the one the
-// person already has open.
-
-// NativeMarkdown asks the browser engine to render the page as Markdown (CDP's
-// LP domain). It lives on the driver because it is a driver capability, not
-// something every driver has; the mapper asks for it through an optional
-// interface and falls back to rendered text when it is absent.
-
-// Title is the document title, from the page rod already holds.
-
-
-// Back navigates to the previous page in history.
-
-// Forward navigates to the next page in history.
-
-// Reload reloads the current page.
-
-// WaitFor blocks until `condition` (a JS expression) is truthy or the timeout
-// elapses.
-
-// Screenshot captures the page as PNG bytes (the whole page if fullPage).
-
-// --- visual grounding -------------------------------------------------------
-//
-// The outline carries what structure can say; an image carries what it cannot —
-// canvas, maps, charts, and where things sit relative to each other. This draws
-// the same handles the outline uses over the picture, so a vision model and the
-// text description name the same elements.
 
 // digitGlyphs is a 3x5 bitmap font, enough for the numeric handles this draws.
 // A font package would add weight to a binary whose whole point is that it is one
@@ -262,19 +150,6 @@ var digitGlyphs = map[rune][5]uint8{
 	'-': {0b000, 0b000, 0b111, 0b000, 0b000},
 	'?': {0b111, 0b001, 0b011, 0b000, 0b010},
 }
-
-
-
-
-
-// See captures the page with each named element outlined and labelled.
-
-
-// PDF renders the page to PDF bytes.
-// Emulate overrides device metrics, locale, geolocation, colour scheme and
-// network state over CDP. Zero values leave that override untouched.
-// jsonLiteral renders a Go string as a JSON string literal, so it can be embedded
-// in a script without a quote or a newline in it breaking out.
 
 // webmcpProbe finds the tool list, whichever shape the page implements.
 //
@@ -372,36 +247,6 @@ func (t *CDPTab) BlockURLs(ctx context.Context, patterns []string) error {
 	return proto.NetworkSetBlockedURLs{Urls: patterns}.Call(t.Page)
 }
 
-// Console returns the console messages captured so far.
-
-// Network returns the network requests observed so far.
-
-// Dialogs returns the JavaScript dialogs seen so far.
-
-// ClearEvents empties the console, network and dialog buffers.
-
-// applyUserAgent overrides the user agent over CDP, which works in attach mode
-// too (a launch flag would not).
-//
-// It sets the language and the client hints as well, and that is the part that
-// matters. Overriding the user-agent string alone leaves Sec-CH-UA still
-// advertising HeadlessChrome and Accept-Language still absent — and header-level
-// signals alone accounted for 75% of the blocks a headless Chromium met in a
-// 2026 measurement study of ten thousand sites. A server that reads the headers
-// otherwise sees a browser claiming to be Chrome in one field and admitting
-// something else in the next, which is a louder signal than either alone.
-
-// startWatchers subscribes to console, network and dialog events, so the
-// framework records what the page does — and so a blocking dialog is
-// auto-dismissed rather than hanging the run.
-
-
-
-
-// remoteObjectText renders a console argument to text.
-
-// appendCappedConsole appends and trims the buffer to max (0 = unbounded).
-
 // appendCappedNetwork appends and trims the buffer to max (0 = unbounded).
 
 const (
@@ -431,24 +276,6 @@ const (
 	actionAttempts = 1
 )
 
-// Act resolves a handle identifier, waits until the element is actionable, and
-// runs fn. On failure it re-resolves and retries: a page that re-renders between
-// Map and Click is the common failure, and re-resolution is the fix. Carrying
-// this is the framework's job, not the caller's (Articles VII and XIII).
-// actable wraps the driver's element so a plugin can act on a page without importing
-// the driver. It is the only place rod.Element crosses into an action callback, and
-// it is one line per method on purpose - anything clever here would be somewhere for
-// a driver detail to leak.
-
-
-
-
-// ActLight runs fn against an element without the actionability ladder. Hovering
-// and dragging need the element to exist and to be reachable; they do not need
-// it to be enabled, settled and uncovered the way a click does. Waiting for all
-// of that before moving a pointer is latency bought with nothing — and hover was
-// paying it on every call.
-
 // waitActionable applies the non-pointer preconditions shared by actions: the
 // element must be visible, enabled, and no longer moving. Hit-testing belongs in
 // ClickAt, after the click action has scrolled the element into view. Doing it
@@ -465,10 +292,6 @@ func (e *actionabilityError) Error() string {
 	return "the control is " + e.stage + ", so it was not acted on: " + e.detail
 }
 
-
-// shortErr keeps one line of a driver error. The full text names rod internals
-// and costs tokens without telling the caller anything it can act on.
-
 // retry runs fn up to attempts times with linear backoff, returning the last
 // error. It is the mechanical part of the resilience layer: a bounded policy,
 // not a decision about what to do (Article XIII).
@@ -479,21 +302,6 @@ func (e *actionabilityError) Error() string {
 func (e *coveredError) Error() string {
 	return fmt.Sprintf("not clicked: %s covers it at the click point — dismiss it, or target that element instead", e.what)
 }
-
-
-// ResolveElement turns a stored handle identifier into a rod element. Handles:
-//
-//	"/xpath..."    → XPath lookup
-//	"ax:role|name" → resolve by ARIA role + accessible name (re-resolves after
-//	                  a re-render, so it survives DOM churn)
-//	"deep:[...]"   → walk into iframes / shadow roots to the element
-//	"#css"         → any other identifier is a CSS selector
-//
-// ResolveElement returns the element in the contract's vocabulary, which is what a
-// plugin may hold. resolveRod is the same lookup, unexported, for the driver's own
-// use: Act and ActLight need the rod element because they call driver methods on it
-// that a plugin has no business seeing.
-
 
 // scanFrameJS runs inside one frame and returns its interactive elements (with
 // shadow paths) and the CSS selectors of the iframes it contains, so the caller
@@ -637,41 +445,8 @@ if (depth > 6 || els.length >= 2048) return;
 	return JSON.stringify({ els: els, frames: frames });
 }`
 
-// DeepScan returns every interactive element in the page - top document, open
-// shadow roots, and iframes including cross-origin ones - each with a path that
-// can be re-resolved.
-
-// recoverFramePanic contains driver panics caused by an iframe disappearing
-// between discovery and evaluation. The parent page remains usable, so a lost
-// child frame should not take down the daemon or discard other frames.
-
-
-// resolveDeep resolves a deep: locator into a real rod element via its CDP
-// object id. Frames are descended at the CDP level (so cross-origin works),
-// then shadow roots are walked by script within the final frame. Because the
-// result is a real element, ordinary mouse and keyboard actions work on it.
-
-
-// toTopLevelPoint maps a point in the final frame's viewport to the top-level
-// page's viewport. CDP mouse input is dispatched to the top-level target, while
-// getBoundingClientRect inside an iframe is local to that frame.
-
-// asJSFunc turns a bare JS expression into a function definition, because the
-// CDP evaluate path calls the script as a function (a bare expression would be
-// invoked as `(<expr>).apply(...)` and fail).
-
 // arrowParams matches a function's parameter list: "()", "(a, b)", "x", or "".
 var arrowParams = regexp.MustCompile(`^(\(\s*[\w$,\s]*\)|[\w$]*)?$`)
-
-// isFunctionScript reports whether the script is a function for rod to call,
-// rather than an expression to evaluate.
-//
-// The earlier rule — "contains =>, so it is a function" — was wrong in both
-// directions: an expression like Array.from(x).map(v => v) contains an arrow but
-// is not a function, and an IIFE like (() => {...})() is an expression too. Both
-// made rod call .apply on something that is not callable. So the arrow is only
-// taken as a function when the text before it is a parameter list, and a
-// parenthesised function must close at the very end.
 
 // Call runs one CDP method on the page, bounded by the action timeout.
 func (t *CDPTab) Call(ctx context.Context, method string, params any) (json.RawMessage, error) {
@@ -679,46 +454,6 @@ func (t *CDPTab) Call(ctx context.Context, method string, params any) (json.RawM
 	defer cancel()
 	return t.Page.Context(bctx).Call(bctx, string(t.Page.SessionID), method, params)
 }
-
-// NoteNavigation records where this tab was told to go. The navigate action drives
-// rod directly, so it has to tell the tab — and the tab needs to know, because a
-// PDF never becomes the page and leaves no other trace that we asked for one.
-
-// LastURL is where this tab was last told to navigate.
-
-// PageIDs returns target ids visible in this tab's browser context, so a caller
-// can notice its own popup without observing another tenant's pages.
-
-
-// FollowNewPage adopts a page that appeared since `before`, and returns its URL.
-//
-// A click that opens a new window otherwise strands the caller: the page exists,
-// but nothing points at it, so the next command acts on the old one and the flow
-// looks broken. Following it is what a person does.
-
-// WaitDownload arms the download catcher, runs trigger (normally a click), and
-// returns the file the page produced.
-//
-// A page that answers with a file instead of a page is otherwise a dead end: the
-// click appears to do nothing, because what it produced never became a page. This
-// is the shape of a receipt, a statement or an export — the shopping case.
-
-// sanitizeName reduces a page-supplied filename to something safe to write.
-
-// uniquePath avoids overwriting an earlier download of the same name.
-
-// coverOf reads the classification clickPoint appends to an occluder: "0" paint,
-// "1" a route to the same place, "2" a route somewhere else.
-
-// stripCover removes that classification, leaving what to tell the caller.
-
-// Hover moves the pointer over an element without pressing, and leaves it there.
-// A menu, a tooltip, a hover-only submenu and a nav that expands on hover all
-// need this: a click on the trigger either navigates away or does nothing.
-//
-// The pointer arrives in two small moves rather than one jump, because many menus
-// open on a mouseover that a single teleport does not produce, and a short pause
-// is left after each so the page can react before the caller looks again.
 
 // keyAliases maps the names a caller is likely to write to what a key event
 // needs. Only the keys that change what a page does are listed; anything else is
@@ -747,73 +482,6 @@ const (
 	modMeta  = 4
 	modShift = 8
 )
-
-
-
-// resolveKey turns a key name into the four fields a CDP key event needs.
-
-// Scroll moves the page by (dx, dy) pixels.
-//
-// Three ways to do it, tried in order, because "scroll" is not one thing. A
-// wheel event at a point is what a real scroll is, and it is the only one that
-// scrolls the container under the cursor rather than the document — so a page
-// with its own scroll pane behaves. A synthesised gesture covers an engine that
-// does not implement the wheel. The document's own scrollBy is the last resort:
-// it misses a nested container, but it is better than failing.
-
-// Keys presses a key or a chord: "Enter", "Escape", "Tab", "Control+A".
-//
-// A keyboard is not an optional nicety. A form that submits on Enter, a modal
-// dismissed with Escape, a list moved through with the arrow keys and a field
-// selected with Control+A are all unreachable without one, and no amount of
-// clicking substitutes for them.
-
-// Drag presses the pointer on an element and moves it by (dx, dy) before
-// releasing. Sliders, drag handles, sortable rows and drag-and-drop targets react
-// to a sequence of moves between a press and a release — a click is a press and a
-// release at one point, which they ignore.
-//
-// The move is dispatched in steps with a short pause between them, because a page
-// watching for a drag reads the intermediate points: one jump from start to end
-// is often discarded as a stray move rather than accepted as a drag.
-
-
-// ClickAt clicks the element at a point a click would actually land on. It
-// prefers the centre and falls back to an interior point, so a link whose centre
-// happens to sit under a sibling image still works.
-// ClickPoint dispatches pointer movement, press, and release at an absolute
-// viewport coordinate through the browser's input domain.
-
-
-// matchingParen returns the index of the ")" closing the "(" at start, or -1.
-// Parentheses inside string literals are not accounted for; that is acceptable
-// because this is only consulted for scripts that begin with "(".
-
-// splitAX parses "ax:role|name", with an optional "#n" for the nth element of
-// that role and name. Two buttons both called "Submit" are different elements,
-// and must be addressable separately or the caller cannot help but misclick.
-
-// findByRoleName resolves an element from the role and name the accessibility tree
-// reported. It uses Chrome's AX tree first so lookup follows the browser's actual
-// accessible-name computation, then falls back to DOM matching for mapper aliases.
-//
-// It walks the document INCLUDING shadow roots. document.querySelectorAll does not
-// pierce them, so an element inside a web component was invisible to this lookup —
-// which is why a whole class of modern sites could not be acted on. The same rules
-// now apply everywhere: a control is a control whether or not it lives inside a
-// component.
-//
-// It returns the element by reference rather than by re-selecting a marker
-// attribute, because a CSS selector cannot reach into a shadow root either. The
-// first half of that mistake found nothing; the second half would have found the
-// wrong thing.
-
-// findByAccessibilityRoleName resolves the same role/name pair that mapping
-// exposed, using Chrome's own computed accessible name instead of recomputing it
-// from DOM text. This matters for names composed from hidden labels, aria-hidden
-// descendants, and other browser-specific accessible-name rules.
-
-// cdpHostPort extracts host:port from a ws:// or http:// CDP URL.
 
 // blockJS looks for the two things a flow stops for: a code to scan, and a code
 // to type. Both are identified by what the page SAYS, not by a site-specific
@@ -905,13 +573,6 @@ func (t *CDPTab) FindBlock(ctx context.Context) (contracts.Block, error) {
 	return b, nil
 }
 
-// CropPNG captures one rectangle of the page, in CSS pixels.
-//
-// It is how a code gets out of the browser and into a person's hands. A login QR
-// is drawn for a phone's camera to read; nothing else can read it — not the
-// agent, not the accessibility tree, not the DOM, which holds only pixels. So
-// the honest move is to hand the picture over rather than pretend to decode it.
-
 // changeJS counts DOM mutations. It is how a caller can tell whether an action
 // changed anything without re-reading the page to find out.
 //
@@ -929,9 +590,6 @@ const changeJS = `(function () {
       .observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
   } catch (e) {}
 })();`
-
-// installChangeWatch arms the counter on the current document and on every
-// document after it, so the count is always available.
 
 // PageChanged reports whether the page has moved since the last call: its
 // document URL (excluding an in-page fragment) changed, or the DOM mutated.
