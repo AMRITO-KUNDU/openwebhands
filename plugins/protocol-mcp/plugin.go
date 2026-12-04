@@ -48,24 +48,6 @@ func (p *MCPProtocol) wsFor(ctx context.Context) contracts.Workspace {
 	if w, ok := ctx.Value(workspaceContextKey{}).(contracts.Workspace); ok && w != nil {
 		return w
 	}
-	if p.workspaces != nil {
-		// The tenant first. A browser belongs to the customer, not to one
-		// connection: keying by MCP session gave every reconnect a fresh blank
-		// browser, which is not what "my agent's browser" means, and it is why the
-		// live view showed nothing while an agent worked. The tenant reaches here
-		// from the bearer token, so every session of one customer shares one
-		// browser.
-		if id := contracts.ClientID(ctx); id != "" {
-			if w, err := p.workspaces.For(contracts.TenantWorkspaceKey(id)); err == nil {
-				return w
-			}
-		}
-		if id := sessionID(ctx); id != "" {
-			if w, err := p.workspaces.For(id); err == nil {
-				return w
-			}
-		}
-	}
 	return p.def
 }
 
@@ -205,11 +187,7 @@ func (p *MCPProtocol) buildServer() *mcp.Server {
 		wrapped := func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 			// Every tool call takes a short lease, so two calls cannot drive one tab
 			// at the same time.
-			owner := ""
-			if tenant := contracts.ClientID(ctx); tenant != "" {
-				owner = contracts.TenantWorkspaceKey(tenant)
-			}
-			release, err := contracts.BeginBrowserAction(owner)
+			release, err := contracts.BeginBrowserAction("")
 			if err != nil {
 				return nil, err
 			}

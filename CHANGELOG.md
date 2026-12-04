@@ -11,6 +11,15 @@ versions until 1.0.
 
 ### Removed
 
+- **The workspace pool, the tenant lease and the reaper.** One operator, one
+  browser, one tab set: `workspacePool`, `MaxWorkspaces`, the idle reaper,
+  `TenantWorkspaceKey`/`IsTenantWorkspaceKey` and the per-tenant pause state in
+  `contracts/control.go` are gone. What actually mattered — two tool calls must
+  not drive one tab at once — is now a mutex in `BeginBrowserAction`, with tests
+  for serialisation and for a double release.
+
+### Removed
+
 - **The CLI verbs, the socket daemon and `protocol-socket`.** Twenty-two verbs
   (`open`, `click`, `fill`, `pdf`, `totp`…) were a second interface to the same
   engine, reachable only through a daemon over a socket protocol nobody else

@@ -49,9 +49,9 @@ func TestLoadConfigRejectsInvalidIntegerEnvironment(t *testing.T) {
 	if err := os.WriteFile(path, []byte("mode: launch\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("OPENWEBHANDS_MAX_WORKSPACES", "20workers")
-	if _, err := loadConfig(path); err == nil || !strings.Contains(err.Error(), "MAX_WORKSPACES") {
-		t.Fatalf("loadConfig error = %v, want MAX_WORKSPACES parse error", err)
+	t.Setenv("METRICS_PORT", "20workers")
+	if _, err := loadConfig(path); err == nil || !strings.Contains(err.Error(), "METRICS_PORT") {
+		t.Fatalf("loadConfig error = %v, want METRICS_PORT parse error", err)
 	}
 }
 

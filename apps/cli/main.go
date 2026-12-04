@@ -10,8 +10,6 @@ import (
 	"os"
 	"strconv"
 	"strings"
-	"sync"
-	"time"
 
 	yaml "github.com/goccy/go-yaml"
 
@@ -48,8 +46,6 @@ type Config struct {
 	Extensions []string
 
 	// Deployment limits.
-	// MaxWorkspaces caps concurrent clients (0 = unlimited).
-	MaxWorkspaces int
 	// ExtensionAddr is the loopback address the browser extension dials.
 	ExtensionAddr string
 
@@ -74,7 +70,6 @@ func defaults() Config {
 		MetricsPort: 9090,
 		Mode:        "launch",
 
-		MaxWorkspaces: 50,
 	}
 }
 
@@ -90,7 +85,6 @@ type fileConfig struct {
 	Proxy         *string `yaml:"proxy"`
 	ProxyURL      *string `yaml:"proxy_url"`
 	UserAgent     *string `yaml:"user_agent"`
-	MaxWorkspaces *int    `yaml:"max_workspaces"`
 	Profile       *string `yaml:"profile"`
 	Record        *bool   `yaml:"record"`
 }
@@ -132,7 +126,6 @@ func (c *Config) applyFile(path string) error {
 	setStr(&c.Proxy, f.Proxy)
 	setStr(&c.Proxy, f.ProxyURL) // the key the shipped config.yaml actually uses
 	setStr(&c.UserAgent, f.UserAgent)
-	setInt(&c.MaxWorkspaces, f.MaxWorkspaces)
 	setStr(&c.Profile, f.Profile)
 	setBool(&c.Record, f.Record)
 	return nil
@@ -199,9 +192,6 @@ func (c *Config) applyEnv() error {
 	if v := os.Getenv("USER_AGENT"); v != "" {
 		c.UserAgent = v
 	}
-	if err := setInt("OPENWEBHANDS_MAX_WORKSPACES", contracts.Env("MAX_WORKSPACES"), &c.MaxWorkspaces); err != nil {
-		return err
-	}
 	return nil
 }
 
@@ -232,9 +222,6 @@ func validateConfig(cfg Config) error {
 	}
 	if cfg.MetricsPort < 0 || cfg.MetricsPort > 65535 {
 		return fmt.Errorf("metrics_port must be between 0 and 65535, got %d", cfg.MetricsPort)
-	}
-	if cfg.MaxWorkspaces < 0 {
-		return fmt.Errorf("max_workspaces must be zero or positive")
 	}
 	return nil
 }
@@ -319,9 +306,6 @@ func main() {
 }
 
 // newDispatcher wires the action plugins to a mapper's handle map.
-// workspaceIdleTimeout frees a client's tab after this much inactivity.
-const workspaceIdleTimeout = 30 * time.Minute
-
 // newDriver picks the browser behind the same contract. "extension" drives the
 // browser the person already has open, through the extension; anything else
 // launches or attaches over CDP.
@@ -356,123 +340,16 @@ func newDispatcher(m *mapper.ZeroDOMMapper) *dispatcher.Dispatcher {
 }
 
 // workspace is one client's isolated tab + mapper + dispatcher.
-type workspace struct {
-	tab        contracts.Tab
-	mapper     contracts.PageMapper
-	dispatcher contracts.ActionDispatcher
-	lastUsed   time.Time
-}
 
-func (w *workspace) Tab() contracts.Tab                     { return w.tab }
-func (w *workspace) SetTab(t contracts.Tab)                 { w.tab = t }
-func (w *workspace) Mapper() contracts.PageMapper           { return w.mapper }
-func (w *workspace) Dispatcher() contracts.ActionDispatcher { return w.dispatcher }
 
 // workspacePool builds one workspace per client id. HTTP tenant keys receive
 // isolated browser contexts; local MCP sessions keep default-profile tabs.
-type workspacePool struct {
-	browser     contracts.Browser
-	max         int
-	// extractor and pdfReader are shared by every workspace's mapper: both are
-	// stateless, and the same plugin instances are what the dependency carries.
-	extractor contracts.Extractor
-	pdfReader contracts.PDFReader
-	mu        sync.Mutex
-	byClient  map[string]*workspace
-}
-
-func newWorkspacePool(b contracts.Browser, max int, ext contracts.Extractor, pdf contracts.PDFReader) *workspacePool {
-	return &workspacePool{browser: b, max: max, extractor: ext, pdfReader: pdf, byClient: map[string]*workspace{}}
-}
-
-func (p *workspacePool) For(clientID string) (contracts.Workspace, error) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	if w, ok := p.byClient[clientID]; ok {
-		w.lastUsed = time.Now()
-		return w, nil
-	}
-	if p.max > 0 && len(p.byClient) >= p.max {
-		return nil, fmt.Errorf("workspace limit reached (%d) — release clients or raise OPENWEBHANDS_MAX_WORKSPACES", p.max)
-	}
-	var tab contracts.Tab
-	var err error
-	if contracts.IsTenantWorkspaceKey(clientID) {
-		// An isolated browser context is a CDP-driver capability. A driver that
-		// cannot create one gets a plain tab rather than failing the workspace.
-		if iso, ok := p.browser.(isolatedTabs); ok {
-			tab, err = iso.NewIsolatedTab(context.Background())
-		} else {
-			tab, err = p.browser.NewTab(context.Background())
-		}
-	} else {
-		tab, err = p.browser.NewTab(context.Background())
-	}
-	if err != nil {
-		return nil, err
-	}
-	m := mapper.NewZeroDOMMapper()
-	if p.extractor != nil {
-		m.SetExtractor(p.extractor)
-	}
-	if p.pdfReader != nil {
-		m.SetPDFReader(p.pdfReader)
-	}
-	w := &workspace{tab: tab, mapper: m, dispatcher: newDispatcher(m), lastUsed: time.Now()}
-	p.byClient[clientID] = w
-	return w, nil
-}
 
 // Release frees a client's workspace and closes its tab.
-func (p *workspacePool) Release(clientID string) {
-	p.mu.Lock()
-	w, ok := p.byClient[clientID]
-	delete(p.byClient, clientID)
-	p.mu.Unlock()
-	if ok {
-		p.closeWorkspace(w)
-	}
-}
-
 // Reap closes workspaces idle for longer than idleFor and returns how many it
 // released. Without it a long-running daemon leaks a tab and a mapper for every
 // client that ever connected — the failure that only shows up in production.
-func (p *workspacePool) Reap(idleFor time.Duration) int {
-	if idleFor <= 0 {
-		return 0
-	}
-	p.mu.Lock()
-	var stale []*workspace
-	now := time.Now()
-	for id, w := range p.byClient {
-		if now.Sub(w.lastUsed) > idleFor {
-			stale = append(stale, w)
-			delete(p.byClient, id)
-		}
-	}
-	p.mu.Unlock()
-	for _, w := range stale {
-		p.closeWorkspace(w)
-	}
-	return len(stale)
-}
-
 // Len reports how many workspaces are live.
-func (p *workspacePool) Len() int {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	return len(p.byClient)
-}
-
-func (p *workspacePool) closeWorkspace(w *workspace) {
-	if w == nil || w.tab == nil {
-		return
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	_ = p.browser.CloseTab(ctx, w.tab.ID())
-}
-
 // bootstrap builds the browser, mapper, dispatcher and the session/observer
 // plugins, returning the dependency set every protocol plugin consumes.
 func bootstrap(ctx context.Context, cfg Config) (kernel.Dependencies, *kernel.Registry, func()) {
@@ -491,7 +368,6 @@ func bootstrap(ctx context.Context, cfg Config) (kernel.Dependencies, *kernel.Re
 	}
 	recorderInst := record.New()
 
-	pool := newWorkspacePool(browserInst, cfg.MaxWorkspaces, nil, nil)
 	tab, err := browserInst.NewTab(ctx)
 	if err != nil {
 		log.Fatalf("failed to create tab: %v", err)
@@ -506,7 +382,6 @@ func bootstrap(ctx context.Context, cfg Config) (kernel.Dependencies, *kernel.Re
 		Dispatcher: dispatcher,
 		Tab:        tab,
 		Bus:        bus,
-		Workspaces: pool,
 	}
 
 	sess := &session.SessionState{}
@@ -526,24 +401,7 @@ func bootstrap(ctx context.Context, cfg Config) (kernel.Dependencies, *kernel.Re
 
 	// Reap idle workspaces: a long-running daemon must not leak a tab and a
 	// mapper for every client that ever connected.
-	reapCtx, stopReap := context.WithCancel(ctx)
-	go func() {
-		t := time.NewTicker(time.Minute)
-		defer t.Stop()
-		for {
-			select {
-			case <-reapCtx.Done():
-				return
-			case <-t.C:
-				if n := pool.Reap(workspaceIdleTimeout); n > 0 {
-					log.Printf("released %d idle workspace(s); %d live", n, pool.Len())
-				}
-			}
-		}
-	}()
-
 	cleanup := func() {
-		stopReap()
 		reg.Stop(ctx)
 		_ = browserInst.Close(ctx)
 	}

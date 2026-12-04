@@ -191,31 +191,6 @@ func (p *MCPProtocol) contextMiddleware(next mcp.MethodHandler) mcp.MethodHandle
 				}
 			}
 		}
-		if method == "tools/call" {
-			tenant := contracts.ClientID(ctx)
-			if tenant != "" && p.workspaces == nil {
-				return nil, fmt.Errorf("workspace unavailable: tenant workspace pool is not configured")
-			}
-			if p.workspaces == nil {
-				return next(ctx, method, req)
-			}
-			id := ""
-			if tenant != "" {
-				id = contracts.TenantWorkspaceKey(tenant)
-			} else {
-				id = sessionID(ctx)
-			}
-			if id != "" {
-				workspace, err := p.workspaces.For(id)
-				if err != nil {
-					return nil, fmt.Errorf("workspace unavailable: %w", err)
-				}
-				if workspace == nil {
-					return nil, fmt.Errorf("workspace unavailable: workspace pool returned nil")
-				}
-				ctx = context.WithValue(ctx, workspaceContextKey{}, workspace)
-			}
-		}
 		return next(ctx, method, req)
 	}
 }

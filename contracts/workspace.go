@@ -2,7 +2,6 @@ package contracts
 
 import (
 	"context"
-	"strings"
 )
 
 // Workspace is one client's isolated slice of the browser: its own tab, its own
@@ -24,15 +23,6 @@ type WorkspacePool interface {
 	For(clientID string) (Workspace, error)
 	Release(clientID string)
 }
-
-const tenantWorkspacePrefix = "http-tenant:"
-
-// TenantWorkspaceKey separates authenticated HTTP tenant workspaces from local
-// MCP-session workspaces that use the same pool.
-func TenantWorkspaceKey(tenantID string) string { return tenantWorkspacePrefix + tenantID }
-
-// IsTenantWorkspaceKey reports whether key was produced for an HTTP tenant.
-func IsTenantWorkspaceKey(key string) bool { return strings.HasPrefix(key, tenantWorkspacePrefix) }
 
 // staticWorkspace is a fixed tab/mapper/dispatcher triple, used as the default
 // when a client has no identity of its own.
