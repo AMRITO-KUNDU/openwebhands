@@ -11,9 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/go-rod/rod"
 	"openwebhands/contracts"
-	browser "openwebhands/plugins/browser-cdp"
 )
 
 // interactiveRoles defines which element roles/tags are considered interactive.
@@ -309,114 +307,58 @@ func (m *ZeroDOMMapper) reset() {
 	m.axSeen = map[string]int{}
 }
 
-// Map gets the interactive elements of the page for delta comparison.
+// Map is the page as a flat list of interactive elements, for delta comparison.
 //
-// There is one way to read a page here and it is the one the agent uses: the
-// browser's own accessibility and DOM over CDP. An earlier version preferred an
-// external "PinchTab" service when one was configured, which sent page structure
-// off the machine and gave the same page two different shapes depending on a
-// config string. A local tool has one source of truth.
+// It is a projection of the same scan Look uses, not a second traversal: one
+// driver call (DeepScan) answers both, and a handle from either means the same
+// thing. Before this it walked the page a second time through rod, which meant
+// two ways to describe one page and a driver the mapper could not be swapped
+// away from.
 func (m *ZeroDOMMapper) Map(ctx context.Context, tab contracts.Tab) (contracts.PageState, error) {
-	cdpTab, ok := tab.(*browser.CDPTab)
-	if !ok {
-		return contracts.PageState{}, fmt.Errorf("tab is not a CDPTab")
-	}
-	if err := cdpTab.Ensure(ctx); err != nil {
-		return contracts.PageState{}, err
-	}
-	if u, err := cdpTab.URL(ctx); err == nil {
-		m.syncPage(u)
-	}
-
-	return m.mapWithRod(ctx, cdpTab)
-}
-
-// mapWithRod uses rod to extract elements as a fallback.
-func (m *ZeroDOMMapper) mapWithRod(ctx context.Context, cdpTab *browser.CDPTab) (contracts.PageState, error) {
 	m.reset()
-
-	url, err := cdpTab.URL(ctx)
+	if err := tab.Ensure(ctx); err != nil {
+		return contracts.PageState{}, err
+	}
+	url, err := tab.URL(ctx)
 	if err != nil {
 		return contracts.PageState{}, err
 	}
-	info, err := cdpTab.Page.Info()
+	m.syncPage(url)
+	title, _ := tab.Title(ctx)
+
+	deep, err := tab.DeepScan(ctx)
 	if err != nil {
 		return contracts.PageState{}, err
 	}
-	title := info.Title
 
-	elements, err := cdpTab.Page.Elements("*")
-	if err != nil {
-		return contracts.PageState{}, err
-	}
-
-	var contractElements []contracts.Element
-	for _, el := range elements {
-		node, err := el.Describe(0, true)
-		if err != nil {
+	elements := make([]contracts.Element, 0, len(deep))
+	seen := make(map[string]bool, len(deep))
+	for _, d := range deep {
+		// A repeated name is common (two "Edit" links in a list) and is kept:
+		// dropping duplicates here would silently remove reachable controls. The
+		// caller refuses ambiguity later, when it has a handle to check.
+		if d.Name == "" {
 			continue
 		}
-		role := strings.ToLower(node.NodeName)
-		tag := node.LocalName
-		if !interactiveRoles[role] && !interactiveRoles[tag] {
-			continue
+		ident := contracts.EncodeDeep(d.Path)
+		h := m.refFor(ident)
+		m.HandleMap[h] = ident
+		attrs := map[string]string{"deep": "true"}
+		if d.Context != "" {
+			attrs["context"] = d.Context
 		}
-		name := getElementName(el)
-		if name == "" {
-			continue
-		}
-		xpath, err := el.GetXPath(true)
-		if err != nil || xpath == "" {
-			continue
-		}
-		handleStr := m.refFor(name)
-		m.HandleMap[handleStr] = xpath
-
-		contractElements = append(contractElements, contracts.Element{
-			Handle: handleStr,
-			Role:   role,
-			Name:   name,
-			Value:  node.NodeValue,
-			Attrs:  map[string]string{"xpath": xpath},
+		seen[d.Name] = true
+		elements = append(elements, contracts.Element{
+			Handle: h, Role: d.Role, Name: d.Name, Attrs: attrs,
 		})
 	}
-
-	// Deep pass: elements inside shadow roots and iframes (cross-origin
-	// included), which a top-document query cannot reach.
-	seen := make(map[string]bool, len(contractElements))
-	for _, e := range contractElements {
-		seen[e.Name] = true
-	}
-	if deep, derr := cdpTab.DeepScan(ctx); derr == nil {
-		for _, d := range deep {
-			// Skip only what the primary pass already listed. Do NOT skip
-			// frequently absent, and discarding non-nested elements then hides
-			// every ordinary field on the page — a textarea a caller needs to
-			// fill becomes unreachable.
-			if seen[d.Name] {
-				continue
-			}
-			seen[d.Name] = true
-			ident := contracts.EncodeDeep(d.Path)
-			h := m.refFor(ident)
-			m.HandleMap[h] = ident
-			attrs := map[string]string{"deep": "true"}
-			if d.Context != "" {
-				attrs["context"] = d.Context
-			}
-			contractElements = append(contractElements, contracts.Element{
-				Handle: h, Role: d.Role, Name: d.Name, Attrs: attrs,
-			})
-		}
-	}
-
-	m.remember(contractElements)
+	m.remember(elements)
 
 	return contracts.PageState{
 		URL:      url,
 		Title:    title,
-		Elements: contractElements,
-		Tokens:   estimateTokens(contractElements),
+		Elements: elements,
+		Tokens:   estimateTokens(elements),
 	}, nil
 }
 
@@ -428,19 +370,6 @@ func estimateTokens(elements []contracts.Element) int {
 		sb.WriteString(fmt.Sprintf("[%s] %s '%s'\n", e.Handle, e.Role, e.Name))
 	}
 	return len(sb.String()) / 4
-}
-
-// getElementName extracts a human-readable name from an element.
-func getElementName(el *rod.Element) string {
-	for _, attr := range []string{"name", "aria-label", "placeholder", "value", "title"} {
-		if v, err := el.Attribute(attr); err == nil && v != nil && *v != "" {
-			return *v
-		}
-	}
-	if text, err := el.Text(); err == nil && strings.TrimSpace(text) != "" {
-		return text
-	}
-	return ""
 }
 
 // Read returns the page's readable text, capped at a token budget. This is what
