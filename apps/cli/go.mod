@@ -17,7 +17,6 @@ require (
 	openwebhands/plugins/mapper-zerodom v0.0.0
 	openwebhands/plugins/observer-audit v0.0.0
 	openwebhands/plugins/observer-events v0.0.0
-	openwebhands/plugins/observer-metrics v0.0.0
 	openwebhands/plugins/observer-network v0.0.0
 	openwebhands/plugins/protocol-mcp v0.0.0
 	openwebhands/plugins/protocol-socket v0.0.0
@@ -68,7 +67,6 @@ replace openwebhands/plugins/observer-audit => ../../plugins/observer-audit
 
 replace openwebhands/plugins/session-state => ../../plugins/session-state
 
-replace openwebhands/plugins/observer-metrics => ../../plugins/observer-metrics
 
 
 replace openwebhands/plugins/protocol-mcp => ../../plugins/protocol-mcp

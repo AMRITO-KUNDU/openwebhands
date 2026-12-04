@@ -16,7 +16,7 @@ func TestClickContextUsesOneBoundedOperationDeadline(t *testing.T) {
 		t.Fatal("click context has no deadline")
 	}
 	remaining := time.Until(deadline)
-	if remaining <= 14*time.Second || remaining > clickOperationTimeout {
+	if remaining <= clickOperationTimeout-500*time.Millisecond || remaining > clickOperationTimeout {
 		t.Fatalf("click budget = %s, want about %s", remaining, clickOperationTimeout)
 	}
 

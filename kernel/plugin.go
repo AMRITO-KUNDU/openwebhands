@@ -20,7 +20,6 @@ type Dependencies struct {
 	Browser    contracts.Browser
 	Mapper     contracts.PageMapper
 	Dispatcher contracts.ActionDispatcher
-	LLM        contracts.LLM
 	// Extractor turns a page's HTML into the content a person would read. It is a
 	// part: swap the plugin, and the mapper needs no change.
 	Extractor contracts.Extractor

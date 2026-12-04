@@ -2,7 +2,6 @@ package mcp
 
 import (
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -183,11 +182,6 @@ var coreTools = map[string]bool{
 	"browser_ask": true,
 }
 
-func init() {
-	coreTools["browser_pause"] = true
-	coreTools["browser_resume"] = true
-}
-
 // allToolsEnabled reports whether the full surface was asked for.
 func allToolsEnabled() bool {
 	v := strings.ToLower(strings.TrimSpace(os.Getenv("OPENWEBHANDS_TOOLS")))
@@ -209,21 +203,28 @@ func (p *MCPProtocol) buildServer() *mcp.Server {
 	// task: see the page, act on it, wait for it, and read it.
 	registerTool := func(t *mcp.Tool, h mcp.ToolHandler) {
 		wrapped := func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-			// Pause/resume are the control plane and must remain callable while the
-			// workspace is paused. Every other tenant tool call takes a short lease,
-			// preventing new automation from racing a human takeover action.
-			if t.Name != "browser_pause" && t.Name != "browser_resume" {
-				owner := ""
-				if tenant := contracts.ClientID(ctx); tenant != "" {
-					owner = contracts.TenantWorkspaceKey(tenant)
-				}
-				release, err := contracts.BeginBrowserAction(owner)
-				if err != nil {
-					return nil, err
-				}
-				defer release()
+			// Every tool call takes a short lease, so two calls cannot drive one tab
+			// at the same time.
+			owner := ""
+			if tenant := contracts.ClientID(ctx); tenant != "" {
+				owner = contracts.TenantWorkspaceKey(tenant)
 			}
-			return h(ctx, req)
+			release, err := contracts.BeginBrowserAction(owner)
+			if err != nil {
+				return nil, err
+			}
+			defer release()
+
+			// Say the call started, and say when it took long enough that the caller
+			// would otherwise wonder. Both are best-effort and cost nothing when the
+			// client sent no progress token.
+			started := time.Now()
+			progress(ctx, req, t.Name+" started")
+			res, herr := h(ctx, req)
+			if d := time.Since(started); d >= time.Second {
+				progress(ctx, req, fmt.Sprintf("%s returned in %s", t.Name, d.Round(100*time.Millisecond)))
+			}
+			return res, herr
 		}
 		s.AddTool(t, wrapped)
 	}
@@ -236,7 +237,6 @@ func (p *MCPProtocol) buildServer() *mcp.Server {
 		}
 	}
 
-	p.addControlTools(addTool)
 	p.addRunRecordTool(addTool)
 
 	// browser_fill
@@ -427,7 +427,6 @@ func (p *MCPProtocol) buildServer() *mcp.Server {
 
 		return textResult(out), nil
 	})
-
 
 	// browser_read - readable page text, capped by a token budget
 	addTool(tool("browser_read", "Read the current page's text (for understanding where to go next, not just interactive elements).", intArg("max_chars", "Maximum characters to return (default 8000)"), intArg("offset", "Start reading from this character offset"), str("selector", "CSS selector to restrict reading (default body)")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
@@ -753,19 +752,6 @@ func (p *MCPProtocol) buildServer() *mcp.Server {
 		return textResult(res.Message), nil
 	})
 
-	// browser_totp
-	addTool(tool("browser_totp", "Generate the current 2FA code (RFC 6238 TOTP) from a base32 secret, to fill a two-factor prompt. Fill it with browser_fill.", req("secret", "Base32 TOTP secret")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-		secret := argStr(req, "secret")
-		if secret == "" {
-			return nil, fmt.Errorf("secret is required")
-		}
-		code, err := p.wsFor(ctx).Dispatcher().TOTP(secret)
-		if err != nil {
-			return nil, err
-		}
-		return textResult(code), nil
-	})
-
 	// browser_screenshot
 	addTool(tool("browser_screenshot", "Capture the page as an image (PNG). mark=true outlines every actionable element and labels it with its handle, so a vision model and the text name the same elements.", boolArg("full_page", "Capture the whole page (default false)"), boolArg("mark", "Outline and label actionable elements (default false)")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		ws := p.wsFor(ctx)
@@ -806,7 +792,7 @@ func (p *MCPProtocol) buildServer() *mcp.Server {
 	})
 
 	// browser_ask
-	addTool(tool("browser_ask", "Ask the person for the one thing the page is waiting on — a code to scan, a one-time code, or an approval — and use their answer. Call it with no arguments to see what is needed: it returns a live picture of the part of the page that needs attention and says what to do. Then either open the live view (the /live page has a box to fill) or call it again with `answer`.", str("answer", "What the person gave you. Omit it to ask.")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	addTool(tool("browser_ask", "Ask the person for the one thing the page is waiting on — a code to scan, a one-time code, or an approval — and use their answer. Call it with no arguments to see what is needed: it returns the part of the page that needs attention and says what to do. Then call it again with `answer`. Nothing is guessed and nothing is filled in for them.", str("answer", "What the person gave you. Omit it to ask.")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		ws := p.wsFor(ctx)
 		tab := ws.Tab()
 
@@ -991,33 +977,6 @@ func (p *MCPProtocol) buildServer() *mcp.Server {
 		}, nil
 	})
 
-	// browser_objects
-	addTool(tool("browser_objects", "The page as objects: every element with its role, name, value, state, action and depth, in reading order — not only the ones that can be acted on.", boolArg("targets_only", "Return only the elements that can be acted on (default false)")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-		ws := p.wsFor(ctx)
-		view, err := ws.Mapper().Look(ctx, ws.Tab())
-		if err != nil {
-			return nil, err
-		}
-		els := view.Nodes
-		if argBool(req, "targets_only") {
-			els = view.Targets
-		}
-		if els == nil {
-			els = []contracts.Element{}
-		}
-		out := struct {
-			URL   string              `json:"url"`
-			Title string              `json:"title"`
-			Count int                 `json:"count"`
-			Nodes []contracts.Element `json:"nodes"`
-		}{URL: view.URL, Title: view.Title, Count: len(els), Nodes: els}
-		b, err := json.MarshalIndent(out, "", " ")
-		if err != nil {
-			return nil, err
-		}
-		return textResult(string(b)), nil
-	})
-
 	// browser_console
 	addTool(tool("browser_console", "Return the console messages captured from the page since the last clear — the framework records them so you do not have to."), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		if p.obsFor(ctx) == nil {
@@ -1056,45 +1015,6 @@ func (p *MCPProtocol) buildServer() *mcp.Server {
 			return textResult("no matches"), nil
 		}
 		return textResult(strings.TrimRight(sb.String(), "\n")), nil
-	})
-
-	// browser_emulate
-	addTool(tool("browser_emulate", "Override device metrics, locale, geolocation, colour scheme or network state.", num("width", "Viewport width"), num("height", "Viewport height"), num("device_scale", "Device scale factor (default 1)"), boolArg("mobile", "Emulate a mobile device"), str("user_agent", "User agent override"), str("timezone", "IANA timezone, e.g. Asia/Kolkata"), str("locale", "Locale, e.g. en-IN"), num("latitude", "Geolocation latitude"), num("longitude", "Geolocation longitude"), boolArg("offline", "Go offline"), str("color_scheme", "light | dark"), str("reduced_motion", "reduce | no-preference"), str("forced_colors", "active | none"), str("contrast", "more | less | no-preference"), num("cpu_throttle", "CPU slowdown multiplier, e.g. 4"), num("latency_ms", "Network latency in milliseconds"), num("download_kbps", "Download speed in kilobits per second"), num("upload_kbps", "Upload speed in kilobits per second")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-		em := contracts.Emulation{
-			Width:            argInt(req, "width"),
-			Height:           argInt(req, "height"),
-			DeviceScale:      argFloat(req, "device_scale"),
-			Mobile:           argBool(req, "mobile"),
-			UserAgent:        argStr(req, "user_agent"),
-			Timezone:         argStr(req, "timezone"),
-			Locale:           argStr(req, "locale"),
-			Latitude:         argFloat(req, "latitude"),
-			Longitude:        argFloat(req, "longitude"),
-			Offline:          argBool(req, "offline"),
-			ColorScheme:      argStr(req, "color_scheme"),
-			CPUThrottle:      argFloat(req, "cpu_throttle"),
-			NetworkLatencyMS: argInt(req, "latency_ms"),
-			DownloadKbps:     argInt(req, "download_kbps"),
-			UploadKbps:       argInt(req, "upload_kbps"),
-		}
-		em.MediaFeatures = contracts.MediaFeatures(
-			argStr(req, "reduced_motion"), argStr(req, "forced_colors"), argStr(req, "contrast"))
-		if err := p.wsFor(ctx).Tab().Emulate(ctx, em); err != nil {
-			return nil, err
-		}
-		return textResult("emulated"), nil
-	})
-
-	// browser_pdf
-	addTool(tool("browser_pdf", "Render the page to PDF, returned as base64.", boolArg("landscape", "Landscape orientation"), boolArg("print_background", "Print background graphics")), func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-		pdf, err := p.wsFor(ctx).Tab().PDF(ctx, contracts.PDFOptions{
-			Landscape:       argBool(req, "landscape"),
-			PrintBackground: argBool(req, "print_background"),
-		})
-		if err != nil {
-			return nil, err
-		}
-		return textResult(base64.StdEncoding.EncodeToString(pdf)), nil
 	})
 
 	// browser_block

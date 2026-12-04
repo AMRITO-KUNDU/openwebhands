@@ -24,8 +24,7 @@ import (
 	mapper "openwebhands/plugins/mapper-zerodom"
 	audit "openwebhands/plugins/observer-audit"
 	events "openwebhands/plugins/observer-events"
-	metrics "openwebhands/plugins/observer-metrics"
-	observer "openwebhands/plugins/observer-network"
+		observer "openwebhands/plugins/observer-network"
 	mcp "openwebhands/plugins/protocol-mcp"
 	socket "openwebhands/plugins/protocol-socket"
 	"openwebhands/plugins/record"
@@ -500,7 +499,6 @@ func bootstrap(ctx context.Context, cfg Config) (kernel.Dependencies, *kernel.Re
 	sess := &session.SessionState{}
 	eventsObs := &events.Observer{}
 	obs := &observer.NetworkObserver{}
-	met := metrics.New(cfg.MetricsPort)
 
 	// Publish the capabilities other plugins consume before anything starts.
 	deps.Session = sess
@@ -508,7 +506,7 @@ func bootstrap(ctx context.Context, cfg Config) (kernel.Dependencies, *kernel.Re
 	deps.Recorder = recorderInst
 
 	// Every capability starts through one path, in order, and stops in reverse.
-	reg := kernel.NewRegistry(sess, eventsObs, obs, met, &audit.Audit{})
+	reg := kernel.NewRegistry(sess, eventsObs, obs, &audit.Audit{})
 	if err := reg.Start(ctx, deps); err != nil {
 		log.Fatalf("plugin startup: %v", err)
 	}

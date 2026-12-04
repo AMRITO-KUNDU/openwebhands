@@ -9,7 +9,31 @@ versions until 1.0.
 
 ## [Unreleased]
 
+### Changed
+
+- **Calls answer instead of going quiet.** Every tool now emits an MCP progress
+  notification when it starts, and another naming how long it took once a call
+  passes one second. A client that sent no progress token pays nothing.
+- **Action ceilings cut to the point where waiting stops being about the page.**
+  `defaultActionTimeout` 30 s → 8 s, `clickOperationTimeout` 15 s → 8 s,
+  `defaultNavTimeout` 45 s → 12 s, `actionAttempts` 3 → 2. A click that cannot
+  land now costs seconds rather than most of a minute, and navigation no longer
+  waits for adverts.
+- **An unusable control says why, once.** A control that is not visible, disabled
+  or still moving returns immediately with that reason instead of being retried
+  until a timeout. Retries are reserved for the failure they can actually fix: a
+  handle that a re-render killed.
+
 ### Removed
+
+- **Four tools that were not access**: `browser_pdf`, `browser_emulate`,
+  `browser_objects` (a duplicate of `look`) and `browser_totp` (2FA belongs to
+  the person, not the agent).
+- **`browser_pause` / `browser_resume`.** They were built on the tenant takeover
+  page and now refuse over stdio. They come back when the browser extension can
+  hand a tab to the person locally.
+- **`plugins/observer-metrics`** — a second HTTP listener for a local tool — and
+  **`contracts.LLM`**, an unused seam whose own comment said it was not an agent.
 
 - **The hosted multi-tenant axis.** `plugins/protocol-http` (bearer tokens,
   tenant workspaces, live view, takeover), `plugins/limits-default`,

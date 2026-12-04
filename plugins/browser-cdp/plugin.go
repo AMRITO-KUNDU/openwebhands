@@ -1586,19 +1586,27 @@ func appendCappedNetwork(buf []contracts.NetworkEvent, e contracts.NetworkEvent,
 }
 
 const (
-	// defaultActionTimeout bounds every element/page wait.
-	defaultActionTimeout = 30 * time.Second
+	// defaultActionTimeout bounds every element/page wait. Eight seconds is
+	// already generous for a control that exists: the polling ladder below ticks
+	// in tens of milliseconds, so a real control settles in well under a second.
+	// The old 30 s bought nothing but silence, and a caller that got it back could
+	// not tell a slow page from a hang.
+	defaultActionTimeout = 8 * time.Second
 	// Keep the synchronous popup check short. A bounded background tail catches
 	// slower window.open calls without making an ordinary click wait for them.
 	popupDiscoveryTimeout  = 250 * time.Millisecond
 	latePopupWatchTimeout  = 1250 * time.Millisecond
 	latePopupAdoptionGrace = 250 * time.Millisecond
 	// How long a navigation may wait for the page to go quiet. The document is
-	// usually usable in a second or two; the rest is adverts and analytics. This
-	// bounds the wait without bounding the page.
-	defaultNavTimeout = 45 * time.Second
+	// usually usable in a second or two; the rest is adverts and analytics, and an
+	// agent does not need them. Twelve seconds is the point past which waiting is
+	// no longer about the page and is just latency.
+	defaultNavTimeout = 12 * time.Second
 	// actionAttempts is how many times an action re-resolves before giving up.
-	actionAttempts = 3
+	// Two, not three: a re-render that kills a handle shows up on the first retry,
+	// and a third attempt only lengthened the silence on a page that was never
+	// going to work.
+	actionAttempts = 2
 )
 
 // Act resolves a handle identifier, waits until the element is actionable, and
@@ -1726,17 +1734,49 @@ func (t *CDPTab) ActLight(ctx context.Context, identifier string, fn func(contra
 // element must be visible, enabled, and no longer moving. Hit-testing belongs in
 // ClickAt, after the click action has scrolled the element into view. Doing it
 // here incorrectly rejects fills and selects, and tests a stale off-screen point.
+// actionabilityError is a control that was found but could not be acted on yet.
+// A retry cannot fix it — a disabled button is still disabled 150 ms later — so
+// it is reported at once with the stage that failed, and the caller learns why
+// instead of paying for a second full wait.
+type actionabilityError struct {
+	stage  string
+	detail string
+}
+
+func (e *actionabilityError) Error() string {
+	if e.detail == "" {
+		return "the control is " + e.stage + ", so it was not acted on"
+	}
+	return "the control is " + e.stage + ", so it was not acted on: " + e.detail
+}
+
 func (t *CDPTab) waitActionable(el *rod.Element) error {
 	if err := el.WaitVisible(); err != nil {
-		return err
+		return &actionabilityError{stage: "not visible", detail: shortErr(err)}
 	}
 	if err := el.WaitEnabled(); err != nil {
-		return err
+		return &actionabilityError{stage: "disabled", detail: shortErr(err)}
 	}
 	if err := el.WaitStable(50 * time.Millisecond); err != nil {
-		return err
+		return &actionabilityError{stage: "still moving", detail: shortErr(err)}
 	}
 	return nil
+}
+
+// shortErr keeps one line of a driver error. The full text names rod internals
+// and costs tokens without telling the caller anything it can act on.
+func shortErr(err error) string {
+	if err == nil {
+		return ""
+	}
+	msg := err.Error()
+	if i := strings.IndexByte(msg, '\n'); i > 0 {
+		msg = msg[:i]
+	}
+	if len(msg) > 160 {
+		msg = msg[:160] + "..."
+	}
+	return msg
 }
 
 // retry runs fn up to attempts times with linear backoff, returning the last
@@ -1759,6 +1799,11 @@ func retry(ctx context.Context, attempts int, fn func() error) error {
 			// Retrying cannot uncover it, so stop now rather than spend the budget.
 			return struct{}{}, backoff.Permanent(err)
 		}
+		var ae *actionabilityError
+		if errors.As(err, &ae) {
+			// The control is there and cannot be used yet: say so once.
+			return struct{}{}, backoff.Permanent(err)
+		}
 		return struct{}{}, err
 	}
 	b := backoff.NewExponentialBackOff()
@@ -1769,6 +1814,11 @@ func retry(ctx context.Context, attempts int, fn func() error) error {
 	}
 	var ce *coveredError
 	if errors.As(err, &ce) {
+		return err
+	}
+	var ae *actionabilityError
+	if errors.As(err, &ae) {
+		// One attempt by design: the reason is the answer, not the attempt count.
 		return err
 	}
 	return fmt.Errorf("after %d attempts: %w", attempts, err)

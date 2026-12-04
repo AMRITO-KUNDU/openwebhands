@@ -35,7 +35,10 @@ type Dispatcher struct {
 	AuthAction     *authPkg.AuthAction
 }
 
-const clickOperationTimeout = 15 * time.Second
+// clickOperationTimeout bounds one click end to end. It sits above the driver's
+// per-attempt ceiling on purpose: the driver decides when a control is unusable,
+// and this is the backstop for a call that never returns.
+const clickOperationTimeout = 8 * time.Second
 
 func clickContext(parent context.Context) (context.Context, context.CancelFunc) {
 	return context.WithTimeout(parent, clickOperationTimeout)
