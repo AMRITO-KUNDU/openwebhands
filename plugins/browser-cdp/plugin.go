@@ -1,14 +1,9 @@
 package browser
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
-	"image"
-	"image/color"
-	"image/draw"
-	"image/png"
 	"net"
 	"os"
 	"path/filepath"
@@ -16,7 +11,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/go-rod/rod"
@@ -232,85 +226,20 @@ func (b *CDPBrowser) connect(ctx context.Context) error {
 }
 
 // NewTab creates a lazily-initialised tab and makes it current.
-func (b *CDPBrowser) NewTab(ctx context.Context) (contracts.Tab, error) {
-	return b.newTab(false)
-}
 
 // NewIsolatedTab creates a tab in its own incognito browser context. HTTP
 // tenants use this so cookies and storage cannot cross tenant boundaries.
-func (b *CDPBrowser) NewIsolatedTab(ctx context.Context) (contracts.Tab, error) {
-	return b.newTab(true)
-}
 
-func (b *CDPBrowser) newTab(isolated bool) (contracts.Tab, error) {
-	id := atomic.AddInt64(&tabCounter, 1)
-	t := &CDPTab{id: fmt.Sprintf("tab-%d", id), browser: b, maxEvents: 500, isolated: isolated}
-	b.mu.Lock()
-	b.tabs = append(b.tabs, t)
-	b.current = t
-	b.mu.Unlock()
-	return t, nil
-}
 
 // OpenTab is an alias for NewTab.
-func (b *CDPBrowser) OpenTab(ctx context.Context) (contracts.Tab, error) {
-	return b.NewTab(ctx)
-}
 
 // Tabs returns all open tabs.
-func (b *CDPBrowser) Tabs(ctx context.Context) ([]contracts.Tab, error) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	out := make([]contracts.Tab, 0, len(b.tabs))
-	for _, t := range b.tabs {
-		out = append(out, t)
-	}
-	return out, nil
-}
 
 // CurrentTab returns the active tab.
-func (b *CDPBrowser) CurrentTab(ctx context.Context) (contracts.Tab, error) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	if b.current == nil {
-		return nil, fmt.Errorf("no open tab")
-	}
-	return b.current, nil
-}
 
 // SwitchTab makes the tab with the given id current.
-func (b *CDPBrowser) SwitchTab(ctx context.Context, id string) error {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	for _, t := range b.tabs {
-		if t.id == id {
-			b.current = t
-			return nil
-		}
-	}
-	return fmt.Errorf("no tab with id %q", id)
-}
 
 // CloseTab closes the tab with the given id.
-func (b *CDPBrowser) CloseTab(ctx context.Context, id string) error {
-	b.mu.Lock()
-	for i, t := range b.tabs {
-		if t.id == id {
-			b.tabs = append(b.tabs[:i], b.tabs[i+1:]...)
-			if b.current == t {
-				if len(b.tabs) > 0 {
-					b.current = b.tabs[len(b.tabs)-1]
-				} else {
-					b.current = nil
-				}
-			}
-			b.mu.Unlock()
-			return t.Close(ctx)
-		}
-	}
-	b.mu.Unlock()
-	return fmt.Errorf("no tab with id %q", id)
-}
 
 // SendCDP is intentionally not implemented at this layer; use the high-level
 // Browser/Tab API or go-rod directly.
@@ -467,19 +396,6 @@ func (t *CDPTab) URL(ctx context.Context) (string, error) {
 	return info.URL, nil
 }
 
-func targetInfo(ctx context.Context, client *rod.Browser, targetID proto.TargetTargetID) (*proto.TargetTargetInfo, error) {
-	if client == nil {
-		return nil, fmt.Errorf("browser is not connected")
-	}
-	result, err := (proto.TargetGetTargetInfo{TargetID: targetID}).Call(client.Context(ctx))
-	if err != nil {
-		return nil, err
-	}
-	if result == nil || result.TargetInfo == nil {
-		return nil, fmt.Errorf("browser returned no information for target %s", targetID)
-	}
-	return result.TargetInfo, nil
-}
 
 func (t *CDPTab) Eval(ctx context.Context, js string) (string, error) {
 	if err := t.Ensure(ctx); err != nil {
@@ -602,206 +518,18 @@ var digitGlyphs = map[rune][5]uint8{
 	'?': {0b111, 0b001, 0b011, 0b000, 0b010},
 }
 
-func textWidth(s string, scale int) int {
-	if s == "" {
-		return 0
-	}
-	return (len([]rune(s))*4 - 1) * scale
-}
 
-func drawText(dst *image.RGBA, x, y int, s string, scale int, c color.RGBA) {
-	cx := x
-	for _, r := range s {
-		g, ok := digitGlyphs[r]
-		if !ok {
-			cx += 4 * scale
-			continue
-		}
-		for row := 0; row < 5; row++ {
-			for col := 0; col < 3; col++ {
-				if g[row]&(1<<uint(2-col)) == 0 {
-					continue
-				}
-				for dy := 0; dy < scale; dy++ {
-					for dx := 0; dx < scale; dx++ {
-						px, py := cx+col*scale+dx, y+row*scale+dy
-						if image.Pt(px, py).In(dst.Bounds()) {
-							dst.SetRGBA(px, py, c)
-						}
-					}
-				}
-			}
-		}
-		cx += 4 * scale
-	}
-}
 
-func fillRect(dst *image.RGBA, x, y, w, h int, c color.RGBA) {
-	for py := y; py < y+h; py++ {
-		for px := x; px < x+w; px++ {
-			if image.Pt(px, py).In(dst.Bounds()) {
-				dst.SetRGBA(px, py, c)
-			}
-		}
-	}
-}
 
-func strokeRect(dst *image.RGBA, x, y, w, h, t int, c color.RGBA) {
-	if w <= 0 || h <= 0 {
-		return
-	}
-	fillRect(dst, x, y, w, t, c)
-	fillRect(dst, x, y+h-t, w, t, c)
-	fillRect(dst, x, y, t, h, c)
-	fillRect(dst, x+w-t, y, t, h, c)
-}
 
 // See captures the page with each named element outlined and labelled.
-func (t *CDPTab) See(ctx context.Context, marks []contracts.Grounding, fullPage bool) ([]byte, error) {
-	type placed struct {
-		x, y, w, h int
-		label      string
-	}
-	var found []placed
 
-	// The screenshot is in device pixels; getBoundingClientRect is in CSS pixels.
-	dpr := 1.0
-	if v, err := t.Eval(ctx, "window.devicePixelRatio || 1"); err == nil {
-		if f, e := strconv.ParseFloat(strings.TrimSpace(v), 64); e == nil && f > 0 {
-			dpr = f
-		}
-	}
-
-	for _, m := range marks {
-		el, err := t.resolveRod(ctx, m.Identifier)
-		if err != nil {
-			continue // a mark that cannot be placed is simply not drawn
-		}
-		res, err := el.Eval(`() => {
-			const r = this.getBoundingClientRect();
-			return [r.left, r.top, r.width, r.height].join(',');
-		}`)
-		if err != nil || res == nil {
-			continue
-		}
-		parts := strings.Split(res.Value.Str(), ",")
-		if len(parts) != 4 {
-			continue
-		}
-		var f [4]float64
-		bad := false
-		for i := range parts {
-			v, e := strconv.ParseFloat(parts[i], 64)
-			if e != nil {
-				bad = true
-				break
-			}
-			f[i] = v
-		}
-		if bad {
-			continue
-		}
-		found = append(found, placed{
-			x:     int(f[0] * dpr),
-			y:     int(f[1] * dpr),
-			w:     int(f[2] * dpr),
-			h:     int(f[3] * dpr),
-			label: m.Label,
-		})
-	}
-
-	raw, err := t.Screenshot(ctx, fullPage)
-	if err != nil {
-		return nil, err
-	}
-	src, err := png.Decode(bytes.NewReader(raw))
-	if err != nil {
-		return nil, err
-	}
-	dst := image.NewRGBA(src.Bounds())
-	draw.Draw(dst, dst.Bounds(), src, image.Point{}, draw.Src)
-
-	box := color.RGBA{0xE5, 0x39, 0x35, 0xFF}
-	tag := color.RGBA{0x0B, 0x0B, 0x0B, 0xFF}
-	txt := color.RGBA{0xFF, 0xFF, 0xFF, 0xFF}
-	const scale = 2
-	const minBox = 6 // a stroke on a smaller box than this is just noise
-	// Only boxes with room for a readable label get one. A dense navigation has
-	// hundreds of small links; labelling each produces a wall of overlapping
-	// numbers that hides the page and grounds nothing. Small boxes keep their
-	// outline — the layout is still visible — and the text legend still names them.
-	const minLabel = 18
-
-	var taken []image.Rectangle
-	free := func(r image.Rectangle) bool {
-		for _, t := range taken {
-			if r.Overlaps(t) {
-				return false
-			}
-		}
-		return true
-	}
-
-	for _, p := range found {
-		if p.w < minBox || p.h < minBox {
-			continue
-		}
-		strokeRect(dst, p.x, p.y, p.w, p.h, 2, box)
-
-		if p.w < minLabel || p.h < minLabel {
-			continue
-		}
-
-		lw := textWidth(p.label, scale) + 6
-		lh := 5*scale + 6
-
-		// Try above the box, then inside its top-left, then below. A label that
-		// lands on another label makes both unreadable, which is worse than no
-		// label at all — and on a page with a hundred and fifty of them that is
-		// exactly what happened. A box that can carry no label keeps its outline,
-		// and the text legend still names it.
-		for _, c := range []image.Point{
-			{p.x, p.y - lh},
-			{p.x + 2, p.y + 2},
-			{p.x, p.y + p.h},
-		} {
-			r := image.Rect(c.X, c.Y, c.X+lw, c.Y+lh)
-			if r.Min.X < 0 || r.Min.Y < 0 || !r.In(dst.Bounds()) || !free(r) {
-				continue
-			}
-			fillRect(dst, c.X, c.Y, lw, lh, tag)
-			drawText(dst, c.X+3, c.Y+3, p.label, scale, txt)
-			taken = append(taken, r)
-			break
-		}
-	}
-
-	var buf bytes.Buffer
-	if err := png.Encode(&buf, dst); err != nil {
-		return nil, err
-	}
-	return buf.Bytes(), nil
-}
-
-func (t *CDPTab) Screenshot(ctx context.Context, fullPage bool) ([]byte, error) {
-	if err := t.Ensure(ctx); err != nil {
-		return nil, err
-	}
-	return t.Page.Context(ctx).Screenshot(fullPage, nil)
-}
 
 // PDF renders the page to PDF bytes.
 // Emulate overrides device metrics, locale, geolocation, colour scheme and
 // network state over CDP. Zero values leave that override untouched.
 // jsonLiteral renders a Go string as a JSON string literal, so it can be embedded
 // in a script without a quote or a newline in it breaking out.
-func jsonLiteral(s string) string {
-	b, err := json.Marshal(s)
-	if err != nil {
-		return `""`
-	}
-	return string(b)
-}
 
 // webmcpProbe finds the tool list, whichever shape the page implements.
 //
@@ -900,40 +628,12 @@ func (t *CDPTab) BlockURLs(ctx context.Context, patterns []string) error {
 }
 
 // Console returns the console messages captured so far.
-func (t *CDPTab) Console() []contracts.ConsoleMessage {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	out := make([]contracts.ConsoleMessage, len(t.console))
-	copy(out, t.console)
-	return out
-}
 
 // Network returns the network requests observed so far.
-func (t *CDPTab) Network() []contracts.NetworkEvent {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	out := make([]contracts.NetworkEvent, len(t.network))
-	copy(out, t.network)
-	return out
-}
 
 // Dialogs returns the JavaScript dialogs seen so far.
-func (t *CDPTab) Dialogs() []contracts.Dialog {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	out := make([]contracts.Dialog, len(t.dialogs))
-	copy(out, t.dialogs)
-	return out
-}
 
 // ClearEvents empties the console, network and dialog buffers.
-func (t *CDPTab) ClearEvents() {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	t.console = nil
-	t.network = nil
-	t.dialogs = nil
-}
 
 // applyUserAgent overrides the user agent over CDP, which works in attach mode
 // too (a launch flag would not).
@@ -956,80 +656,15 @@ func (t *CDPTab) applyUserAgent() {
 // startWatchers subscribes to console, network and dialog events, so the
 // framework records what the page does — and so a blocking dialog is
 // auto-dismissed rather than hanging the run.
-func (t *CDPTab) startWatchers() {
-	page := t.Page
-	_ = proto.RuntimeEnable{}.Call(page)
-	_ = proto.NetworkEnable{}.Call(page)
-	_ = proto.PageEnable{}.Call(page)
 
-	// EachEvent runs the event loop and blocks until the page closes, so it must
-	// run in its own goroutine. Calling it inline here deadlocks Ensure — which
-	// holds the browser lock — and every browser operation then hangs until the
-	// 30s timeout. This was found by the first live run, not by the compiler.
-	go page.EachEvent(
-		func(e *proto.RuntimeConsoleAPICalled) {
-			parts := make([]string, 0, len(e.Args))
-			for _, a := range e.Args {
-				parts = append(parts, remoteObjectText(a))
-			}
-			t.recordConsole(string(e.Type), strings.Join(parts, " "))
-		},
-		func(e *proto.NetworkRequestWillBeSent) {
-			if e.Request != nil {
-				t.recordNetwork(e.Request.Method, e.Request.URL)
-			}
-		},
-		func(e *proto.PageJavascriptDialogOpening) {
-			t.recordDialog(string(e.Type), e.Message)
-			// Auto-dismiss: a dialog with no handler stalls page execution.
-			_ = proto.PageHandleJavaScriptDialog{Accept: false, PromptText: ""}.Call(page)
-		},
-	)()
-}
 
-func (t *CDPTab) recordConsole(level, text string) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	t.console = appendCappedConsole(t.console, contracts.ConsoleMessage{Level: level, Text: text, Time: time.Now()}, t.maxEvents)
-}
 
-func (t *CDPTab) recordNetwork(method, url string) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	t.network = appendCappedNetwork(t.network, contracts.NetworkEvent{Method: method, URL: url, Time: time.Now()}, t.maxEvents)
-}
-
-func (t *CDPTab) recordDialog(typ, msg string) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	t.dialogs = append(t.dialogs, contracts.Dialog{Type: typ, Message: msg, Handled: true, Time: time.Now()})
-}
 
 // remoteObjectText renders a console argument to text.
-func remoteObjectText(o *proto.RuntimeRemoteObject) string {
-	if o == nil || o.Value.Nil() {
-		return ""
-	}
-	return o.Value.Str()
-}
 
 // appendCappedConsole appends and trims the buffer to max (0 = unbounded).
-func appendCappedConsole(buf []contracts.ConsoleMessage, m contracts.ConsoleMessage, max int) []contracts.ConsoleMessage {
-	buf = append(buf, m)
-	if max > 0 && len(buf) > max {
-		buf = buf[len(buf)-max:]
-	}
-	return buf
-}
 
 // appendCappedNetwork appends and trims the buffer to max (0 = unbounded).
-func appendCappedNetwork(buf []contracts.NetworkEvent, e contracts.NetworkEvent, max int) []contracts.NetworkEvent {
-	buf = append(buf, e)
-	if max > 0 && len(buf) > max {
-		buf = buf[len(buf)-max:]
-	}
-	return buf
-}
 
 const (
 	// defaultActionTimeout bounds every element/page wait. Eight seconds is
@@ -1503,170 +1138,13 @@ func (t *CDPTab) LastURL() string { return t.navURL }
 
 // PageIDs returns target ids visible in this tab's browser context, so a caller
 // can notice its own popup without observing another tenant's pages.
-func pageTargetsInContext(targets []*proto.TargetTargetInfo, contextID proto.BrowserBrowserContextID) []*proto.TargetTargetInfo {
-	out := make([]*proto.TargetTargetInfo, 0, len(targets))
-	for _, target := range targets {
-		if target.Type == proto.TargetTargetInfoTypePage && target.BrowserContextID == contextID {
-			out = append(out, target)
-		}
-	}
-	return out
-}
 
-func (t *CDPTab) PageIDs(ctx context.Context) []string {
-	if t.browser == nil {
-		return nil
-	}
-	t.browser.mu.Lock()
-	client := t.browser.client
-	page := t.Page
-	isolated := t.isolated
-	contextID := proto.BrowserBrowserContextID("")
-	if isolated {
-		if t.contextBrowser == nil {
-			t.browser.mu.Unlock()
-			return nil
-		}
-		contextID = t.contextBrowser.BrowserContextID
-	}
-	t.browser.mu.Unlock()
-	if client == nil {
-		return nil
-	}
-	targets, err := proto.TargetGetTargets{}.Call(client.Context(ctx))
-	if err != nil {
-		return nil
-	}
-	if !isolated && page != nil {
-		if info, ierr := targetInfo(ctx, client, page.TargetID); ierr == nil && info != nil {
-			contextID = info.BrowserContextID
-		}
-	}
-	pageTargets := pageTargetsInContext(targets.TargetInfos, contextID)
-	out := make([]string, 0, len(pageTargets))
-	for _, target := range pageTargets {
-		out = append(out, string(target.TargetID))
-	}
-	return out
-}
 
 // FollowNewPage adopts a page that appeared since `before`, and returns its URL.
 //
 // A click that opens a new window otherwise strands the caller: the page exists,
 // but nothing points at it, so the next command acts on the old one and the flow
 // looks broken. Following it is what a person does.
-func (t *CDPTab) FollowNewPage(ctx context.Context, before []string) (string, bool) {
-	if t.browser == nil {
-		return "", false
-	}
-	t.cancelLatePopupWatch()
-	t.browser.mu.Lock()
-	client := t.browser.client
-	currentPage := t.Page
-	sourceTargetID := proto.TargetTargetID("")
-	if currentPage != nil {
-		sourceTargetID = currentPage.TargetID
-	}
-	isolated := t.isolated
-	contextID := proto.BrowserBrowserContextID("")
-	if isolated {
-		if t.contextBrowser == nil {
-			t.browser.mu.Unlock()
-			return "", false
-		}
-		contextID = t.contextBrowser.BrowserContextID
-	}
-	t.browser.mu.Unlock()
-	if client == nil || sourceTargetID == "" {
-		return "", false
-	}
-	if !isolated && currentPage != nil {
-		if info, err := targetInfo(ctx, client, currentPage.TargetID); err == nil && info != nil {
-			contextID = info.BrowserContextID
-		}
-	}
-	seen := make(map[string]bool, len(before))
-	for _, id := range before {
-		seen[id] = true
-	}
-	// Chromium registers targets asynchronously, and some pages defer window.open.
-	// First check briefly; if it misses, a bounded background watch preserves the
-	// popup without making every successful click wait through the full grace.
-	discoveryDeadline := time.Now().Add(popupDiscoveryTimeout)
-	for {
-		if ctx.Err() != nil {
-			return "", false
-		}
-		if targets, err := (proto.TargetGetTargets{}).Call(client.Context(ctx)); err == nil {
-			for _, target := range pageTargetsInContext(targets.TargetInfos, contextID) {
-				if !isPopupCandidate(target, contextID, sourceTargetID, seen) {
-					continue
-				}
-				page, err := t.attachPopup(ctx, target.TargetID)
-				if err != nil {
-					continue
-				}
-				// Give the new page a moment to have a URL of its own.
-				pageDeadline := time.Now().Add(5 * time.Second)
-				for time.Now().Before(pageDeadline) {
-					if ctx.Err() != nil {
-						return "", false
-					}
-					if info, ierr := targetInfo(ctx, client, page.TargetID); ierr == nil && info.URL != "" && info.URL != "about:blank" {
-						break
-					}
-					select {
-					case <-ctx.Done():
-						return "", false
-					case <-time.After(100 * time.Millisecond):
-					}
-				}
-				exists, checkErr := t.popupTargetExists(ctx, target.TargetID)
-				if checkErr != nil {
-					if ctx.Err() != nil {
-						return "", false
-					}
-					continue
-				}
-				if !exists {
-					continue
-				}
-				t.browser.mu.Lock()
-				if t.closed {
-					t.browser.mu.Unlock()
-					return "", false
-				}
-				t.fallbackPage = currentPage
-				t.Page = page
-				t.browser.mu.Unlock()
-				t.mu.Lock()
-				t.genSeen = false
-				t.mu.Unlock()
-				t.startWatchers()
-				u, uerr := t.URL(ctx)
-				t.browser.mu.Lock()
-				stillCurrent := t.Page == page
-				t.browser.mu.Unlock()
-				if !stillCurrent {
-					return "", false
-				}
-				if uerr == nil {
-					return u, true
-				}
-				return "", true
-			}
-		}
-		if time.Now().After(discoveryDeadline) {
-			t.startLatePopupWatch(client, contextID, sourceTargetID, before)
-			return "", false
-		}
-		select {
-		case <-ctx.Done():
-			return "", false
-		case <-time.After(50 * time.Millisecond):
-		}
-	}
-}
 
 // WaitDownload arms the download catcher, runs trigger (normally a click), and
 // returns the file the page produced.
@@ -2120,22 +1598,6 @@ func (t *CDPTab) FindBlock(ctx context.Context) (contracts.Block, error) {
 // is drawn for a phone's camera to read; nothing else can read it — not the
 // agent, not the accessibility tree, not the DOM, which holds only pixels. So
 // the honest move is to hand the picture over rather than pretend to decode it.
-func (t *CDPTab) CropPNG(ctx context.Context, x, y, w, h float64) ([]byte, error) {
-	if err := t.Ensure(ctx); err != nil {
-		return nil, err
-	}
-	if w < 8 || h < 8 {
-		return nil, fmt.Errorf("nothing to capture: the box is %.0fx%.0f", w, h)
-	}
-	res, err := proto.PageCaptureScreenshot{
-		Format: proto.PageCaptureScreenshotFormatPng,
-		Clip:   &proto.PageViewport{X: x, Y: y, Width: w, Height: h, Scale: 1},
-	}.Call(t.Page)
-	if err != nil {
-		return nil, err
-	}
-	return res.Data, nil
-}
 
 // changeJS counts DOM mutations. It is how a caller can tell whether an action
 // changed anything without re-reading the page to find out.
