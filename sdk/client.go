@@ -172,16 +172,6 @@ func (c *Client) TOTP(secret string) (string, error) { return c.actions.TOTP(sec
 func (c *Client) Screenshot(ctx context.Context, fullPage bool) ([]byte, error) {
 	return c.tab.Screenshot(ctx, fullPage)
 }
-func (c *Client) PDF(ctx context.Context, opts contracts.PDFOptions) ([]byte, error) {
-	return c.tab.PDF(ctx, opts)
-}
-func (c *Client) Block(ctx context.Context, patterns []string) error {
-	return c.tab.BlockURLs(ctx, patterns)
-}
-func (c *Client) Emulate(ctx context.Context, e contracts.Emulation) error {
-	return c.tab.Emulate(ctx, e)
-}
-
 // ---- Observation ----
 
 // Console returns the console messages the page produced.

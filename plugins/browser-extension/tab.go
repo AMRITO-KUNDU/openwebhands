@@ -231,54 +231,8 @@ func (t *ExtTab) See(ctx context.Context, marks []contracts.Grounding, fullPage 
 	return t.Screenshot(ctx, fullPage)
 }
 
-func (t *ExtTab) PDF(ctx context.Context, opts contracts.PDFOptions) ([]byte, error) {
-	raw, err := t.cdp(ctx, "Page.printToPDF", map[string]any{
-		"landscape":       opts.Landscape,
-		"printBackground": opts.PrintBackground,
-	})
-	if err != nil {
-		return nil, err
-	}
-	var resp struct {
-		Data string `json:"data"`
-	}
-	if err := json.Unmarshal(raw, &resp); err != nil {
-		return nil, err
-	}
-	return base64.StdEncoding.DecodeString(resp.Data)
-}
-
 // Emulate applies the overrides the page can see. Each field is independent, so
 // a zero value leaves that aspect alone.
-func (t *ExtTab) Emulate(ctx context.Context, e contracts.Emulation) error {
-	if e.Width > 0 && e.Height > 0 {
-		if _, err := t.cdp(ctx, "Emulation.setDeviceMetricsOverride", map[string]any{
-			"width": e.Width, "height": e.Height,
-			"deviceScaleFactor": e.DeviceScale, "mobile": e.Mobile,
-		}); err != nil {
-			return err
-		}
-	}
-	if e.Timezone != "" {
-		if _, err := t.cdp(ctx, "Emulation.setTimezoneOverride", map[string]any{"timezoneId": e.Timezone}); err != nil {
-			return err
-		}
-	}
-	if e.Locale != "" {
-		if _, err := t.cdp(ctx, "Emulation.setLocaleOverride", map[string]any{"locale": e.Locale}); err != nil {
-			return err
-		}
-	}
-	if e.ColorScheme != "" {
-		if _, err := t.cdp(ctx, "Emulation.setEmulatedMedia", map[string]any{
-			"features": []map[string]any{{"name": "prefers-color-scheme", "value": e.ColorScheme}},
-		}); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
 // ClickPoint clicks at a viewport coordinate with a real mouse event pair.
 func (t *ExtTab) ClickPoint(ctx context.Context, x, y float64) error {
 	if err := t.drv.checkAct(t.id, true); err != nil {

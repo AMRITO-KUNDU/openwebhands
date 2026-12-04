@@ -10,7 +10,6 @@ import (
 	"image/color"
 	"image/draw"
 	"image/png"
-	"io"
 	"net"
 	"net/http"
 	"os"
@@ -1276,95 +1275,8 @@ func (t *CDPTab) Screenshot(ctx context.Context, fullPage bool) ([]byte, error) 
 }
 
 // PDF renders the page to PDF bytes.
-func (t *CDPTab) PDF(ctx context.Context, opts contracts.PDFOptions) ([]byte, error) {
-	if err := t.Ensure(ctx); err != nil {
-		return nil, err
-	}
-	r, err := t.Page.Context(ctx).PDF(&proto.PagePrintToPDF{
-		Landscape:       opts.Landscape,
-		PrintBackground: opts.PrintBackground,
-	})
-	if err != nil {
-		return nil, err
-	}
-	defer r.Close()
-	return io.ReadAll(r)
-}
-
 // Emulate overrides device metrics, locale, geolocation, colour scheme and
 // network state over CDP. Zero values leave that override untouched.
-func (t *CDPTab) Emulate(ctx context.Context, e contracts.Emulation) error {
-	if err := t.Ensure(ctx); err != nil {
-		return err
-	}
-	p := t.Page
-	if e.Width > 0 && e.Height > 0 {
-		dsf := e.DeviceScale
-		if dsf == 0 {
-			dsf = 1
-		}
-		if err := (proto.EmulationSetDeviceMetricsOverride{
-			Width: e.Width, Height: e.Height, DeviceScaleFactor: dsf, Mobile: e.Mobile,
-		}).Call(p); err != nil {
-			return err
-		}
-	}
-	if e.UserAgent != "" {
-		if err := (proto.EmulationSetUserAgentOverride{UserAgent: e.UserAgent}).Call(p); err != nil {
-			return err
-		}
-	}
-	if e.Timezone != "" {
-		if err := (proto.EmulationSetTimezoneOverride{TimezoneID: e.Timezone}).Call(p); err != nil {
-			return err
-		}
-	}
-	if e.Locale != "" {
-		if err := (proto.EmulationSetLocaleOverride{Locale: e.Locale}).Call(p); err != nil {
-			return err
-		}
-	}
-	if e.Latitude != 0 || e.Longitude != 0 {
-		lat, lon, acc := e.Latitude, e.Longitude, 1.0
-		if err := (proto.EmulationSetGeolocationOverride{Latitude: &lat, Longitude: &lon, Accuracy: &acc}).Call(p); err != nil {
-			return err
-		}
-	}
-	// One call for every media feature. The protocol replaces the whole set each
-	// time, so asking for colour-scheme and reduced-motion separately would leave
-	// only whichever was sent last.
-	features := []*proto.EmulationMediaFeature{}
-	if e.ColorScheme != "" {
-		features = append(features, &proto.EmulationMediaFeature{Name: "prefers-color-scheme", Value: e.ColorScheme})
-	}
-	for name, value := range e.MediaFeatures {
-		features = append(features, &proto.EmulationMediaFeature{Name: name, Value: value})
-	}
-	if len(features) > 0 {
-		if err := (proto.EmulationSetEmulatedMedia{Features: features}).Call(p); err != nil {
-			return err
-		}
-	}
-	if e.CPUThrottle > 0 {
-		if err := (proto.EmulationSetCPUThrottlingRate{Rate: e.CPUThrottle}).Call(p); err != nil {
-			return err
-		}
-	}
-	if e.Offline || e.NetworkLatencyMS > 0 || e.DownloadKbps > 0 || e.UploadKbps > 0 {
-		// Bytes per second, which is what the protocol wants and not what a person
-		// says. Kilobits is the unit on every connection a person has heard of.
-		if err := (proto.NetworkEmulateNetworkConditions{
-			Offline:            e.Offline,
-			Latency:            float64(e.NetworkLatencyMS),
-			DownloadThroughput: float64(e.DownloadKbps) * 1024 / 8,
-			UploadThroughput:   float64(e.UploadKbps) * 1024 / 8,
-		}).Call(p); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
 // jsonLiteral renders a Go string as a JSON string literal, so it can be embedded
 // in a script without a quote or a newline in it breaking out.
 func jsonLiteral(s string) string {

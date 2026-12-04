@@ -11,6 +11,14 @@ versions until 1.0.
 
 ### Removed
 
+- **`PDF` and `Emulate` from the contract.** Both tools were deleted two commits
+  ago; the only remaining callers were the Go SDK, so the two methods and their
+  option structs left `contracts.Tab`, both drivers and the SDK.
+- **`metrics_port`.** Parsed, validated and never read since the metrics plugin
+  went. The int-parsing test that guarded it had nothing left to guard.
+
+### Removed
+
 - **The workspace pool, the tenant lease and the reaper.** One operator, one
   browser, one tab set: `workspacePool`, `MaxWorkspaces`, the idle reaper,
   `TenantWorkspaceKey`/`IsTenantWorkspaceKey` and the per-tenant pause state in

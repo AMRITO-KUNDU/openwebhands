@@ -44,17 +44,6 @@ func TestLoadConfigRejectsMissingExplicitFile(t *testing.T) {
 	}
 }
 
-func TestLoadConfigRejectsInvalidIntegerEnvironment(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "config.yaml")
-	if err := os.WriteFile(path, []byte("mode: launch\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("METRICS_PORT", "20workers")
-	if _, err := loadConfig(path); err == nil || !strings.Contains(err.Error(), "METRICS_PORT") {
-		t.Fatalf("loadConfig error = %v, want METRICS_PORT parse error", err)
-	}
-}
-
 func TestLoadConfigRejectsInvalidBooleanEnvironment(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.yaml")
 	if err := os.WriteFile(path, []byte("mode: launch\n"), 0o600); err != nil {

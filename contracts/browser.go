@@ -178,12 +178,7 @@ type Tab interface {
 	// the same elements.
 	See(ctx context.Context, marks []Grounding, fullPage bool) ([]byte, error)
 
-	// PDF renders the page to PDF bytes.
-	PDF(ctx context.Context, opts PDFOptions) ([]byte, error)
 
-	// Emulate overrides device metrics, locale, geolocation, colour scheme and
-	// network state. Zero values leave that override untouched.
-	Emulate(ctx context.Context, e Emulation) error
 	// ClickPoint dispatches a mouse click at an absolute viewport coordinate.
 	ClickPoint(ctx context.Context, x, y float64) error
 	// WebMCPTools lists the tools the page exposes to agents through
@@ -250,39 +245,6 @@ type Tab interface {
 
 	// PageIDs lists the open page ids, which is what FollowNewPage compares against.
 	PageIDs(ctx context.Context) []string
-}
-
-// Emulation overrides how the page presents itself. Zero values leave the
-// corresponding override untouched.
-type Emulation struct {
-	Width, Height       int
-	DeviceScale         float64
-	Mobile              bool
-	UserAgent           string
-	Timezone            string
-	Locale              string
-	Latitude, Longitude float64
-	Offline             bool
-	ColorScheme         string // "light" or "dark"
-	// MediaFeatures are CSS media features to emulate, by name: "prefers-reduced-motion"
-	// ("reduce"), "forced-colors" ("active"), "prefers-contrast" ("more"). A page that
-	// checks any of these behaves differently, and an agent that cannot ask for them
-	// cannot see the page the person sees.
-	MediaFeatures map[string]string
-	// CPUThrottle is a slowdown multiplier: 4 means a CPU four times slower. It is
-	// how a fast datacentre machine is made to behave like the laptop the page was
-	// built for, which is where layout and timing bugs actually appear.
-	CPUThrottle float64
-	// NetworkLatencyMS, DownloadKbps and UploadKbps throttle the network. Zero
-	// means leave it alone.
-	NetworkLatencyMS         int
-	DownloadKbps, UploadKbps int
-}
-
-// PDFOptions controls PDF export.
-type PDFOptions struct {
-	Landscape       bool
-	PrintBackground bool
 }
 
 type LaunchConfig struct {

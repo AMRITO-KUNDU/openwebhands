@@ -35,7 +35,6 @@ type Config struct {
 	BrowserMode string
 	CDPURL      string
 	Headless    bool
-	MetricsPort int
 	// Mode is "launch" (default) or "attach".
 	Mode string
 	// Proxy and UserAgent are optional; Proxy needs launch mode.
@@ -67,7 +66,6 @@ func defaults() Config {
 		BrowserMode: "chrome",
 		CDPURL:      "ws://127.0.0.1:9222",
 		Headless:    true,
-		MetricsPort: 9090,
 		Mode:        "launch",
 
 	}
@@ -80,7 +78,6 @@ type fileConfig struct {
 	BrowserMode   *string `yaml:"browser_mode"`
 	CDPURL        *string `yaml:"cdp_url"`
 	Headless      *bool   `yaml:"headless"`
-	MetricsPort   *int    `yaml:"metrics_port"`
 	Mode          *string `yaml:"mode"`
 	Proxy         *string `yaml:"proxy"`
 	ProxyURL      *string `yaml:"proxy_url"`
@@ -108,11 +105,6 @@ func (c *Config) applyFile(path string) error {
 			*dst = *v
 		}
 	}
-	setInt := func(dst *int, v *int) {
-		if v != nil {
-			*dst = *v
-		}
-	}
 	setBool := func(dst *bool, v *bool) {
 		if v != nil {
 			*dst = *v
@@ -121,7 +113,6 @@ func (c *Config) applyFile(path string) error {
 	setStr(&c.BrowserMode, f.BrowserMode)
 	setStr(&c.CDPURL, f.CDPURL)
 	setBool(&c.Headless, f.Headless)
-	setInt(&c.MetricsPort, f.MetricsPort)
 	setStr(&c.Mode, f.Mode)
 	setStr(&c.Proxy, f.Proxy)
 	setStr(&c.Proxy, f.ProxyURL) // the key the shipped config.yaml actually uses
@@ -132,17 +123,6 @@ func (c *Config) applyFile(path string) error {
 }
 
 func (c *Config) applyEnv() error {
-	setInt := func(name, value string, dst *int) error {
-		if value == "" {
-			return nil
-		}
-		n, err := strconv.Atoi(value)
-		if err != nil {
-			return fmt.Errorf("%s must be an integer, got %q", name, value)
-		}
-		*dst = n
-		return nil
-	}
 	setBool := func(name, value string, dst *bool) error {
 		if value == "" {
 			return nil
@@ -163,9 +143,6 @@ func (c *Config) applyEnv() error {
 	if v := os.Getenv("PINCHTAB_URL"); v != "" {
 	}
 	if err := setBool("HEADLESS", os.Getenv("HEADLESS"), &c.Headless); err != nil {
-		return err
-	}
-	if err := setInt("METRICS_PORT", os.Getenv("METRICS_PORT"), &c.MetricsPort); err != nil {
 		return err
 	}
 	if v := os.Getenv("BROWSER_LAUNCH_MODE"); v != "" {
@@ -219,9 +196,6 @@ func validateConfig(cfg Config) error {
 	}
 	if cfg.Mode != "launch" && cfg.Mode != "attach" {
 		return fmt.Errorf("invalid mode %q (use launch or attach)", cfg.Mode)
-	}
-	if cfg.MetricsPort < 0 || cfg.MetricsPort > 65535 {
-		return fmt.Errorf("metrics_port must be between 0 and 65535, got %d", cfg.MetricsPort)
 	}
 	return nil
 }
