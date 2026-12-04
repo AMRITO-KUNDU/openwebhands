@@ -1532,11 +1532,14 @@ const (
 	// agent does not need them. Twelve seconds is the point past which waiting is
 	// no longer about the page and is just latency.
 	defaultNavTimeout = 12 * time.Second
-	// actionAttempts is how many times an action re-resolves before giving up.
-	// Two, not three: a re-render that kills a handle shows up on the first retry,
-	// and a third attempt only lengthened the silence on a page that was never
-	// going to work.
-	actionAttempts = 2
+	// actionAttempts is how many times the driver tries one action.
+	//
+	// One. There used to be two retry layers stacked: the driver retried, and the
+	// dispatcher above it re-found the element by name and retried again. That is
+	// up to four attempts at a control that is not going to work, and no way to
+	// tell from a log which layer gave up. Recovery lives in the dispatcher, which
+	// is the layer that knows what a stale handle means.
+	actionAttempts = 1
 )
 
 // Act resolves a handle identifier, waits until the element is actionable, and
