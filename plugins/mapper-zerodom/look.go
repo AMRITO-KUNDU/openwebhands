@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"sort"
-	"strconv"
 	"strings"
 	"time"
 
@@ -618,117 +617,12 @@ const outlineBudget = 12000
 // consoleErrors renders recent console errors as one line, or "" when there are
 // none. Only errors: a page that throws is the one an agent needs to know about,
 // and warnings on a normal page are noise.
-func consoleErrors(msgs []contracts.ConsoleMessage) string {
-	var errs []string
-	for _, m := range msgs {
-		if strings.EqualFold(m.Level, "error") {
-			if t := squeeze(m.Text); t != "" {
-				errs = append(errs, t)
-			}
-		}
-	}
-	if len(errs) == 0 {
-		return ""
-	}
-	// A page usually repeats one failure; the last few are the story.
-	if len(errs) > 4 {
-		errs = errs[len(errs)-4:]
-	}
-	for i, e := range errs {
-		if len(e) > 120 {
-			errs[i] = e[:120] + "\u2026"
-		}
-	}
-	return "!! The page is reporting errors — it may misbehave:\n    " +
-		strings.Join(errs, "\n    ") + "\n"
-}
 
 // sameAsPrev reports whether an element reads exactly as it did last time.
-func sameAsPrev(prev map[string]contracts.Element, t contracts.Element) bool {
-	p, ok := prev[t.Handle]
-	if !ok {
-		return false
-	}
-	return describe(p.Role, p.Name, p.Value) == describe(t.Role, t.Name, t.Value)
-}
 
 // writeDelta reports what changed since the previous look, actionable first. What
 // did not change is still named — in one line rather than not at all — so a caller
 // keeps the ability to act on it by name without paying to be told about it twice.
-func writeDelta(out *strings.Builder, now []contracts.Element, prev map[string]contracts.Element) {
-	cur := make(map[string]contracts.Element, len(now))
-	for _, t := range now {
-		cur[t.Handle] = t
-	}
-
-	var added, changed, gone, still []contracts.Element
-	for _, t := range now {
-		p, ok := prev[t.Handle]
-		switch {
-		case !ok:
-			added = append(added, t)
-		case describe(p.Role, p.Name, p.Value) != describe(t.Role, t.Name, t.Value):
-			changed = append(changed, t)
-		default:
-			still = append(still, t)
-		}
-	}
-	for h, p := range prev {
-		if _, ok := cur[h]; !ok {
-			gone = append(gone, p)
-		}
-	}
-
-	byHandle := func(s []contracts.Element) {
-		sort.SliceStable(s, func(i, j int) bool { return s[i].Handle < s[j].Handle })
-	}
-	byHandle(added)
-	byHandle(changed)
-	byHandle(gone)
-	byHandle(still)
-
-	if len(added)+len(changed)+len(gone) == 0 {
-		fmt.Fprintf(out, "no change since the last look")
-	} else {
-		fmt.Fprintf(out, "delta since the last look: %d added, %d changed, %d gone",
-			len(added), len(changed), len(gone))
-	}
-	if len(still) > 0 {
-		fmt.Fprintf(out, " (%d unchanged)", len(still))
-	}
-	out.WriteString("\n")
-
-	for _, t := range added {
-		fmt.Fprintf(out, "  +[%s] %s\n", t.Handle, describe(t.Role, t.Name, t.Value))
-	}
-	for _, t := range changed {
-		fmt.Fprintf(out, "  ~[%s] %s\n", t.Handle, describe(t.Role, t.Name, t.Value))
-	}
-	for _, t := range gone {
-		fmt.Fprintf(out, "  -[%s] %s\n", t.Handle, describe(t.Role, t.Name, t.Value))
-	}
-
-	if len(still) > 0 {
-		seen := map[string]bool{}
-		names := make([]string, 0, len(still))
-		for _, t := range still {
-			n := squeeze(t.Name)
-			if n == "" || seen[n] {
-				continue
-			}
-			seen[n] = true
-			names = append(names, strconv.Quote(n))
-		}
-		const maxNames = 12
-		if len(names) > maxNames {
-			extra := len(names) - maxNames
-			names = append(names[:maxNames], fmt.Sprintf("… %d more", extra))
-		}
-		if len(names) > 0 {
-			fmt.Fprintf(out, "unchanged and still actionable: %s\n", strings.Join(names, ", "))
-		}
-	}
-}
 
 // botWall reports whether this is a bot-protection interstitial rather than the
 // page the caller asked for.
@@ -741,36 +635,6 @@ func writeDelta(out *strings.Builder, now []contracts.Element, prev map[string]c
 //
 // Titles are checked first because they are unambiguous; the body checks are
 // narrow enough not to fire on an ordinary page.
-func botWall(title, body string) string {
-	t := strings.ToLower(strings.TrimSpace(title))
-	switch {
-	case strings.Contains(t, "just a moment"):
-		return "Cloudflare's browser check"
-	case strings.Contains(t, "attention required"):
-		return "Cloudflare's block page"
-	case strings.Contains(t, "sorry"):
-		return "Google's bot check"
-	case strings.Contains(t, "are you a robot"), strings.Contains(t, "verify you are human"):
-		return "a human check"
-	case strings.Contains(t, "access denied"), strings.Contains(t, "forbidden"), strings.Contains(t, "403"):
-		return "an access denial"
-	}
-	b := strings.ToLower(body)
-	switch {
-	case strings.Contains(b, "checking your browser before accessing"):
-		return "Cloudflare's browser check"
-	case strings.Contains(b, "enable javascript and cookies to continue"):
-		return "a JavaScript and cookie check"
-	case strings.Contains(b, "unusual traffic from your computer network"):
-		return "Google's bot check"
-	case strings.Contains(b, "access denied"), strings.Contains(b, "access denial"),
-		strings.Contains(b, "403 forbidden"), strings.Contains(b, "forbidden"),
-		strings.Contains(b, "request blocked"), strings.Contains(b, "you do not have permission"),
-		strings.Contains(b, "not authorized to access"):
-		return "an access denial"
-	}
-	return ""
-}
 
 // describe renders one element the way a person would say it.
 
