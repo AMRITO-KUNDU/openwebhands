@@ -134,6 +134,8 @@ openwebhands doctor    # launches the browser and drives a real page
 | `page.drag_and_drop`, `page.scroll`, `wait_for_function` | ✓ | same, with real mouse events for the drag |
 | cookies (`context.cookies/add/clear`) | ✓ | same |
 | locator `inner_html`, `text_content`, `is_checked`, `set_input_files`, `highlight`, `centroid`, `scroll_to` | ✓ | same |
+| `getByRole`, `getByText` | ✓ | same names; role+name from the browser's accessibility tree, text from the smallest matching element |
+| `onConsole`, `onResponse`, `on("console")` | ✓ | same, with a subscription handle |
 | snapshot into iframes (cross-origin) and open shadow roots | ✓ | same, via the driver's deep scan |
 | `Act` / `Observe` / `Extract` / `Extract[T]` | ✓ | same signatures, same results |
 | `Action{selector, description, method, arguments}` | ✓ | same struct, same tags |
@@ -154,6 +156,9 @@ An agent browsing the way a human does needs to scroll, look, navigate and click
 — and to see into the places a page hides its controls.
 
 ```go
+page.GetByText("Sign in", nil).Click(ctx, nil)             // by the words on it
+page.GetByRole("button", &stagehand.GetByRoleOptions{Name: "Pay invoice"}).Click(ctx, nil)
+
 page.Scroll(ctx, 0, 600)                                   // read further down
 page.SetViewportSize(ctx, stagehand.PageViewportSize{Width: 390, Height: 844}) // as a phone
 page.WaitForFunction(ctx, "document.querySelector('#rows').children.length > 20", nil)
@@ -198,8 +203,9 @@ end to end.
 Known limits, stated rather than discovered later: no model, so an ambiguous
 instruction ("the one on the right") fails with `ErrNoMatch` instead of guessing;
 no cloud browser, batches, WebMCP, clipboard, domain policy or extension
-transport; page events (console/network/dialog) are collected by the driver but
-not exposed on the surface.
+transport. `GetByRole` matches role and name; the state filters Stagehand offers
+(`checked`, `pressed`, `selected`, `expanded`, `disabled`, `level`) are not
+implemented and are absent from the options rather than accepted and ignored.
 
 ## Building
 

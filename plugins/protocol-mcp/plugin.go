@@ -158,7 +158,7 @@ func locatorTool() *mcpsdk.Tool {
 	return tool("locator",
 		"Act on one element deterministically, by CSS selector or absolute XPath: click, fill, type, press, text, text_content, inner_html, value, visible, count, checked, check, uncheck, select, hover, wait, scroll_to, highlight, centroid, upload. This is the path that needs no model and no guess — observe gives you the selector.",
 		map[string]any{
-			"selector":  prop("string", "CSS selector or absolute XPath."),
+			"selector":  prop("string", "CSS selector, absolute XPath, an accessibility locator ax:<role>|<name>, or text the element reads: text:{\"text\":\"Sign in\"}."),
 			"method":    prop("string", "click, fill, type, press, text, value, visible, count, check, uncheck, select, hover or wait."),
 			"arguments": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Arguments for the method: the text to fill, the key to press, the options to select."},
 			"timeout":   prop("number", "Timeout in ms."),

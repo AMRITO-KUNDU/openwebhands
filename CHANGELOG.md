@@ -9,6 +9,38 @@ versions until 1.0.
 
 ## [Unreleased]
 
+## [0.36.0] - 2026-12-05
+
+The locators a person would use, and the live feed of what the page is doing —
+both read out of their v4 reference docs (`page.mdx`, `locator.mdx`) rather than
+guessed from the API.
+
+### Added
+
+- **`Page.GetByText(text, {exact})`** — the smallest element whose words are those
+  words. "Click Sign in" is how a human describes a target, and the div wrapping
+  the form also contains the text, so ties go to the deeper element. Resolved by a
+  `text:` locator the driver understands, so it re-resolves on every action.
+- **`Page.GetByRole(role, {name, exact, nth})`** — matches the role and accessible
+  name Chromium computed, which is how a screen reader names a control: a `<label
+  for>` name works, and an empty button with only a label is still findable.
+- **`Page.OnConsole(listener)`**, **`Page.OnResponse(listener)`** and
+  **`Page.On(ctx, "console", listener)`** — live subscriptions with an
+  `Unsubscribe()`, pushed from the driver's event loop rather than polled. A
+  response handle reads its own body while the page is open.
+- The MCP `locator` tool now documents the two extra selector forms it accepts:
+  `ax:<role>|<name>` and `text:{"text":"…"}`.
+
+### Notes
+
+- The listener runs on the driver's event goroutine; calling back into the page
+  from inside one blocks the feed. That is stated in the method docs, because it
+  is the kind of thing found the hard way otherwise.
+- `GetByRole`'s state filters (`checked`, `pressed`, `selected`, `expanded`,
+  `disabled`, `level`) are not implemented. They are absent from the options
+  struct rather than accepted and ignored, which is the difference between a gap
+  and a lie.
+
 ## [0.35.0] - 2026-12-05
 
 Stagehand's **snapshot output**, not just its result shapes. Their agent surface

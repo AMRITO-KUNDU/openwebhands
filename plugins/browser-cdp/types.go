@@ -73,6 +73,12 @@ type CDPTab struct {
 	// asked for a PDF is the request we made.
 	navURL string
 
+	// Live subscribers: what the page pushes, not what it remembers.
+	subMu        sync.Mutex
+	nextSub      int
+	consoleSubs  map[int]func(contracts.ConsoleMessage)
+	responseSubs map[int]func(contracts.ResponseInfo)
+
 	// lastResponse is the main-document response of the last navigation, kept so
 	// a caller can read the status, headers and body the page actually returned.
 	lastResponse *contracts.ResponseInfo

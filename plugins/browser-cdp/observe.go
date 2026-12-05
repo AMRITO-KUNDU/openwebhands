@@ -68,7 +68,9 @@ func (t *CDPTab) startWatchers() {
 			for _, a := range e.Args {
 				parts = append(parts, remoteObjectText(a))
 			}
-			t.recordConsole(string(e.Type), strings.Join(parts, " "))
+			message := contracts.ConsoleMessage{Level: string(e.Type), Text: strings.Join(parts, " "), Time: time.Now()}
+			t.recordConsole(message.Level, message.Text)
+			t.fanOutConsole(message)
 		},
 		func(e *proto.NetworkRequestWillBeSent) {
 			if e.Request != nil {
@@ -102,7 +104,12 @@ func (t *CDPTab) recordNetwork(method, url string) {
 // means when it asks "what did the page return". Sub-resources are not kept:
 // a page has hundreds and one of them is the page.
 func (t *CDPTab) recordResponse(e *proto.NetworkResponseReceived) {
-	if e == nil || e.Response == nil || e.Type != proto.NetworkResourceTypeDocument {
+	if e == nil || e.Response == nil {
+		return
+	}
+	info := responseInfo(e)
+	t.fanOutResponse(info)
+	if e.Type != proto.NetworkResourceTypeDocument {
 		return
 	}
 	headers := make(map[string]string, len(e.Response.Headers))
@@ -115,7 +122,22 @@ func (t *CDPTab) recordResponse(e *proto.NetworkResponseReceived) {
 		}
 		headers[name] = value.Join(",")
 	}
-	info := contracts.ResponseInfo{
+	t.mu.Lock()
+	t.lastResponse = &info
+	t.mu.Unlock()
+}
+
+// responseInfo turns a CDP response into the contract's shape.
+func responseInfo(e *proto.NetworkResponseReceived) contracts.ResponseInfo {
+	headers := make(map[string]string, len(e.Response.Headers))
+	for name, value := range e.Response.Headers {
+		if s := value.Str(); s != "" {
+			headers[name] = s
+			continue
+		}
+		headers[name] = value.Join(",")
+	}
+	return contracts.ResponseInfo{
 		URL:               e.Response.URL,
 		Status:            e.Response.Status,
 		StatusText:        e.Response.StatusText,
@@ -124,9 +146,6 @@ func (t *CDPTab) recordResponse(e *proto.NetworkResponseReceived) {
 		FromServiceWorker: e.Response.FromServiceWorker,
 		RequestID:         string(e.RequestID),
 	}
-	t.mu.Lock()
-	t.lastResponse = &info
-	t.mu.Unlock()
 }
 
 func (t *CDPTab) recordDialog(typ, msg string) {
@@ -159,4 +178,69 @@ func appendCappedNetwork(buf []contracts.NetworkEvent, e contracts.NetworkEvent,
 		buf = buf[len(buf)-max:]
 	}
 	return buf
+}
+
+// SubscribeConsole delivers console messages as they happen, and returns the
+// function that stops delivery.
+func (t *CDPTab) SubscribeConsole(fn func(contracts.ConsoleMessage)) func() {
+	if fn == nil {
+		return func() {}
+	}
+	t.subMu.Lock()
+	if t.consoleSubs == nil {
+		t.consoleSubs = map[int]func(contracts.ConsoleMessage){}
+	}
+	t.nextSub++
+	id := t.nextSub
+	t.consoleSubs[id] = fn
+	t.subMu.Unlock()
+	return func() {
+		t.subMu.Lock()
+		delete(t.consoleSubs, id)
+		t.subMu.Unlock()
+	}
+}
+
+// SubscribeResponses delivers network responses as they arrive.
+func (t *CDPTab) SubscribeResponses(fn func(contracts.ResponseInfo)) func() {
+	if fn == nil {
+		return func() {}
+	}
+	t.subMu.Lock()
+	if t.responseSubs == nil {
+		t.responseSubs = map[int]func(contracts.ResponseInfo){}
+	}
+	t.nextSub++
+	id := t.nextSub
+	t.responseSubs[id] = fn
+	t.subMu.Unlock()
+	return func() {
+		t.subMu.Lock()
+		delete(t.responseSubs, id)
+		t.subMu.Unlock()
+	}
+}
+
+func (t *CDPTab) fanOutConsole(message contracts.ConsoleMessage) {
+	t.subMu.Lock()
+	subs := make([]func(contracts.ConsoleMessage), 0, len(t.consoleSubs))
+	for _, fn := range t.consoleSubs {
+		subs = append(subs, fn)
+	}
+	t.subMu.Unlock()
+	for _, fn := range subs {
+		fn(message)
+	}
+}
+
+func (t *CDPTab) fanOutResponse(info contracts.ResponseInfo) {
+	t.subMu.Lock()
+	subs := make([]func(contracts.ResponseInfo), 0, len(t.responseSubs))
+	for _, fn := range t.responseSubs {
+		subs = append(subs, fn)
+	}
+	t.subMu.Unlock()
+	for _, fn := range subs {
+		fn(info)
+	}
 }

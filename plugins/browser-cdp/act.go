@@ -198,6 +198,12 @@ func (t *CDPTab) resolveRod(ctx context.Context, identifier string) (*rod.Elemen
 		return t.findByRoleName(ctx, role, name, nth)
 	case strings.HasPrefix(identifier, contracts.DeepPrefix):
 		return t.resolveDeep(ctx, identifier)
+	case strings.HasPrefix(identifier, contracts.TextPrefix):
+		query, ok := contracts.DecodeText(identifier)
+		if !ok {
+			return nil, fmt.Errorf("bad text locator")
+		}
+		return t.findByText(ctx, query)
 	default:
 		// Any other identifier is a CSS selector. It used to be a PinchTab ref,
 		// which meant a handle only worked if an external service had produced it.

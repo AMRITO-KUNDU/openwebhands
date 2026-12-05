@@ -29,7 +29,7 @@ import (
 
 // Version is the product version. It is overridden at build time with
 // -ldflags "-X openwebhands/sdk.Version=...".
-var Version = "0.35.0"
+var Version = "0.36.0"
 
 // ErrNoMatch is returned when an instruction names something the page does not
 // offer. It is a sentinel so a caller can tell "the page changed" from "the
