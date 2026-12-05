@@ -198,6 +198,18 @@ func (t *CDPTab) resolveRod(ctx context.Context, identifier string) (*rod.Elemen
 		return t.findByRoleName(ctx, role, name, nth)
 	case strings.HasPrefix(identifier, contracts.DeepPrefix):
 		return t.resolveDeep(ctx, identifier)
+	case strings.HasPrefix(identifier, contracts.ChainPrefix):
+		query, ok := contracts.DecodeChain(identifier)
+		if !ok {
+			return nil, fmt.Errorf("bad stepped locator")
+		}
+		return t.resolveChain(ctx, query)
+	case strings.HasPrefix(identifier, contracts.AXQueryPrefix):
+		query, ok := contracts.DecodeAXQuery(identifier)
+		if !ok {
+			return nil, fmt.Errorf("bad accessibility query")
+		}
+		return t.findByAXQuery(ctx, query)
 	case strings.HasPrefix(identifier, contracts.TextPrefix):
 		query, ok := contracts.DecodeText(identifier)
 		if !ok {

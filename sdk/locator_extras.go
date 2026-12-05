@@ -59,12 +59,16 @@ func (l *PageLocator) SetInputFiles(ctx context.Context, paths []string, options
 
 // ScrollTo brings the element into view, centred where the page allows it.
 func (l *PageLocator) ScrollTo(ctx context.Context, options *LocatorWaitForOptions) error {
+	sel, err := l.resolved(ctx)
+	if err != nil {
+		return err
+	}
 	js := fmt.Sprintf(`(() => {
 		const el = %s;
 		if (!el) return "missing";
 		el.scrollIntoView({ block: "center", inline: "center" });
 		return "ok";
-	})()`, elementJS(l.selector))
+	})()`, elementJS(sel))
 	out, err := l.page.tab.Eval(ctx, js)
 	if err != nil {
 		return fmt.Errorf("scroll to %s: %w", l.selector, err)
@@ -78,6 +82,10 @@ func (l *PageLocator) ScrollTo(ctx context.Context, options *LocatorWaitForOptio
 // Highlight draws a visible outline around the element, so a person watching the
 // screen can see what the agent is about to act on.
 func (l *PageLocator) Highlight(ctx context.Context) error {
+	sel, err := l.resolved(ctx)
+	if err != nil {
+		return err
+	}
 	js := fmt.Sprintf(`(() => {
 		const el = %s;
 		if (!el) return "missing";
@@ -85,7 +93,7 @@ func (l *PageLocator) Highlight(ctx context.Context) error {
 		el.style.outline = "3px solid #ff2d55";
 		el.style.outlineOffset = "2px";
 		return "ok";
-	})()`, elementJS(l.selector))
+	})()`, elementJS(sel))
 	out, err := l.page.tab.Eval(ctx, js)
 	if err != nil {
 		return fmt.Errorf("highlight %s: %w", l.selector, err)
@@ -100,12 +108,16 @@ func (l *PageLocator) Highlight(ctx context.Context) error {
 func (l *PageLocator) Centroid(ctx context.Context) (Point, error) {
 	// JSON.stringify because the driver hands back the value as text: an object
 	// arrives as Go's own formatting, which is not JSON and cannot be decoded.
+	sel, err := l.resolved(ctx)
+	if err != nil {
+		return Point{}, err
+	}
 	js := fmt.Sprintf(`(() => {
 		const el = %s;
 		if (!el) return null;
 		const r = el.getBoundingClientRect();
 		return JSON.stringify({ x: r.left + r.width / 2, y: r.top + r.height / 2 });
-	})()`, elementJS(l.selector))
+	})()`, elementJS(sel))
 	raw, err := l.page.tab.Eval(ctx, js)
 	if err != nil {
 		return Point{}, fmt.Errorf("centroid of %s: %w", l.selector, err)
@@ -122,12 +134,16 @@ func (l *PageLocator) Centroid(ctx context.Context) (Point, error) {
 
 // evalString reads one string property off the element.
 func (l *PageLocator) evalString(ctx context.Context, property, label string) (string, error) {
+	sel, err := l.resolved(ctx)
+	if err != nil {
+		return "", err
+	}
 	js := fmt.Sprintf(`(() => {
 		const el = %s;
 		if (!el) return "";
 		const v = el[%q];
 		return typeof v === "string" ? v : "";
-	})()`, elementJS(l.selector), property)
+	})()`, elementJS(sel), property)
 	out, err := l.page.tab.Eval(ctx, js)
 	if err != nil {
 		return "", fmt.Errorf("%s of %s: %w", label, l.selector, err)

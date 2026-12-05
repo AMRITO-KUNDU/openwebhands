@@ -9,6 +9,44 @@ versions until 1.0.
 
 ## [Unreleased]
 
+## [0.37.0] - 2026-12-05
+
+The rest of the locator surface, the accessibility states, and the page's own
+tools — the gaps left open by reading their reference docs.
+
+### Added
+
+- **Locator chaining** — `Locator(".card").Locator("button")`, resolved inside the
+  matches of the step before it, as a `chain:` locator the driver walks in one
+  evaluation.
+- **`Filter({hasText, hasNotText})`, `First()`, `Nth(index)`** — the filter belongs
+  to the step it was set on, so "the Billing card's button" means the button
+  inside the matching card, not the button whose own text says Billing. Getting
+  that wrong was the first thing the tests caught.
+- **`SendClickEvent({bubbles, cancelable, composed, detail})`** — a DOM click with
+  no pointer, for a control behind an overlay.
+- **`GetByRole` state filters** — `checked`, `pressed`, `selected`, `expanded`,
+  `disabled` and `level`, read from the accessibility tree, with their documented
+  rule: an absent state does not match false, except disabled, whose absence means
+  enabled. Carried as an `axq:` query.
+- **`Page.Tools()`, `OnToolsAdded`, `OnToolsRemoved`** — WebMCP. The two change
+  events poll once a second, because this driver has no registration event to hook;
+  that is stated in their doc comments rather than implied.
+- **`Stagehand.ExperimentalBatch(ctx, input, fn)`** — the callback and its page,
+  without the extension worker their version exists to reach. Ported code
+  compiles; nobody is promised a worker that is not there.
+- MCP: `locator` gained `send_click`, and `page` gained `tools`.
+
+### Fixed
+
+- A locator whose identifier was not a plain selector (`text:`, `ax:`, `axq:`,
+  `chain:`, `deep:`) was handed straight to `querySelectorAll` by the page reads —
+  `Count`, `Highlight`, `Centroid` and the rest failed with "not a valid selector".
+  `contracts.IsPlainSelector` is now the one definition, used by the driver and the
+  SDK.
+- The browser tests retry a launch once: a contended runner was failing the suite
+  on a coin flip.
+
 ## [0.36.0] - 2026-12-05
 
 The locators a person would use, and the live feed of what the page is doing —

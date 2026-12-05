@@ -18,10 +18,37 @@ import (
 type PageLocator struct {
 	page     *Page
 	selector string
+
+	// A locator that was narrowed — chained, filtered, or indexed — carries its
+	// steps instead of one selector, and resolves them together at the moment of
+	// use.
+	steps []contracts.ChainStep
+	nth   int
 }
 
-// Selector returns the selector this locator holds.
-func (l *PageLocator) Selector() string { return l.selector }
+// identifier is what the driver resolves: one selector, or the whole chain.
+func (l *PageLocator) identifier() string {
+	if len(l.steps) == 0 {
+		return l.selector
+	}
+	return contracts.EncodeChain(contracts.ChainQuery{Steps: l.steps, Nth: l.nth})
+}
+
+// resolved collapses a stepped locator into one selector, for the page reads that
+// evaluate a selector directly.
+func (l *PageLocator) resolved(ctx context.Context) (string, error) {
+	if len(l.steps) == 0 && contracts.IsPlainSelector(l.selector) {
+		return l.selector, nil
+	}
+	resolver, ok := l.page.tab.(contracts.SelectorResolver)
+	if !ok {
+		return "", fmt.Errorf("a stepped locator needs a driver that can collapse it")
+	}
+	return resolver.ResolveSelector(ctx, l.identifier())
+}
+
+// Selector returns the locator this holds: a selector, or a stepped locator.
+func (l *PageLocator) Selector() string { return l.identifier() }
 
 // Click activates the element.
 func (l *PageLocator) Click(ctx context.Context, options *LocatorClickOptions) error {
@@ -37,7 +64,7 @@ func (l *PageLocator) Click(ctx context.Context, options *LocatorClickOptions) e
 }
 
 func (l *PageLocator) clickOnce(ctx context.Context) error {
-	if err := l.page.tab.Act(ctx, l.selector, func(el contracts.Actable) error {
+	if err := l.page.tab.Act(ctx, l.identifier(), func(el contracts.Actable) error {
 		return el.Click(ctx)
 	}); err != nil {
 		return fmt.Errorf("click %s: %w", l.selector, err)
@@ -47,7 +74,7 @@ func (l *PageLocator) clickOnce(ctx context.Context) error {
 
 // Fill replaces the element's value.
 func (l *PageLocator) Fill(ctx context.Context, value string, options *LocatorFillOptions) error {
-	if err := l.page.tab.Act(ctx, l.selector, func(el contracts.Actable) error {
+	if err := l.page.tab.Act(ctx, l.identifier(), func(el contracts.Actable) error {
 		return el.Input(ctx, value)
 	}); err != nil {
 		return fmt.Errorf("fill %s: %w", l.selector, err)
@@ -57,7 +84,7 @@ func (l *PageLocator) Fill(ctx context.Context, value string, options *LocatorFi
 
 // Type focuses the element and inserts text at the caret.
 func (l *PageLocator) Type(ctx context.Context, value string, options *LocatorPressOptions) error {
-	if err := l.page.tab.Act(ctx, l.selector, func(el contracts.Actable) error {
+	if err := l.page.tab.Act(ctx, l.identifier(), func(el contracts.Actable) error {
 		return el.Focus(ctx)
 	}); err != nil {
 		return fmt.Errorf("type into %s: %w", l.selector, err)
@@ -70,7 +97,7 @@ func (l *PageLocator) Type(ctx context.Context, value string, options *LocatorPr
 
 // Press sends one key to the focused element.
 func (l *PageLocator) Press(ctx context.Context, key string, options *LocatorPressOptions) error {
-	if err := l.page.tab.Act(ctx, l.selector, func(el contracts.Actable) error {
+	if err := l.page.tab.Act(ctx, l.identifier(), func(el contracts.Actable) error {
 		return el.Focus(ctx)
 	}); err != nil {
 		return fmt.Errorf("press %s on %s: %w", key, l.selector, err)
@@ -88,7 +115,11 @@ func (l *PageLocator) Clear(ctx context.Context, options *LocatorFillOptions) er
 
 // Text is the element's visible text.
 func (l *PageLocator) Text(ctx context.Context) (string, error) {
-	js := fmt.Sprintf(`(() => { const el = %s; return el ? (el.innerText || el.textContent || "").trim() : ""; })()`, elementJS(l.selector))
+	sel, err := l.resolved(ctx)
+	if err != nil {
+		return "", err
+	}
+	js := fmt.Sprintf(`(() => { const el = %s; return el ? (el.innerText || el.textContent || "").trim() : ""; })()`, elementJS(sel))
 	out, err := l.page.tab.Eval(ctx, js)
 	if err != nil {
 		return "", fmt.Errorf("text of %s: %w", l.selector, err)
@@ -101,7 +132,11 @@ func (l *PageLocator) InnerText(ctx context.Context) (string, error) { return l.
 
 // InputValue is the value a form control holds.
 func (l *PageLocator) InputValue(ctx context.Context) (string, error) {
-	js := fmt.Sprintf(`(() => { const el = %s; return el && "value" in el ? String(el.value) : ""; })()`, elementJS(l.selector))
+	sel, err := l.resolved(ctx)
+	if err != nil {
+		return "", err
+	}
+	js := fmt.Sprintf(`(() => { const el = %s; return el && "value" in el ? String(el.value) : ""; })()`, elementJS(sel))
 	out, err := l.page.tab.Eval(ctx, js)
 	if err != nil {
 		return "", fmt.Errorf("value of %s: %w", l.selector, err)
@@ -111,23 +146,31 @@ func (l *PageLocator) InputValue(ctx context.Context) (string, error) {
 
 // IsVisible reports whether the element is rendered and not hidden.
 func (l *PageLocator) IsVisible(ctx context.Context) (bool, error) {
+	sel, err := l.resolved(ctx)
+	if err != nil {
+		return false, err
+	}
 	js := fmt.Sprintf(`(() => {
 		const el = %s;
 		if (!el) return false;
 		const rects = el.getClientRects();
 		const st = getComputedStyle(el);
 		return rects.length > 0 && st.visibility !== "hidden" && st.display !== "none";
-	})()`, elementJS(l.selector))
+	})()`, elementJS(sel))
 	out, err := l.page.tab.Eval(ctx, js)
 	if err != nil {
-		return false, fmt.Errorf("visibility of %s: %w", l.selector, err)
+		return false, fmt.Errorf("visibility of %s: %w", l.identifier(), err)
 	}
 	return out == "true", nil
 }
 
 // Count is how many elements the selector matches.
 func (l *PageLocator) Count(ctx context.Context) (int, error) {
-	js := matchCountJS(l.selector)
+	sel, err := l.resolved(ctx)
+	if err != nil {
+		return 0, err
+	}
+	js := matchCountJS(sel)
 	out, err := l.page.tab.Eval(ctx, js)
 	if err != nil {
 		return 0, fmt.Errorf("count %s: %w", l.selector, err)
@@ -150,7 +193,7 @@ func (l *PageLocator) Uncheck(ctx context.Context, options *LocatorClickOptions)
 }
 
 func (l *PageLocator) setChecked(ctx context.Context, want bool) error {
-	if err := l.page.tab.Act(ctx, l.selector, func(el contracts.Actable) error {
+	if err := l.page.tab.Act(ctx, l.identifier(), func(el contracts.Actable) error {
 		checked, err := el.Checked(ctx)
 		if err != nil {
 			return err
@@ -167,7 +210,7 @@ func (l *PageLocator) setChecked(ctx context.Context, want bool) error {
 
 // SelectOption picks options by their visible text.
 func (l *PageLocator) SelectOption(ctx context.Context, values []string, options *LocatorSelectOptionOptions) error {
-	if err := l.page.tab.Act(ctx, l.selector, func(el contracts.Actable) error {
+	if err := l.page.tab.Act(ctx, l.identifier(), func(el contracts.Actable) error {
 		return el.Select(ctx, values, contracts.SelectorText)
 	}); err != nil {
 		return fmt.Errorf("select %v in %s: %w", values, l.selector, err)
@@ -177,7 +220,7 @@ func (l *PageLocator) SelectOption(ctx context.Context, values []string, options
 
 // Hover moves the pointer over the element.
 func (l *PageLocator) Hover(ctx context.Context, options *LocatorClickOptions) error {
-	if err := l.page.tab.Act(ctx, l.selector, func(el contracts.Actable) error {
+	if err := l.page.tab.Act(ctx, l.identifier(), func(el contracts.Actable) error {
 		return l.page.tab.Hover(ctx, el)
 	}); err != nil {
 		return fmt.Errorf("hover %s: %w", l.selector, err)

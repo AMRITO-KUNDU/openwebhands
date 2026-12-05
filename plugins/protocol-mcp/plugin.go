@@ -156,7 +156,7 @@ func gotoTool() *mcpsdk.Tool {
 
 func locatorTool() *mcpsdk.Tool {
 	return tool("locator",
-		"Act on one element deterministically, by CSS selector or absolute XPath: click, fill, type, press, text, text_content, inner_html, value, visible, count, checked, check, uncheck, select, hover, wait, scroll_to, highlight, centroid, upload. This is the path that needs no model and no guess — observe gives you the selector.",
+		"Act on one element deterministically, by CSS selector or absolute XPath: click, fill, type, press, text, text_content, inner_html, value, visible, count, checked, check, uncheck, select, hover, wait, scroll_to, highlight, centroid, upload, send_click. This is the path that needs no model and no guess — observe gives you the selector.",
 		map[string]any{
 			"selector":  prop("string", "CSS selector, absolute XPath, an accessibility locator ax:<role>|<name>, or text the element reads: text:{\"text\":\"Sign in\"}."),
 			"method":    prop("string", "click, fill, type, press, text, value, visible, count, check, uncheck, select, hover or wait."),
@@ -175,7 +175,7 @@ func screenshotTool() *mcpsdk.Tool {
 
 func pageTool() *mcpsdk.Tool {
 	return tool("page",
-		"Read or move the page, and change how it is presented or what it returns. Actions: back, forward, reload, url, title, pages, new_page, active_page, close, scroll, drag_and_drop, wait_for_function, viewport, init_script, headers, cookies, add_cookies, clear_cookies, pdf. With no action it returns the current url and title.",
+		"Read or move the page, and change how it is presented or what it returns. Actions: back, forward, reload, url, title, pages, new_page, active_page, close, scroll, drag_and_drop, wait_for_function, viewport, init_script, headers, cookies, add_cookies, clear_cookies, pdf, tools. With no action it returns the current url and title.",
 		map[string]any{
 			"action":           prop("string", "back, forward, reload, url, title, pages, new_page, active_page, close, scroll, drag_and_drop, wait_for_function, viewport, init_script, headers, cookies, add_cookies, clear_cookies or pdf."),
 			"index":            prop("integer", "For active_page or close: which page in the list."),
@@ -518,8 +518,13 @@ func (s *Server) handleLocator(ctx context.Context, req *mcpsdk.CallToolRequest)
 			return nil, err
 		}
 		return jsonResult(map[string]any{"ok": true, "result": v})
+	case "send_click":
+		if err := loc.SendClickEvent(ctx, nil); err != nil {
+			return nil, err
+		}
+		return jsonResult(map[string]any{"ok": true})
 	}
-	return nil, fmt.Errorf("unknown locator method %q (try click, fill, type, press, check, uncheck, select, hover, wait, scroll_to, highlight, upload, text, text_content, inner_html, value, visible, checked, count, centroid)", method)
+	return nil, fmt.Errorf("unknown locator method %q (try click, fill, type, press, check, uncheck, select, hover, wait, scroll_to, highlight, upload, send_click, text, text_content, inner_html, value, visible, checked, count, centroid)", method)
 }
 
 func (s *Server) handleScreenshot(ctx context.Context, req *mcpsdk.CallToolRequest) (*mcpsdk.CallToolResult, error) {
@@ -703,6 +708,12 @@ func (s *Server) handlePage(ctx context.Context, req *mcpsdk.CallToolRequest) (*
 			return nil, err
 		}
 		return jsonResult(map[string]any{"ok": true})
+	case "tools":
+		tools, err := page.Tools(ctx)
+		if err != nil {
+			return nil, err
+		}
+		return jsonResult(tools)
 	case "pdf":
 		pdfOpts := &stagehand.PagePDFOptions{}
 		if format := str(m, "format"); format != "" {

@@ -48,12 +48,21 @@ func live(t *testing.T) (*stagehand.Stagehand, *stagehand.Page) {
 	}
 	ctx := context.Background()
 
-	browser, err := stagehand.LaunchLocalBrowser(ctx, &stagehand.LocalBrowserLaunchOptions{
-		ExecutablePath:  findBrowser(t),
-		Headless:        true,
-		ChromiumSandbox: ptr(false),
-		Args:            []string{"disable-dev-shm-usage"},
-	})
+	launch := func() (*stagehand.Browser, error) {
+		return stagehand.LaunchLocalBrowser(ctx, &stagehand.LocalBrowserLaunchOptions{
+			ExecutablePath:  findBrowser(t),
+			Headless:        true,
+			ChromiumSandbox: ptr(false),
+			Args:            []string{"disable-dev-shm-usage"},
+		})
+	}
+	browser, err := launch()
+	if err != nil {
+		// A launch under contention can fail for reasons that do not recur; one
+		// retry keeps a loaded runner from failing the suite on a coin flip.
+		time.Sleep(500 * time.Millisecond)
+		browser, err = launch()
+	}
 	if err != nil {
 		t.Fatalf("launch: %v", err)
 	}

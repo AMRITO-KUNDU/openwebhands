@@ -135,7 +135,12 @@ openwebhands doctor    # launches the browser and drives a real page
 | cookies (`context.cookies/add/clear`) | ✓ | same |
 | locator `inner_html`, `text_content`, `is_checked`, `set_input_files`, `highlight`, `centroid`, `scroll_to` | ✓ | same |
 | `getByRole`, `getByText` | ✓ | same names; role+name from the browser's accessibility tree, text from the smallest matching element |
+| `getByRole` state filters (`checked`, `pressed`, `selected`, `expanded`, `disabled`, `level`) | ✓ | same, read from the accessibility tree |
+| locator chaining, `first()`, `nth()`, `filter({hasText, hasNotText})` | ✓ | same; a filter belongs to the step it was set on |
+| `sendClickEvent()` | ✓ | same: a DOM click with no pointer, for a control behind an overlay |
 | `onConsole`, `onResponse`, `on("console")` | ✓ | same, with a subscription handle |
+| `tools()`, `onToolsAdded`, `onToolsRemoved` | ✓ | same; the change events poll once a second, since this driver has no registration event |
+| `experimentalBatch()` | 🟡 | the callback and its page exist; the worker hop it optimises does not, because there is none here |
 | snapshot into iframes (cross-origin) and open shadow roots | ✓ | same, via the driver's deep scan |
 | `Act` / `Observe` / `Extract` / `Extract[T]` | ✓ | same signatures, same results |
 | `Action{selector, description, method, arguments}` | ✓ | same struct, same tags |
@@ -158,6 +163,11 @@ An agent browsing the way a human does needs to scroll, look, navigate and click
 ```go
 page.GetByText("Sign in", nil).Click(ctx, nil)             // by the words on it
 page.GetByRole("button", &stagehand.GetByRoleOptions{Name: "Pay invoice"}).Click(ctx, nil)
+page.GetByRole("checkbox", &stagehand.GetByRoleOptions{Name: "I agree", Checked: ptr(true)}).Click(ctx, nil)
+
+// Narrow the way a person does: the button in the card that says Billing.
+page.Locator(".card").Filter(&stagehand.LocatorFilterOptions{HasText: "Billing"}).
+    Locator("button").First().Click(ctx, nil)
 
 page.Scroll(ctx, 0, 600)                                   // read further down
 page.SetViewportSize(ctx, stagehand.PageViewportSize{Width: 390, Height: 844}) // as a phone
@@ -202,10 +212,9 @@ end to end.
 
 Known limits, stated rather than discovered later: no model, so an ambiguous
 instruction ("the one on the right") fails with `ErrNoMatch` instead of guessing;
-no cloud browser, batches, WebMCP, clipboard, domain policy or extension
-transport. `GetByRole` matches role and name; the state filters Stagehand offers
-(`checked`, `pressed`, `selected`, `expanded`, `disabled`, `level`) are not
-implemented and are absent from the options rather than accepted and ignored.
+no cloud browser, clipboard, domain policy or extension transport. Locator
+chaining stays inside one document — to act inside an iframe, use the `deep:`
+selector that `observe` returns.
 
 ## Building
 
