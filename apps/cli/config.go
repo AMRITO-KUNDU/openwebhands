@@ -6,7 +6,6 @@ import (
 	"os"
 	"strconv"
 	"strings"
-	"time"
 
 	yaml "github.com/goccy/go-yaml"
 
@@ -14,49 +13,39 @@ import (
 	stagehand "openwebhands/sdk"
 )
 
-// Config: the handful of things a person can change.
+// Config is the handful of things a person can change, in Stagehand's names.
 //
 // Every key here is read by something. A key nothing reads is worse than no key
 // at all: it looks like a setting, it is documented like a setting, and turning
-// it does nothing — which is indistinguishable from a bug.
+// it does nothing.
 type Config struct {
-	Env         string
-	Headless    bool
-	Mode        string
-	CDPURL      string
-	Profile     string
-	ProxyURL    string
-	UserAgent   string
-	BrowserArgs []string
-	MaxElements int
-	TimeoutMS   int
+	// LocalBrowserLaunchOptions
+	ExecutablePath string
+	Headless       bool
+	UserDataDir    string
+	Args           []string
+	ProxyServer    string
+
+	// CreateOptions
+	DOMSettleTimeoutMS int
 }
 
 func defaults() Config {
 	return Config{
-		Env:         string(stagehand.Local),
-		Headless:    true,
-		Mode:        "launch",
-		CDPURL:      "ws://127.0.0.1:9222",
-		MaxElements: 400,
-		TimeoutMS:   45000,
+		Headless:           true,
+		DOMSettleTimeoutMS: 45000,
 	}
 }
 
-// fileConfig mirrors config.yaml. Every field is a pointer so that a key which
-// is absent stays distinguishable from one set to its zero value — "no opinion"
-// versus "explicitly off".
+// fileConfig mirrors config.yaml. Every field is a pointer so that a key which is
+// absent stays distinguishable from one set to its zero value.
 type fileConfig struct {
-	Env         *string   `yaml:"env"`
-	Headless    *bool     `yaml:"headless"`
-	Mode        *string   `yaml:"mode"`
-	CDPURL      *string   `yaml:"cdp_url"`
-	Profile     *string   `yaml:"profile"`
-	ProxyURL    *string   `yaml:"proxy_url"`
-	UserAgent   *string   `yaml:"user_agent"`
-	BrowserArgs *[]string `yaml:"browser_args"`
-	MaxElements *int      `yaml:"max_elements"`
-	TimeoutMS   *int      `yaml:"timeout_ms"`
+	ExecutablePath     *string   `yaml:"executable_path"`
+	Headless           *bool     `yaml:"headless"`
+	UserDataDir        *string   `yaml:"user_data_dir"`
+	Args               *[]string `yaml:"args"`
+	ProxyServer        *string   `yaml:"proxy_server"`
+	DOMSettleTimeoutMS *int      `yaml:"dom_settle_timeout_ms"`
 }
 
 func (c *Config) applyFile(path string) error {
@@ -68,39 +57,30 @@ func (c *Config) applyFile(path string) error {
 	if err := yaml.Unmarshal(data, &f); err != nil {
 		return fmt.Errorf("parse YAML: %w", err)
 	}
-	setStr := func(dst *string, v *string) {
-		if v != nil {
-			*dst = *v
-		}
+	if f.ExecutablePath != nil {
+		c.ExecutablePath = *f.ExecutablePath
 	}
-	setBool := func(dst *bool, v *bool) {
-		if v != nil {
-			*dst = *v
-		}
+	if f.Headless != nil {
+		c.Headless = *f.Headless
 	}
-	setInt := func(dst *int, v *int) {
-		if v != nil {
-			*dst = *v
-		}
+	if f.UserDataDir != nil {
+		c.UserDataDir = *f.UserDataDir
 	}
-	setStr(&c.Env, f.Env)
-	setBool(&c.Headless, f.Headless)
-	setStr(&c.Mode, f.Mode)
-	setStr(&c.CDPURL, f.CDPURL)
-	setStr(&c.Profile, f.Profile)
-	setStr(&c.ProxyURL, f.ProxyURL)
-	setStr(&c.UserAgent, f.UserAgent)
-	setInt(&c.MaxElements, f.MaxElements)
-	setInt(&c.TimeoutMS, f.TimeoutMS)
-	if f.BrowserArgs != nil {
-		c.BrowserArgs = *f.BrowserArgs
+	if f.Args != nil {
+		c.Args = *f.Args
+	}
+	if f.ProxyServer != nil {
+		c.ProxyServer = *f.ProxyServer
+	}
+	if f.DOMSettleTimeoutMS != nil {
+		c.DOMSettleTimeoutMS = *f.DOMSettleTimeoutMS
 	}
 	return nil
 }
 
 func (c *Config) applyEnv() error {
-	if v := contracts.Env("ENV"); v != "" {
-		c.Env = v
+	if v := contracts.Env("EXECUTABLE_PATH"); v != "" {
+		c.ExecutablePath = v
 	}
 	if v := contracts.Env("HEADLESS"); v != "" {
 		b, err := strconv.ParseBool(v)
@@ -109,37 +89,21 @@ func (c *Config) applyEnv() error {
 		}
 		c.Headless = b
 	}
-	if v := contracts.Env("MODE"); v != "" {
-		c.Mode = v
+	if v := contracts.Env("USER_DATA_DIR"); v != "" {
+		c.UserDataDir = v
 	}
-	if v := contracts.Env("CDP_URL"); v != "" {
-		c.CDPURL = v
+	if v := contracts.Env("ARGS"); v != "" {
+		c.Args = strings.Fields(v)
 	}
-	if v := contracts.Env("PROFILE"); v != "" {
-		c.Profile = v
+	if v := contracts.Env("PROXY_SERVER"); v != "" {
+		c.ProxyServer = v
 	}
-	if v := contracts.Env("PROXY_URL"); v != "" {
-		c.ProxyURL = v
-	}
-	if v := contracts.Env("USER_AGENT"); v != "" {
-		c.UserAgent = v
-	}
-	if v := contracts.Env("BROWSER_ARGS"); v != "" {
-		c.BrowserArgs = strings.Fields(v)
-	}
-	if v := contracts.Env("MAX_ELEMENTS"); v != "" {
+	if v := contracts.Env("DOM_SETTLE_TIMEOUT_MS"); v != "" {
 		n, err := strconv.Atoi(v)
 		if err != nil {
-			return fmt.Errorf("OPENWEBHANDS_MAX_ELEMENTS must be a number, got %q", v)
+			return fmt.Errorf("OPENWEBHANDS_DOM_SETTLE_TIMEOUT_MS must be a number, got %q", v)
 		}
-		c.MaxElements = n
-	}
-	if v := contracts.Env("TIMEOUT_MS"); v != "" {
-		n, err := strconv.Atoi(v)
-		if err != nil {
-			return fmt.Errorf("OPENWEBHANDS_TIMEOUT_MS must be a number, got %q", v)
-		}
-		c.TimeoutMS = n
+		c.DOMSettleTimeoutMS = n
 	}
 	return nil
 }
@@ -156,26 +120,10 @@ func loadConfig(path string) (Config, error) {
 	if err := cfg.applyEnv(); err != nil {
 		return Config{}, err
 	}
-	if err := validateConfig(cfg); err != nil {
-		return Config{}, err
+	if cfg.DOMSettleTimeoutMS <= 0 {
+		return Config{}, fmt.Errorf("dom_settle_timeout_ms must be greater than zero")
 	}
 	return cfg, nil
-}
-
-func validateConfig(cfg Config) error {
-	if cfg.Env != string(stagehand.Local) {
-		return fmt.Errorf("unsupported env %q (this build runs LOCAL only)", cfg.Env)
-	}
-	if cfg.Mode != "launch" && cfg.Mode != "attach" {
-		return fmt.Errorf("invalid mode %q (use launch or attach)", cfg.Mode)
-	}
-	if cfg.MaxElements <= 0 {
-		return fmt.Errorf("max_elements must be greater than zero")
-	}
-	if cfg.TimeoutMS <= 0 {
-		return fmt.Errorf("timeout_ms must be greater than zero")
-	}
-	return nil
 }
 
 func mustLoadConfig(path string) Config {
@@ -186,19 +134,22 @@ func mustLoadConfig(path string) Config {
 	return cfg
 }
 
-// options turns the config into SDK options. This is the one place the two
-// vocabularies meet.
-func (c Config) options() []stagehand.Option {
-	return []stagehand.Option{
-		stagehand.WithEnv(stagehand.Env(c.Env)),
-		stagehand.WithHeadless(c.Headless),
-		stagehand.WithMode(c.Mode),
-		stagehand.WithCDPURL(c.CDPURL),
-		stagehand.WithUserDataDir(c.Profile),
-		stagehand.WithProxy(c.ProxyURL),
-		stagehand.WithUserAgent(c.UserAgent),
-		stagehand.WithBrowserArgs(c.BrowserArgs...),
-		stagehand.WithMaxElements(c.MaxElements),
-		stagehand.WithTimeout(time.Duration(c.TimeoutMS) * time.Millisecond),
+// launchOptions is the config as Stagehand's own option struct.
+func (c Config) launchOptions() *stagehand.LocalBrowserLaunchOptions {
+	opts := &stagehand.LocalBrowserLaunchOptions{
+		ExecutablePath: c.ExecutablePath,
+		Headless:       c.Headless,
+		UserDataDir:    c.UserDataDir,
+		Args:           c.Args,
 	}
+	if c.ProxyServer != "" {
+		opts.Proxy = &stagehand.LocalProxyConfig{Server: c.ProxyServer}
+	}
+	return opts
+}
+
+// createOptions is the config as Stagehand's CreateOptions.
+func (c Config) createOptions(browser *stagehand.Browser) stagehand.CreateOptions {
+	ms := c.DOMSettleTimeoutMS
+	return stagehand.CreateOptions{Browser: browser, DOMSettleTimeoutMs: &ms}
 }

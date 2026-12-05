@@ -30,14 +30,3 @@ func expand(s string, vars map[string]VariableValue) string {
 		return fmt.Sprint(v)
 	})
 }
-
-// placeholderNames lists the names an instruction references, in order. It is
-// what a caller uses to check it supplied everything before spending a call.
-func placeholderNames(s string) []string {
-	matches := placeholder.FindAllStringSubmatch(s, -1)
-	out := make([]string, 0, len(matches))
-	for _, m := range matches {
-		out = append(out, m[1])
-	}
-	return out
-}

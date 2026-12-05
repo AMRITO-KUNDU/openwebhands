@@ -1,94 +1,170 @@
 package stagehand
 
-import "time"
+import "context"
 
-// Options is the instance configuration. It mirrors the Stagehand constructor:
-// env, headless, model, timeout — plus the handful of things this driver needs
-// (where the browser is, which profile, which proxy).
-type Options struct {
-	Env         Env
-	Headless    bool
-	Mode        string // "launch" (own the browser) or "attach" (drive one already running)
-	CDPURL      string
-	UserDataDir string
-	ExecPath    string
-	Proxy       string
-	UserAgent   string
-	BrowserArgs []string
-	Extensions  []string
+// The option structs are Stagehand's, field for field. Fields this build cannot
+// honour are still declared, so ported code compiles, and LaunchLocalBrowser
+// returns an error naming the ones it cannot implement rather than silently
+// ignoring them.
 
-	// Timeout bounds one public call: act, observe, extract, agent step.
-	Timeout time.Duration
-	// MaxElements caps one snapshot.
-	MaxElements int
-
-	// Model is the optional brain. Nil is the default and the intended state:
-	// every method then answers deterministically from the page itself.
-	Model Model
-	// Logger receives one line per call. Nil discards.
-	Logger func(format string, args ...any)
+// IgnoreDefaultArgs selects which of Stagehand's default Chrome arguments to omit.
+type IgnoreDefaultArgs struct {
+	All  bool
+	Args []string
 }
 
-func defaultOptions() Options {
-	return Options{
-		Env:         Local,
-		Headless:    true,
-		Mode:        "launch",
-		CDPURL:      "ws://127.0.0.1:9222",
-		Timeout:     45 * time.Second,
-		MaxElements: 400,
-		Logger:      func(string, ...any) {},
-	}
+// LocalProxyConfig configures an upstream proxy for a local browser.
+type LocalProxyConfig struct {
+	Server   string
+	Bypass   string
+	Username string
+	Password string
 }
 
-// Option configures a Stagehand.
-type Option func(*Options)
+// LocalViewport configures the initial local browser viewport.
+type LocalViewport struct {
+	Width  int
+	Height int
+}
 
-// WithEnv sets where the browser runs. LOCAL is the only supported value.
-func WithEnv(e Env) Option { return func(o *Options) { o.Env = e } }
+// LocalBrowserLaunchOptions configures LaunchLocalBrowser.
+type LocalBrowserLaunchOptions struct {
+	Args                []string
+	ExecutablePath      string
+	Port                int
+	UserDataDir         string
+	PreserveUserDataDir bool
+	Headless            bool
+	Devtools            bool
+	ChromiumSandbox     *bool
+	IgnoreDefaultArgs   *IgnoreDefaultArgs
+	Proxy               *LocalProxyConfig
+	Locale              string
+	Viewport            *LocalViewport
+	DeviceScaleFactor   *float64
+	HasTouch            bool
+	IgnoreHTTPSErrors   bool
+	DownloadsPath       string
+	AcceptDownloads     *bool
+	KeepAlive           bool
+}
 
-// WithHeadless runs the browser without a window.
-func WithHeadless(v bool) Option { return func(o *Options) { o.Headless = v } }
+// LLMGenerateFunc lets a caller supply generation. Accepted for compatibility;
+// nothing in this build calls it, because nothing here runs inference.
+type LLMGenerateFunc func(context.Context, any) (any, error)
 
-// WithMode is "launch" (start and own a browser) or "attach" (drive one that is
-// already running at CDPURL).
-func WithMode(m string) Option { return func(o *Options) { o.Mode = m } }
+// CreateOptions configures Stagehand over a factory-created Browser handle.
+type CreateOptions struct {
+	Browser *Browser
 
-// WithCDPURL is the DevTools endpoint to attach to.
-func WithCDPURL(u string) Option { return func(o *Options) { o.CDPURL = u } }
+	// APIKey, APIURL and Model are Stagehand's model wiring. They are carried
+	// through untouched and never read: this process has no model provider, and
+	// act/observe/extract answer deterministically from the page.
+	APIKey *string
+	APIURL *string
+	Model  *ModelConfig
 
-// WithUserDataDir keeps a persistent profile, so a login survives a restart.
-func WithUserDataDir(d string) Option { return func(o *Options) { o.UserDataDir = d } }
+	Cache              *Caching
+	DOMSettleTimeoutMs *int
+	Generate           LLMGenerateFunc
+	SelfHeal           *bool
+	SystemPrompt       *string
+}
 
-// WithExecPath points at a specific Chrome or Chromium binary.
-func WithExecPath(p string) Option { return func(o *Options) { o.ExecPath = p } }
+// StagehandClientActOptions configures one Act call.
+type StagehandClientActOptions struct {
+	Page           *Page
+	Cache          *Caching
+	Model          *ModelConfig
+	Timeout        *float64
+	Variables      Variables
+	Locator        *PageLocator
+	IgnoreLocators []*PageLocator
+}
 
-// WithProxy routes the browser through one fixed proxy.
-func WithProxy(p string) Option { return func(o *Options) { o.Proxy = p } }
+// StagehandClientObserveOptions configures one Observe call.
+type StagehandClientObserveOptions struct {
+	Page           *Page
+	Cache          *Caching
+	Model          *ModelConfig
+	Timeout        *float64
+	Variables      Variables
+	Locator        *PageLocator
+	IgnoreLocators []*PageLocator
+}
 
-// WithUserAgent overrides the browser's user agent.
-func WithUserAgent(u string) Option { return func(o *Options) { o.UserAgent = u } }
+// StagehandClientExtractOptions configures one Extract call.
+type StagehandClientExtractOptions struct {
+	Page           *Page
+	Cache          *Caching
+	Model          *ModelConfig
+	Screenshot     *bool
+	Timeout        *float64
+	Locator        *PageLocator
+	IgnoreLocators []*PageLocator
+}
 
-// WithBrowserArgs adds launch flags, such as no-sandbox in a container.
-func WithBrowserArgs(a ...string) Option { return func(o *Options) { o.BrowserArgs = a } }
+// PageNavigationOptions configures a navigation.
+type PageNavigationOptions struct {
+	Timeout   *int       `json:"timeout,omitempty"`
+	WaitUntil *LoadState `json:"wait_until,omitempty"`
+}
 
-// WithExtensions loads unpacked extension directories. Launch mode only.
-func WithExtensions(e ...string) Option { return func(o *Options) { o.Extensions = e } }
+// PageReloadOptions configures a reload.
+type PageReloadOptions struct {
+	Timeout   *int       `json:"timeout,omitempty"`
+	WaitUntil *LoadState `json:"wait_until,omitempty"`
+}
 
-// WithTimeout bounds one public call.
-func WithTimeout(d time.Duration) Option { return func(o *Options) { o.Timeout = d } }
+// PageWaitForLoadStateOptions configures a load-state wait.
+type PageWaitForLoadStateOptions struct {
+	Timeout *int `json:"timeout,omitempty"`
+}
 
-// WithMaxElements caps one snapshot.
-func WithMaxElements(n int) Option { return func(o *Options) { o.MaxElements = n } }
+// PageWaitForSelectorOptions configures a selector wait.
+type PageWaitForSelectorOptions struct {
+	State   *string `json:"state,omitempty"`
+	Timeout *int    `json:"timeout,omitempty"`
+}
 
-// WithModel injects a brain. Without one, every method answers from the page.
-func WithModel(m Model) Option { return func(o *Options) { o.Model = m } }
+// ScreenshotOptions configures a screenshot.
+type ScreenshotOptions struct {
+	FullPage *bool    `json:"full_page,omitempty"`
+	Quality  *int     `json:"quality,omitempty"`
+	Timeout  *float64 `json:"timeout,omitempty"`
+	Type     *string  `json:"type,omitempty"`
+}
 
-// WithLogger receives one line per call.
-func WithLogger(f func(format string, args ...any)) Option {
-	return func(o *Options) {
-		if f != nil {
-			o.Logger = f
-		}
-	}
+// LocatorClickOptions configures a click.
+type LocatorClickOptions struct {
+	Button     *string  `json:"button,omitempty"`
+	ClickCount *int     `json:"click_count,omitempty"`
+	Delay      *float64 `json:"delay,omitempty"`
+	Force      *bool    `json:"force,omitempty"`
+	Modifiers  []string `json:"modifiers,omitempty"`
+	Timeout    *float64 `json:"timeout,omitempty"`
+}
+
+// LocatorFillOptions configures a fill.
+type LocatorFillOptions struct {
+	Force   *bool    `json:"force,omitempty"`
+	Timeout *float64 `json:"timeout,omitempty"`
+}
+
+// LocatorPressOptions configures a key press.
+type LocatorPressOptions struct {
+	Delay   *float64 `json:"delay,omitempty"`
+	Timeout *float64 `json:"timeout,omitempty"`
+}
+
+// LocatorSelectOptionOptions configures a select.
+type LocatorSelectOptionOptions struct {
+	Force   *bool    `json:"force,omitempty"`
+	Timeout *float64 `json:"timeout,omitempty"`
+}
+
+// LocatorWaitForOptions configures a locator wait.
+type LocatorWaitForOptions struct {
+	State   *string  `json:"state,omitempty"`
+	Timeout *float64 `json:"timeout,omitempty"`
 }

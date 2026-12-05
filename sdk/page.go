@@ -2,133 +2,252 @@ package stagehand
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
+	"strings"
 	"time"
 
 	"openwebhands/contracts"
 )
 
-// Page is the active tab, in the shape Stagehand's callers use: navigation and
-// reading here, the AI-shaped methods on the Stagehand instance.
-//
-// The split is deliberate and matches Stagehand's note that act, extract and
-// observe are called on the instance rather than the page: a page can be
-// navigated without deciding anything, and a decision is not a page property.
+// Page is one tab, in Playwright's shape: navigation, evaluation, screenshots,
+// and Locator for everything that acts on an element.
 type Page struct {
-	s *Stagehand
+	browser *Browser
+	tab     contracts.Tab
 }
 
-// Goto navigates to a URL and waits for the document.
-func (p *Page) Goto(ctx context.Context, url string) error {
-	p.s.mu.Lock()
-	defer p.s.mu.Unlock()
-	if err := p.s.readyLocked(); err != nil {
-		return err
-	}
-	return p.s.tab.Navigate(ctx, url)
-}
+// PageID is the tab's identifier.
+func (p *Page) PageID() string { return p.tab.ID() }
 
-// URL is the current address.
-func (p *Page) URL(ctx context.Context) (string, error) {
-	p.s.mu.Lock()
-	defer p.s.mu.Unlock()
-	if err := p.s.readyLocked(); err != nil {
-		return "", err
+// Goto navigates and returns the main-document response, or nil when the page
+// reported none.
+func (p *Page) Goto(ctx context.Context, url string, options *PageNavigationOptions) (*Response, error) {
+	if err := p.tab.Navigate(ctx, url); err != nil {
+		return nil, fmt.Errorf("goto %s: %w", url, err)
 	}
-	return p.s.tab.URL(ctx)
-}
-
-// Title is the document title.
-func (p *Page) Title(ctx context.Context) (string, error) {
-	p.s.mu.Lock()
-	defer p.s.mu.Unlock()
-	if err := p.s.readyLocked(); err != nil {
-		return "", err
-	}
-	return p.s.tab.Title(ctx)
-}
-
-// Screenshot captures the page as PNG, optionally the whole scrollable page.
-func (p *Page) Screenshot(ctx context.Context, fullPage bool) ([]byte, error) {
-	p.s.mu.Lock()
-	defer p.s.mu.Unlock()
-	if err := p.s.readyLocked(); err != nil {
-		return nil, err
-	}
-	return p.s.tab.Screenshot(ctx, fullPage)
-}
-
-// Evaluate runs a JavaScript expression and returns its value as a string.
-func (p *Page) Evaluate(ctx context.Context, js string) (string, error) {
-	p.s.mu.Lock()
-	defer p.s.mu.Unlock()
-	if err := p.s.readyLocked(); err != nil {
-		return "", err
-	}
-	return p.s.tab.Eval(ctx, js)
-}
-
-// Back goes one entry back in history.
-func (p *Page) Back(ctx context.Context) error {
-	p.s.mu.Lock()
-	defer p.s.mu.Unlock()
-	if err := p.s.readyLocked(); err != nil {
-		return err
-	}
-	return p.s.tab.Back(ctx)
-}
-
-// Forward goes one entry forward in history.
-func (p *Page) Forward(ctx context.Context) error {
-	p.s.mu.Lock()
-	defer p.s.mu.Unlock()
-	if err := p.s.readyLocked(); err != nil {
-		return err
-	}
-	return p.s.tab.Forward(ctx)
+	p.waitLoad(ctx, options)
+	return p.navigationResponse(ctx)
 }
 
 // Reload reloads the document.
-func (p *Page) Reload(ctx context.Context) error {
-	p.s.mu.Lock()
-	defer p.s.mu.Unlock()
-	if err := p.s.readyLocked(); err != nil {
-		return err
+func (p *Page) Reload(ctx context.Context, options *PageReloadOptions) (*Response, error) {
+	if err := p.tab.Reload(ctx); err != nil {
+		return nil, fmt.Errorf("reload: %w", err)
 	}
-	return p.s.tab.Reload(ctx)
+	p.waitLoad(ctx, &PageNavigationOptions{Timeout: optionsTimeout(options)})
+	return p.navigationResponse(ctx)
 }
 
-// WaitFor blocks until a JavaScript condition is truthy, or the timeout passes.
-// It is the replacement for a fixed sleep: "wait for the row to appear" rather
-// than "wait two seconds and hope".
-func (p *Page) WaitFor(ctx context.Context, condition string, timeout time.Duration) error {
-	p.s.mu.Lock()
-	defer p.s.mu.Unlock()
-	if err := p.s.readyLocked(); err != nil {
-		return err
+// GoBack goes one entry back in history.
+func (p *Page) GoBack(ctx context.Context, options *PageNavigationOptions) (*Response, error) {
+	if err := p.tab.Back(ctx); err != nil {
+		return nil, fmt.Errorf("go back: %w", err)
 	}
-	if timeout <= 0 {
-		timeout = p.s.opts.Timeout
-	}
-	return p.s.tab.WaitFor(ctx, condition, timeout)
+	p.waitLoad(ctx, options)
+	return p.navigationResponse(ctx)
 }
 
-// Snapshot is the page as it stands: elements, actions and readable text.
-func (p *Page) Snapshot(ctx context.Context) (Snapshot, error) {
-	p.s.mu.Lock()
-	defer p.s.mu.Unlock()
-	if err := p.s.readyLocked(); err != nil {
-		return Snapshot{}, err
+// GoForward goes one entry forward in history.
+func (p *Page) GoForward(ctx context.Context, options *PageNavigationOptions) (*Response, error) {
+	if err := p.tab.Forward(ctx); err != nil {
+		return nil, fmt.Errorf("go forward: %w", err)
 	}
-	return p.s.look(ctx, contracts.SnapshotOptions{})
+	p.waitLoad(ctx, options)
+	return p.navigationResponse(ctx)
 }
 
-// Act runs one Action. It is the deterministic path — no instruction, no model,
-// just the selector and the method the caller already chose.
-func (p *Page) Act(ctx context.Context, a Action) (*ActResult, error) {
-	return p.s.ActAction(ctx, a)
+func optionsTimeout(o *PageReloadOptions) *int {
+	if o == nil {
+		return nil
+	}
+	return o.Timeout
 }
 
-// Observe is the instance method, reachable from the page for convenience.
-func (p *Page) Observe(ctx context.Context, instruction string, opts ...ObserveOptions) ([]Action, error) {
-	return p.s.Observe(ctx, instruction, opts...)
+// waitLoad waits for the load state the caller asked for, defaulting to load.
+func (p *Page) waitLoad(ctx context.Context, options *PageNavigationOptions) {
+	state := LoadStateLoad
+	timeout := 30 * time.Second
+	if options != nil {
+		if options.WaitUntil != nil {
+			state = *options.WaitUntil
+		}
+		if options.Timeout != nil && *options.Timeout > 0 {
+			timeout = time.Duration(*options.Timeout) * time.Millisecond
+		}
+	}
+	_ = p.WaitForLoadState(ctx, state, &PageWaitForLoadStateOptions{Timeout: optionsInt(timeout)})
+}
+
+func optionsInt(d time.Duration) *int {
+	ms := int(d / time.Millisecond)
+	return &ms
+}
+
+// navigationResponse reads the status the page reports for its own navigation.
+func (p *Page) navigationResponse(ctx context.Context) (*Response, error) {
+	raw, err := p.tab.Eval(ctx, `(() => {
+		const e = performance.getEntriesByType("navigation")[0];
+		return JSON.stringify({ url: location.href, status: e && e.responseStatus ? e.responseStatus : 0 });
+	})()`)
+	if err != nil {
+		return nil, nil
+	}
+	var info struct {
+		URL    string `json:"url"`
+		Status int    `json:"status"`
+	}
+	if err := json.Unmarshal([]byte(raw), &info); err != nil {
+		return nil, nil
+	}
+	return newResponse(info.URL, info.Status), nil
+}
+
+// URL is the current address.
+func (p *Page) URL(ctx context.Context) (string, error) { return p.tab.URL(ctx) }
+
+// Title is the document title.
+func (p *Page) Title(ctx context.Context) (string, error) { return p.tab.Title(ctx) }
+
+// Locator returns a deterministic handle on one element, matched by CSS selector
+// or absolute XPath.
+func (p *Page) Locator(selector string) *PageLocator {
+	return &PageLocator{page: p, selector: selector}
+}
+
+// Click is the shorthand for Locator(selector).Click.
+func (p *Page) Click(ctx context.Context, selector string, options *LocatorClickOptions) error {
+	return p.Locator(selector).Click(ctx, options)
+}
+
+// Hover is the shorthand for Locator(selector).Hover.
+func (p *Page) Hover(ctx context.Context, selector string, options *LocatorClickOptions) error {
+	return p.Locator(selector).Hover(ctx, options)
+}
+
+// Type inserts text at the caret of whatever has focus.
+func (p *Page) Type(ctx context.Context, value string, options *PageTypeOptions) error {
+	if _, err := p.browser.inner.SendCDP(ctx, p.tab, "Input.insertText", map[string]any{"text": value}); err != nil {
+		return fmt.Errorf("type: %w", err)
+	}
+	return nil
+}
+
+// PageTypeOptions configures Page.Type.
+type PageTypeOptions struct {
+	Delay *float64 `json:"delay,omitempty"`
+}
+
+// PageKeyPressOptions configures Page.KeyPress.
+type PageKeyPressOptions struct {
+	Delay *float64 `json:"delay,omitempty"`
+}
+
+// KeyPress sends one key or chord, such as "Enter" or "Control+A".
+func (p *Page) KeyPress(ctx context.Context, key string, options *PageKeyPressOptions) error {
+	if err := p.tab.Keys(ctx, key); err != nil {
+		return fmt.Errorf("press %s: %w", key, err)
+	}
+	return nil
+}
+
+// Evaluate runs a JavaScript expression and returns its value as JSON.
+func (p *Page) Evaluate(ctx context.Context, expression string) (json.RawMessage, error) {
+	out, err := p.tab.Eval(ctx, expression)
+	if err != nil {
+		return nil, fmt.Errorf("evaluate: %w", err)
+	}
+	if json.Valid([]byte(out)) {
+		return json.RawMessage(out), nil
+	}
+	encoded, err := json.Marshal(out)
+	if err != nil {
+		return nil, fmt.Errorf("evaluate: encode result: %w", err)
+	}
+	return json.RawMessage(encoded), nil
+}
+
+// Screenshot captures the page as PNG.
+func (p *Page) Screenshot(ctx context.Context, options *ScreenshotOptions) ([]byte, error) {
+	full := options != nil && options.FullPage != nil && *options.FullPage
+	return p.tab.Screenshot(ctx, full)
+}
+
+// WaitForSelector blocks until the selector resolves.
+func (p *Page) WaitForSelector(ctx context.Context, selector string, options *PageWaitForSelectorOptions) error {
+	timeout := 30 * time.Second
+	if options != nil && options.Timeout != nil && *options.Timeout > 0 {
+		timeout = time.Duration(*options.Timeout) * time.Millisecond
+	}
+	state := "attached"
+	if options != nil && options.State != nil {
+		state = *options.State
+	}
+	cond := selectorExistsJS(selector)
+	if state == "hidden" || state == "detached" {
+		cond = "!(" + cond + ")"
+	}
+	if err := p.tab.WaitFor(ctx, cond, timeout); err != nil {
+		return fmt.Errorf("wait for %s: %w", selector, err)
+	}
+	return nil
+}
+
+// WaitForLoadState blocks until the document reaches a load state.
+func (p *Page) WaitForLoadState(ctx context.Context, state LoadState, options *PageWaitForLoadStateOptions) error {
+	timeout := 30 * time.Second
+	if options != nil && options.Timeout != nil && *options.Timeout > 0 {
+		timeout = time.Duration(*options.Timeout) * time.Millisecond
+	}
+	cond := "document.readyState === 'complete'"
+	switch state {
+	case LoadStateDOMContentLoaded:
+		cond = "document.readyState !== 'loading'"
+	case LoadStateNetworkIdle:
+		cond = "document.readyState === 'complete'"
+	}
+	if err := p.tab.WaitFor(ctx, cond, timeout); err != nil {
+		return fmt.Errorf("wait for %s: %w", state, err)
+	}
+	return nil
+}
+
+// WaitForTimeout sleeps, for the cases where a page offers no better signal.
+func (p *Page) WaitForTimeout(ctx context.Context, ms int) error {
+	if ms <= 0 {
+		return nil
+	}
+	timer := time.NewTimer(time.Duration(ms) * time.Millisecond)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-timer.C:
+		return nil
+	}
+}
+
+// Close closes this page.
+func (p *Page) Close(ctx context.Context) error {
+	if err := p.browser.inner.CloseTab(ctx, p.tab.ID()); err != nil {
+		return fmt.Errorf("close page: %w", err)
+	}
+	p.browser.mu.Lock()
+	delete(p.browser.pages, p.tab.ID())
+	if p.browser.active == p {
+		p.browser.active = nil
+	}
+	p.browser.mu.Unlock()
+	return nil
+}
+
+// selectorExistsJS is a JavaScript condition that is true when the selector
+// resolves. XPath starts with "/", everything else is a CSS selector — the same
+// rule the driver uses.
+func selectorExistsJS(selector string) string {
+	q, _ := json.Marshal(selector)
+	if strings.HasPrefix(selector, "/") {
+		return fmt.Sprintf(`!!document.evaluate(%s, document, null, XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue`, q)
+	}
+	return fmt.Sprintf(`!!document.querySelector(%s)`, q)
 }

@@ -9,6 +9,62 @@ versions until 1.0.
 
 ## [Unreleased]
 
+## [0.33.0] - 2026-12-05
+
+Parity with Stagehand v4, taken from their Go SDK
+(`browserbase/stagehand/packages/sdk-go`, MIT) rather than from their docs. The
+API names, the option structs and — the part that matters to a caller — the
+response JSON are now theirs.
+
+### Added
+
+- **`LaunchLocalBrowser` and `Create`**, with `LocalBrowserLaunchOptions` and
+  `CreateOptions` field for field, including `ChromiumSandbox`, `Proxy`,
+  `Viewport`, `Locale`, `DOMSettleTimeoutMs` and `Cache`.
+- **`Browser.Context().Pages()` / `NewPage` / `ActivePage` / `SetActivePage`**, so
+  the browser is a browser and the client is separate, as in Stagehand.
+- **`Page.Goto/Reload/GoBack/GoForward` returning `(*Response, error)`**, with
+  `Response.URL/Status/StatusText/OK`, and **`Page.Locator(selector)`** returning a
+  `PageLocator` with `Click`, `Fill`, `Type`, `Press`, `Clear`, `Check`, `Uncheck`,
+  `SelectOption`, `Hover`, `Text`, `InnerText`, `InputValue`, `IsVisible`, `Count`,
+  `WaitFor`.
+- **`ActInstruction(...)` / `ObservedAction(...)`**, Stagehand's union for `Act`.
+- **`Extract[T]`**, the generic form, with the schema derived from the type's JSON
+  tags.
+- **`models_test.go`**, which compares the marshalled `ActResult`, `ObserveResult`
+  and `ExtractResult` against the expected bytes, so the output cannot drift.
+
+### Changed
+
+- **Every result is `{data, metadata}`.** `metadata.cache.status` is `DISABLED`
+  and `metadata.usage` is `{}` — what Stagehand reports when no inference ran.
+  Field names are snake_case on the wire (`action_description`, `input_tokens`),
+  and the struct field order matches their generated models.
+- `Act` returns `ErrNoMatch` for an instruction the page cannot satisfy, instead
+  of a result with `success: false`: a caller ported from Stagehand checks `err`,
+  and silently proceeding was the worse of the two.
+- `Extract` omits fields the page does not answer. It invents nothing, and an
+  extraction where nothing matched is an error rather than an empty object.
+- The CLI config uses Stagehand's option names (`executable_path`,
+  `user_data_dir`, `args`, `proxy_server`, `dom_settle_timeout_ms`).
+- The MCP adapter serves seven tools — `act`, `observe`, `extract`, `goto`,
+  `locator`, `screenshot`, `page` — each a direct call into the SDK, and returns
+  the SDK's result structs unchanged.
+
+### Removed
+
+- **`Agent` and its CUA/DOM/HYBRID modes.** Stagehand v4 has no agent in its
+  protocol; the client is the agent. Keeping a second, differently shaped one
+  would have been the thing this release exists to remove.
+- Our flat result shapes (`{success, message, actionDescription, actions}` at the
+  top level), and the `Material`, `Missing` and `Plan` fields invented for the
+  previous design.
+- The `env`, `mode`, `cdp_url` and `max_elements` config keys, and the functional
+  `WithHeadless`-style options: Stagehand's option structs replace both.
+- Nine driver methods nothing called — `See`, `CropPNG`, `WaitDownload`,
+  `FindBlock`, `WebMCPTools`, `WebMCPCall`, `BlockURLs`, `DeepScan`, `ClickPoint` —
+  from `contracts.Tab`. The driver still implements them; the surface does not.
+
 ## [0.32.0] - 2026-12-05
 
 The Stagehand-shaped rewrite. The product is now a Go implementation of

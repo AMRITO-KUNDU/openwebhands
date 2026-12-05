@@ -1,30 +1,70 @@
 # openwebhands
 
-A browser for agents, in **Stagehand's shape**, written in Go.
+A browser for agents: **Stagehand's surface, Stagehand's responses, in Go.**
 
-The surface is Stagehand's: `init`, `act`, `observe`, `extract`, `agent`, with
-`Action` and `ActResult` in the same fields, over the same XPath-selector model.
-What is different is one thing, stated up front:
+The API is the one in [`browserbase/stagehand/packages/sdk-go`](https://github.com/browserbase/stagehand/blob/v4-go/packages/sdk-go/README.md):
+`LaunchLocalBrowser`, `Create`, `Browser.Context().Pages()`, `Page.Goto`,
+`Page.Locator`, `Act`, `Observe`, `Extract`, `Close`. The results are the same
+structs with the same JSON — `{data, metadata}`, `action_description`,
+`input_tokens`, `cache.status` and all.
 
-> **There is no model inside.** Stagehand calls an LLM in `observe`, `extract`
-> and `agent`. Here the caller already is one — Claude Code, opencode, Cursor, a
-> Go service with its own client — so the browser is the hands and the agent is
-> the brain. Every method answers deterministically from the page. Inject a
-> `Model` and they route through it instead.
+One thing is not Stagehand's, and it is the reason this exists:
+
+> **There is no model in this process.** Stagehand sends the page and the
+> instruction to an LLM. Here the caller already is one — Claude Code, opencode,
+> Cursor, a Go service with its own client — so `act` and `observe` match
+> deterministically against the words the page itself uses, and `extract` fills
+> what the page shows and omits the rest. `ModelConfig` is carried for
+> compatibility and never read.
 
 One static binary. No Node, no npm, no Python. Chrome or Chromium is the only
 dependency.
 
-```bash
-curl -fsSL https://raw.githubusercontent.com/AMRITO-KUNDU/openwebhands/main/install.sh | sh
-openwebhands init        # writes config.yaml
-openwebhands doctor      # launches the browser and reads a real page
+## Same surface, same output
+
+```go
+browser, err := stagehand.LaunchLocalBrowser(ctx, &stagehand.LocalBrowserLaunchOptions{Headless: true})
+client, err := stagehand.Create(ctx, stagehand.CreateOptions{Browser: browser})
+
+bctx, _ := browser.Context()
+pages, _ := bctx.Pages(ctx)
+page := pages[0]
+
+page.Goto(ctx, "https://example.com/login", nil)
+
+// Observe reports what is actionable, with real selectors.
+observed, _ := client.Observe(ctx, ptr("find the email input"), nil)
+page.Locator(observed.Data[0].Selector).Fill(ctx, "hi@example.com", nil)
+
+// Act takes an instruction, or an Action that Observe returned.
+client.Act(ctx, stagehand.ActInstruction("click the sign in button"), nil)
+
+// Extract returns schema-validated data, or the same data decoded into a type.
+result, _ := stagehand.Extract[contact](ctx, client, "the account email", nil)
+fmt.Println(result.Data.Email)
 ```
 
-## Use it from an agent (MCP)
+`Act` returns exactly this JSON:
 
-Add it to your MCP client — Claude Code, opencode, Cursor, anything that speaks
-the protocol:
+```json
+{
+  "data": {
+    "action_description": "Clicked button \"Sign in\"",
+    "actions": [
+      { "description": "button \"Sign in\"", "method": "click", "selector": "/html[1]/body[1]/button[1]" }
+    ],
+    "message": "Successfully clicked button \"Sign in\"",
+    "success": true
+  },
+  "metadata": { "cache": { "status": "DISABLED" }, "usage": {} }
+}
+```
+
+`metadata.usage` is `{}` and `cache.status` is `DISABLED` for the same reason in
+both projects: no inference ran. `TestActResultMatchesStagehandShape` compares
+those bytes against the expected string, so the shape cannot drift quietly.
+
+## Use it from an agent (MCP)
 
 ```json
 {
@@ -37,143 +77,83 @@ the protocol:
 }
 ```
 
-Six tools. That is the whole surface, because an agent does not need thirty verbs
-to click a button:
+Seven tools, each one a direct call into the SDK:
 
-| Tool | Does | Returns |
+| Tool | Calls | Returns |
 |---|---|---|
-| `act` | one action, from a plain-language instruction or a deterministic `Action` | `{success, message, actionDescription, actions}` |
-| `observe` | what can be done to the page, best match first | `Action[]` |
-| `extract` | data off the page, against a schema | `{data, missing, material, url, title}` |
-| `agent` | a multi-step task, run step by step | `{success, message, plan, actions, steps}` |
-| `page` | `goto`, `back`, `forward`, `reload`, `url`, `title` | `{url, title}` |
-| `screenshot` | the page as PNG | image |
+| `act` | `Stagehand.Act` | `ActResult` |
+| `observe` | `Stagehand.Observe` | `ObserveResult` |
+| `extract` | `Stagehand.Extract` | `ExtractResult` |
+| `goto` | `Page.Goto` | `{url, status, status_text}` |
+| `locator` | `PageLocator.*` | `{ok, result}` |
+| `screenshot` | `Page.Screenshot` | PNG |
+| `page` | `BrowserContext` / `Page` | `{url, title, page_id}` |
 
-An `Action` is `{selector, description, method, arguments}` — `selector` is an
-absolute XPath, so it can be stored, logged, sent over a wire and replayed later:
+Stagehand has no MCP server, so this adapter is ours — but it adds no vocabulary:
+the result bodies are the SDK's structs marshalled as they are.
 
-```json
-{ "selector": "/html[1]/body[1]/form[1]/button[1]",
-  "description": "button \"Sign in\"",
-  "method": "click",
-  "arguments": [] }
+## Install
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/AMRITO-KUNDU/openwebhands/main/install.sh | sh
+openwebhands init      # writes config.yaml
+openwebhands doctor    # launches the browser and drives a real page
 ```
 
-## Use it from Go
+## What is the same, and what is not
 
-```go
-package main
-
-import (
-    "context"
-    "fmt"
-
-    stagehand "openwebhands/sdk"
-)
-
-func main() {
-    ctx := context.Background()
-    sh := stagehand.New(stagehand.WithHeadless(false))
-    if err := sh.Init(ctx); err != nil {
-        panic(err)
-    }
-    defer sh.Close(ctx)
-
-    if err := sh.Page().Goto(ctx, "https://example.com/login"); err != nil {
-        panic(err)
-    }
-
-    // Deterministic: the page says what it offers, the instruction picks one.
-    if res, _ := sh.Act(ctx, "fill the Email field with hi@example.com"); !res.Success {
-        fmt.Println(res.Message)
-    }
-    sh.Act(ctx, "click the Sign in button")
-
-    // Or take the actions and decide yourself.
-    actions, _ := sh.Observe(ctx, "the password field")
-    actions[0].Method = "fill"
-    actions[0].Arguments = []string{"secret"}
-    sh.ActAction(ctx, actions[0])
-
-    data, _ := sh.Extract(ctx, "the account email", map[string]any{"email": ""})
-    fmt.Println(data.Data, data.Missing)
-}
-```
-
-`New` takes options: `WithHeadless`, `WithMode("launch"|"attach")`,
-`WithCDPURL`, `WithUserDataDir` (persistent logins), `WithProxy`,
-`WithUserAgent`, `WithExecPath`, `WithBrowserArgs`, `WithMaxElements`,
-`WithTimeout`, `WithModel`.
-
-## How it differs from Stagehand
-
-| | Stagehand (TypeScript) | openwebhands (Go) |
+| | Stagehand (Go SDK) | openwebhands |
 |---|---|---|
-| Model calls | inside `observe`, `extract`, `agent` | **none**; optional via `WithModel` |
-| Language | TypeScript / Python | Go, single static binary |
-| Transport | library | library **and** MCP over stdio |
-| Selectors | XPath | XPath (same) |
-| `Action` / `ActResult` | — | same fields |
-| `env` | `LOCAL`, `BROWSERBASE` | `LOCAL` (BROWSERBASE refused by name) |
-| `agent` modes | CUA, DOM, Hybrid | DOM (the other two refused by name) |
-| Browser | Playwright/Puppeteer/Patchright | Chrome/Chromium over CDP |
-| `variables` (`%name%`) | yes | yes, substituted locally |
-| `observe` ranking | model | deterministic score over the page's own words |
-| `extract` | model fills the schema | label matching, plus `material` for your model |
+| `LaunchLocalBrowser` / `Create` / `Close` | ✓ | same names, same option structs |
+| `Browser.Context().Pages()` | ✓ | same |
+| `Page.Goto/Reload/GoBack/GoForward` | ✓ | same, `(*Response, error)` |
+| `Page.Locator(sel)` | ✓ | same, CSS or absolute XPath |
+| `Act` / `Observe` / `Extract` / `Extract[T]` | ✓ | same signatures, same results |
+| `Action{selector, description, method, arguments}` | ✓ | same struct, same tags |
+| `{data, metadata}` envelopes | ✓ | same, byte for byte |
+| Model calls | inside the SDK | **none**; `ModelConfig` is inert |
+| `BROWSERBASE` factories, batches, WebMCP, clipboard, extension transport | ✓ | not implemented — refused or absent |
+| `LocalBrowserLaunchOptions` fields this build cannot honour | — | refused by name at launch |
+| Response headers and bodies | ✓ | status/URL only; `Body()` returns an error |
+| iframes and shadow DOM in the snapshot | ✓ | not yet |
 
-Without a model, `act` and `observe` are exact when the instruction names
-something the page says ("click Sign in", "the email field"). They are honest
-when it does not: `act` returns `success: false` with the reason rather than
-clicking something plausible. `extract` never invents a value — unmatched fields
-come back in `missing`.
+Where a feature is missing it fails loudly: `env`-less cloud factories do not
+exist, `Cache.Enabled` is refused at `Create`, and `Devtools`, `HasTouch`,
+`DeviceScaleFactor`, `DownloadsPath`, `AcceptDownloads`, `IgnoreDefaultArgs` and
+`PreserveUserDataDir` are refused at launch with their names in the message.
 
-## Plugins
-
-Everything below the surface is a plugin behind a `contracts` interface, started
-by `kernel.Registry` in order and stopped in reverse. `openwebhands doctor`
-prints the list.
+## How it works
 
 ```
-contracts/            the interfaces: Browser, Tab, Actable, Action, Snapshot,
-                      Snapshotter, Runner, Manifest
+contracts/            Action, Snapshot, Snapshotter, Runner, Browser, Tab
 kernel/               the plugin interface, the registry, the event bus
-plugins/mapper-dom/   page → []Action, one script, absolute XPaths
-plugins/actions/      one Action → done (click, fill, select, press, hover, …)
-plugins/browser-cdp/  the Chrome driver: launch, attach, tabs, input, frames
-plugins/protocol-mcp/ the six tools, a thin adapter over the SDK
-sdk/                  the product: New, Init, Act, Observe, Extract, Agent
+plugins/browser-cdp/  the Chrome driver: launch, tabs, input, frames
+plugins/mapper-dom/   page → []Action in one script, absolute XPaths
+plugins/actions/      one Action → done
+plugins/protocol-mcp/ the seven tools, over stdio
+sdk/                  the product: Stagehand's surface
 apps/cli/             the binary: config, doctor, init, mcp
 ```
 
-Adding a capability is adding a module:
-
-1. Put the interface in `contracts/` (keep it small).
-2. Write a module under `plugins/` with its own `go.mod`, a `replace` in
-   `go.work` and in `sdk/go.mod`, implementing `kernel.Plugin`
-   (`Name`, `Manifest`, `Init`, `Start`, `Stop`).
-3. Register it in `sdk/stagehand.go` where the registry is built.
-4. Expose it as a tool in `plugins/protocol-mcp` **only** if it belongs on the
-   agent surface — the surface is deliberately six tools.
-5. Test it without a browser where you can, and against `fixtures/` where you
-   cannot.
+Adding a capability is adding a module behind a `contracts` interface and
+registering it in `sdk/browser.go`; see `AGENTS.md`.
 
 ## Status
 
-Verified in CI against a real Chromium: the snapshot finds controls and their
-XPaths, `act` clicks and fills and the change is visible in the page, `select`
-works, `extract` reads back a typed value and reports what is missing, `agent`
-runs a two-step task, and the MCP smoke test drives the login fixture end to end.
+Verified against a real Chromium in CI and here: the snapshot finds controls and
+their XPaths, a `Locator` clicks and fills and the change is visible in the page,
+`select` works, `Observe` ranks by the page's own words, `Act` returns the exact
+`ActResult` above, `Extract[T]` decodes into a Go type, `Goto` returns a real
+status, pages open and close, and the MCP smoke test drives `fixtures/login.html`
+end to end.
 
-Known limits, stated rather than discovered later:
-
-- **`BROWSERBASE` is not implemented.** `env: BROWSERBASE` fails at `Init` with a
-  clear message; it does not silently run locally.
-- **CUA and HYBRID agent modes are not implemented.** They need a vision model
-  and coordinate actions; both are refused by name.
-- **The snapshot does not walk into iframes or shadow roots.** Elements inside
-  them are invisible to `observe` and unreachable by `act`. The driver can reach
-  them (`DeepScan`); the mapper does not use it yet.
-- **No model provider ships here.** `WithModel` is an interface for you to fill.
+Known limits, stated rather than discovered later: no model, so an ambiguous
+instruction ("the one on the right") fails with `ErrNoMatch` instead of guessing;
+no iframe or shadow-DOM traversal in the snapshot; no cloud browser, batches,
+WebMCP, clipboard or extension transport; response headers and bodies are not
+captured. The driver still implements nine capabilities nothing calls (`See`,
+`CropPNG`, `WaitDownload`, `FindBlock`, WebMCP, `BlockURLs`, `DeepScan`,
+`ClickPoint`); they are unreachable from the surface and are next to be pruned.
 
 ## Building
 
@@ -181,7 +161,6 @@ Known limits, stated rather than discovered later:
 make check     # gofmt, vet, lint, tests — the gate CI runs
 make test      # unit and browser tests, per module (browser tests skip without Chrome)
 make smoke     # build, then drive fixtures/login.html over MCP
-make build     # ./openwebhands
 ```
 
 The workspace root is a `go.work` over eight modules, so `go build ./...` and
@@ -189,8 +168,9 @@ The workspace root is a `go.work` over eight modules, so `go build ./...` and
 
 ## Licence and attribution
 
-Apache-2.0 (see `LICENSE`). The API surface deliberately mirrors
-[Stagehand](https://github.com/browserbase/stagehand) by Browserbase, so that a
-caller porting from it keeps its vocabulary. No Stagehand source is included or
-copied: this is an independent Go implementation of a compatible surface. If you
-build on it, keep that attribution.
+Apache-2.0 for this code (see `LICENSE`). The API and the response models mirror
+[Stagehand](https://github.com/browserbase/stagehand), MIT, by Browserbase — the
+`Action`, `ActResult`, `ObserveResult`, `ExtractResult`, `StagehandResultMetadata`
+and `StagehandMetrics` shapes and their JSON field names come from their v4
+protocol schema. No Stagehand source is vendored: this is an independent Go
+implementation of a compatible surface, and the attribution stays.

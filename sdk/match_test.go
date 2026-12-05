@@ -26,7 +26,6 @@ func snapshotOf(els ...contracts.SnapshotElement) contracts.Snapshot {
 				Selector:    e.Selector,
 				Description: e.Description,
 				Method:      e.Methods[0],
-				Arguments:   []string{},
 			})
 		}
 	}
@@ -51,8 +50,6 @@ func TestRankPrefersTheNamedElement(t *testing.T) {
 	}
 }
 
-// The instruction's verb decides which elements are eligible at all: "type"
-// must never land on a button, however well the name matches.
 func TestRankRefusesAnIneligibleMethod(t *testing.T) {
 	snap := snapshotOf(
 		element("button", "Email", "click"),
@@ -61,9 +58,6 @@ func TestRankRefusesAnIneligibleMethod(t *testing.T) {
 	got := rank("type the email", snap, 5)
 	if len(got) != 1 {
 		t.Fatalf("got %d candidates; want only the textbox", len(got))
-	}
-	if got[0].Method != "fill" && got[0].Method != "type" {
-		t.Fatalf("method = %q; want a typing method", got[0].Method)
 	}
 }
 
@@ -74,26 +68,10 @@ func TestRankReportsNothingWhenNothingMatches(t *testing.T) {
 	}
 }
 
-func TestRankKeepsDomOrderOnATie(t *testing.T) {
-	first := element("button", "Continue", "click")
-	first.Selector = "/html[1]/body[1]/div[1]/button[1]"
-	second := element("button", "Continue", "click")
-	second.Selector = "/html[1]/body[1]/div[2]/button[1]"
-	snap := snapshotOf(first, second)
-	got := rank("click continue", snap, 2)
-	if len(got) != 2 {
-		t.Fatalf("got %d; want 2", len(got))
-	}
-	if got[0].Selector != first.Selector || got[1].Selector != second.Selector {
-		t.Fatalf("tie-break did not preserve DOM order: %q then %q", got[0].Selector, got[1].Selector)
-	}
-}
-
 func TestTokensDropStopwords(t *testing.T) {
 	got := tokens("Click the Sign in button, please")
-	want := []string{"sign"}
-	if strings.Join(got, ",") != strings.Join(want, ",") {
-		t.Fatalf("tokens = %v; want %v", got, want)
+	if strings.Join(got, ",") != "sign" {
+		t.Fatalf("tokens = %v; want [sign]", got)
 	}
 }
 

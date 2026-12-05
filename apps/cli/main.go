@@ -13,8 +13,7 @@ import (
 )
 
 // The binary does four things: serve MCP, write a config, diagnose a machine,
-// and say what version it is. There is no verb per action — an agent drives the
-// browser through the tools, and a person configures it once.
+// and say what version it is.
 
 func main() {
 	args := os.Args[1:]
@@ -55,21 +54,25 @@ func runMCP(args []string) {
 	cfg := mustLoadConfig(*configPath)
 	ctx := context.Background()
 
-	sh := stagehand.New(cfg.options()...)
-	if err := sh.Init(ctx); err != nil {
+	browser, err := stagehand.LaunchLocalBrowser(ctx, cfg.launchOptions())
+	if err != nil {
 		log.Fatalf("start: %v", err)
 	}
-	defer func() { _ = sh.Close(context.Background()) }()
+	defer func() { _ = browser.Close(context.Background()) }()
 
-	log.Printf("%s %s — mcp over stdio, mode=%s env=%s", contracts.ProductName, stagehand.Version, cfg.Mode, cfg.Env)
-	if err := mcp.New(sh).Start(ctx); err != nil {
+	client, err := stagehand.Create(ctx, cfg.createOptions(browser))
+	if err != nil {
+		log.Fatalf("start: %v", err)
+	}
+	defer func() { _ = client.Close(context.Background()) }()
+
+	log.Printf("%s %s — mcp over stdio", contracts.ProductName, stagehand.Version)
+	if err := mcp.New(client).Start(ctx); err != nil {
 		log.Fatalf("mcp: %v", err)
 	}
 }
 
-// runInit writes a starter config and nothing else. It used to also mint a
-// bearer token for an HTTP transport that does not exist; a file that promises a
-// transport, a token and a quota is a file that lies on first contact.
+// runInit writes a starter config and nothing else.
 func runInit(args []string) {
 	fs := flag.NewFlagSet("init", flag.ExitOnError)
 	force := fs.Bool("force", false, "overwrite an existing config.yaml")
@@ -84,27 +87,22 @@ func runInit(args []string) {
 #
 # Environment variables override this file. Every key below is read.
 
-# Where the browser runs. LOCAL is the only supported value in this build.
-env: LOCAL
+# LocalBrowserLaunchOptions
 
-# launch = own a browser; attach = drive one already running at cdp_url.
-mode: launch
-cdp_url: ws://127.0.0.1:9222
+# The Chrome or Chromium to launch. Empty finds one on PATH.
+executable_path: ""
 headless: true
-
 # A persistent profile keeps logins across restarts. Empty is a fresh profile.
-profile: ""
+user_data_dir: ""
+# Extra Chrome flags, e.g. ["no-sandbox"] in a container.
+args: []
+# One upstream proxy. Empty is a direct connection.
+proxy_server: ""
 
-# Optional: one fixed egress proxy, and a user-agent override.
-proxy_url: ""
-user_agent: ""
+# CreateOptions
 
-# Extra browser flags, e.g. ["no-sandbox"] in a container.
-browser_args: []
-
-# Limits: elements kept per snapshot, and milliseconds allowed per call.
-max_elements: 400
-timeout_ms: 45000
+# How long one act/observe/extract call may take.
+dom_settle_timeout_ms: 45000
 `
 	if err := os.WriteFile("config.yaml", []byte(starter), 0o600); err != nil {
 		log.Fatalf("writing config.yaml: %v", err)
@@ -121,11 +119,11 @@ func printHelp() {
 
   openwebhands                    serve MCP over stdio (the default)
   openwebhands mcp [--config F]   the same, named explicitly
-  openwebhands doctor             check the browser, the tools and the plugins
+  openwebhands doctor             check the browser and the tools on this machine
   openwebhands init [--force]     write a starter config.yaml
   openwebhands version            print the version
 
-Tools served: act, observe, extract, agent, page, screenshot.
+Tools served: act, observe, extract, goto, locator, screenshot, page.
 
 There is no command per action: an agent drives this over MCP.
 `)

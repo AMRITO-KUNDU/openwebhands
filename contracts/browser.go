@@ -25,12 +25,6 @@ type Download struct {
 }
 
 type Browser interface {
-	// WaitDownload arms the download catcher, runs trigger (normally a click), and
-	// returns the file the page produced. Without it, a page that answers with a
-	// file rather than a page is a dead end — the common shape of a receipt, a
-	// statement, or an export.
-	WaitDownload(ctx context.Context, dir string, trigger func() error) (Download, error)
-
 	Launch(ctx context.Context, cfg LaunchConfig) error
 	Close(ctx context.Context) error
 
@@ -158,42 +152,6 @@ type Tab interface {
 	// Screenshot captures the page as PNG bytes (the whole page if fullPage).
 	// This is the visual fallback for pages structure cannot describe.
 	Screenshot(ctx context.Context, fullPage bool) ([]byte, error)
-
-	// FindBlock reports what, if anything, is stopping a flow and waiting on a
-	// person: a code to scan, or a one-time code they received elsewhere.
-	FindBlock(ctx context.Context) (Block, error)
-
-	// CropPNG captures one rectangle of the page, in CSS pixels — how a login
-	// code gets out of the browser and into a person's hands, because a QR is
-	// drawn for a phone's camera and holds no readable text.
-	CropPNG(ctx context.Context, x, y, w, h float64) ([]byte, error)
-
-	// See captures the page as PNG bytes with each named element outlined and
-	// labelled with its handle.
-	//
-	// This is the visual grounding an agent needs for what structure cannot carry:
-	// canvas, maps, charts, and the spatial relationship between things. The
-	// caller does the looking; this only supplies the picture with the same names
-	// the text outline uses, so a vision model and the text description refer to
-	// the same elements.
-	See(ctx context.Context, marks []Grounding, fullPage bool) ([]byte, error)
-
-	// ClickPoint dispatches a mouse click at an absolute viewport coordinate.
-	ClickPoint(ctx context.Context, x, y float64) error
-	// WebMCPTools lists the tools the page exposes to agents through
-	// navigator.modelContext, and WebMCPCall invokes one.
-	WebMCPTools(ctx context.Context) ([]WebMCPTool, error)
-	WebMCPCall(ctx context.Context, name string, args map[string]any) (string, error)
-
-	// BlockURLs blocks requests whose URL matches any of the given patterns.
-	// The primitive behind deterministic runs: block the tracker that changes
-	// every time, and a test stops flapping.
-	BlockURLs(ctx context.Context, patterns []string) error
-
-	// DeepScan returns every interactive element in the page, including those
-	// inside iframes (cross-origin included) and open shadow roots, each with a
-	// path that can be re-resolved.
-	DeepScan(ctx context.Context) ([]DeepElement, error)
 
 	// ---- acting -------------------------------------------------------------
 	//

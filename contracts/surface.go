@@ -17,16 +17,18 @@ import "context"
 // reference only this process can resolve.
 
 // Action is one thing that can be done to a page.
+// The field order is Stagehand's generated model, so a caller diffing raw JSON
+// against theirs sees the same bytes.
 type Action struct {
-	// Selector is an absolute XPath to the element.
-	Selector string `json:"selector"`
+	// Arguments are the method's operands, in order.
+	Arguments []string `json:"arguments,omitempty"`
 	// Description is what a person would call the element: `button "Sign in"`.
 	Description string `json:"description"`
 	// Method is the verb: click, fill, type, select, press, hover, drag, check,
 	// upload, scroll or goto.
 	Method string `json:"method,omitempty"`
-	// Arguments are the method's operands, in order.
-	Arguments []string `json:"arguments"`
+	// Selector is a CSS selector or an absolute XPath to the element.
+	Selector string `json:"selector"`
 }
 
 // SnapshotElement is one node a snapshot kept: what it is, what it says, and

@@ -84,7 +84,13 @@ func TestFixtureLookAndClick(t *testing.T) {
 	_ = tab.WaitLoad(ctx, 15*time.Second)
 
 	// The page as an agent sees it: controls, by the name a person reads.
-	deep, err := tab.DeepScan(ctx)
+	// DeepScan is the driver's own capability, no longer on the contracts.Tab
+	// surface, so the test asks the concrete type for it.
+	cdpTab, ok := tab.(*CDPTab)
+	if !ok {
+		t.Fatalf("NewTab returned %T; want *CDPTab", tab)
+	}
+	deep, err := cdpTab.DeepScan(ctx)
 	if err != nil {
 		t.Fatalf("deep scan: %v", err)
 	}

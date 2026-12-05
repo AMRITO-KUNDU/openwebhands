@@ -4,9 +4,10 @@
     python3 scripts/mcp-smoke.py ./openwebhands
 
 It starts the binary, speaks JSON-RPC over stdio, and drives the login fixture:
-list the tools, open the page, find the email field, fill it, click Sign in, and
-read the value back. Anything less does not prove the product works — the tools
-can all be listed by a server that cannot see a page.
+list the tools, open the page, observe it, fill the email, click Sign in, read the
+value back, and check that every result carries Stagehand's {data, metadata}
+envelope. Anything less does not prove the product works — the tools can all be
+listed by a server that cannot see a page.
 
 Exits non-zero on the first failure, printing what it expected and what it got.
 """
@@ -20,14 +21,14 @@ import time
 FIXTURE = os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "fixtures", "login.html"
 )
-EXPECTED_TOOLS = {"act", "observe", "extract", "agent", "page", "screenshot"}
+EXPECTED_TOOLS = {"act", "observe", "extract", "goto", "locator", "screenshot", "page"}
 
 
 class Client:
     def __init__(self, argv):
         env = dict(os.environ)
         # A container has no user namespaces; Chrome needs this to start there.
-        env.setdefault("OPENWEBHANDS_BROWSER_ARGS", "no-sandbox")
+        env.setdefault("OPENWEBHANDS_ARGS", "no-sandbox disable-dev-shm-usage")
         self.proc = subprocess.Popen(
             argv,
             stdin=subprocess.PIPE,
@@ -52,13 +53,31 @@ class Client:
             return None
         return self.read(self.next_id)
 
-    def read(self, want_id, timeout=90):
+    def send_raw(self, method, params=None, timeout=120):
+        """Send and return the whole JSON-RPC object, error included."""
+        self.next_id += 1
+        msg = {"jsonrpc": "2.0", "method": method, "params": params, "id": self.next_id}
+        self.proc.stdin.write(json.dumps(msg) + "\n")
+        self.proc.stdin.flush()
         deadline = time.time() + timeout
         while time.time() < deadline:
             line = self.proc.stdout.readline()
             if not line:
-                err = self.proc.stderr.read()
-                raise SystemExit(f"server closed the pipe\n{err}")
+                raise SystemExit("server closed the pipe\n" + self.proc.stderr.read())
+            line = line.strip()
+            if not line:
+                continue
+            obj = json.loads(line)
+            if obj.get("id") == self.next_id:
+                return obj
+        raise SystemExit(f"timed out waiting for response {self.next_id}")
+
+    def read(self, want_id, timeout=120):
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            line = self.proc.stdout.readline()
+            if not line:
+                raise SystemExit("server closed the pipe\n" + self.proc.stderr.read())
             line = line.strip()
             if not line:
                 continue
@@ -104,6 +123,16 @@ def check(label, condition, detail=""):
     raise SystemExit(1)
 
 
+def envelope(label, result):
+    """Every Stagehand result is {data, metadata}, with a cache status."""
+    check(
+        label + " carries {data, metadata}",
+        isinstance(result.get("data"), (dict, list))
+        and result.get("metadata", {}).get("cache", {}).get("status") == "DISABLED",
+        json.dumps(result)[:300],
+    )
+
+
 def main():
     if len(sys.argv) < 2:
         raise SystemExit("usage: mcp-smoke.py ./openwebhands")
@@ -131,27 +160,52 @@ def main():
 
         tools = client.send("tools/list", {}).get("tools", [])
         names = {t["name"] for t in tools}
-        check("tools/list has the six tools", names == EXPECTED_TOOLS, f"got {sorted(names)}")
+        check("tools/list has the seven tools", names == EXPECTED_TOOLS, f"got {sorted(names)}")
 
-        page = client.call("page", {"action": "goto", "url": "file://" + FIXTURE})
-        check("page goto the login fixture", "login.html" in page.get("url", ""), page)
+        page = client.call("goto", {"url": "file://" + FIXTURE})
+        check("goto the login fixture", "login.html" in page.get("url", ""), page)
 
         found = client.call("observe", {"instruction": "the email field"})
-        check("observe finds the email field", bool(found), found)
+        envelope("observe", found)
+        check("observe finds the email field", bool(found.get("data")), found)
+        first = found["data"][0]
         check(
             "observe returns an XPath and a method",
-            found[0]["selector"].startswith("/html") and found[0].get("method"),
-            found[0],
+            first["selector"].startswith("/html") and first.get("method"),
+            first,
         )
 
         filled = client.call("act", {"instruction": "fill the Email field with hi@example.com"})
-        check("act fills the email field", filled.get("success") is True, filled)
+        envelope("act", filled)
+        check("act fills the email field", filled["data"]["success"] is True, filled)
 
         clicked = client.call("act", {"instruction": "click the Sign in button"})
-        check("act clicks Sign in", clicked.get("success") is True, clicked)
+        check("act clicks Sign in", clicked["data"]["success"] is True, clicked)
 
-        data = client.call("extract", {"instruction": "the email", "schema": {"Email": ""}})
-        check("extract reads the value back", data.get("data", {}).get("Email") == "hi@example.com", data)
+        extracted = client.call(
+            "extract", {"instruction": "the email", "schema": {"Email": ""}}
+        )
+        envelope("extract", extracted)
+        check(
+            "extract reads the value back",
+            extracted["data"].get("Email") == "hi@example.com",
+            extracted,
+        )
+
+        value = client.call(
+            "locator", {"selector": first["selector"], "method": "value"}
+        )
+        check("locator reads the same value", value.get("result") == "hi@example.com", value)
+
+        missing = client.send_raw(
+            "tools/call",
+            {"name": "act", "arguments": {"instruction": "click the refund button"}},
+        )
+        check(
+            "act reports a miss instead of guessing",
+            "no matching element" in missing.get("error", {}).get("message", ""),
+            json.dumps(missing)[:300],
+        )
 
         print("\nall checks passed")
     finally:

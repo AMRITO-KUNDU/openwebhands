@@ -1,176 +1,266 @@
-// Package stagehand is a browser for agents, in Stagehand's shape.
+// Package stagehand is a browser for agents, with Stagehand's surface and
+// Stagehand's responses.
 //
-// The surface is Stagehand's on purpose — New, Init, Act, Observe, Extract,
-// Agent, with Action and ActResult in the same fields — so a caller porting from
-// the TypeScript library keeps its vocabulary. What differs is stated in one
-// place: this package ships no model. Stagehand calls an LLM inside observe,
-// extract and agent; here the caller already is one, and every method answers
-// deterministically from the page unless a Model is injected with WithModel.
+// The API is the one in github.com/browserbase/stagehand/packages/sdk-go:
+// LaunchLocalBrowser, Create, Browser.Context().Pages(), Page.Goto,
+// Page.Locator, Act, Observe, Extract, Close — and the results are the same
+// structs with the same JSON, {data, metadata} included.
 //
-// Everything below the surface is a plugin behind a contracts interface: the
-// snapshot strategy, the action runner, the transport. Swapping one is adding a
-// module and registering it, not editing a switch.
+// One thing is not Stagehand's, and it is stated in every file that matters:
+// there is no model in this process. Stagehand sends the page and the
+// instruction to an LLM; here the caller is already an agent, so Act and Observe
+// match deterministically against the words the page itself uses, and Extract
+// fills what the page shows and omits the rest. ModelConfig is carried for
+// compatibility and never read.
 package stagehand
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
+	"strings"
 	"sync"
 	"time"
 
 	"openwebhands/contracts"
-	"openwebhands/kernel"
-	"openwebhands/plugins/actions"
-	cdp "openwebhands/plugins/browser-cdp"
-	dommapper "openwebhands/plugins/mapper-dom"
 )
 
 // Version is the product version. It is overridden at build time with
 // -ldflags "-X openwebhands/sdk.Version=...".
-var Version = "0.32.0"
+var Version = "0.33.0"
 
-// ErrNotInitialised is returned by every method before Init.
-var ErrNotInitialised = errors.New("stagehand: call Init before using the browser")
+// ErrNoMatch is returned when an instruction names something the page does not
+// offer. It is a sentinel so a caller can tell "the page changed" from "the
+// browser broke".
+var ErrNoMatch = errors.New("no matching element")
 
-// Stagehand is one browser, one tab, and the plugins that drive it.
-//
-// Every public method takes s.mu, because two calls must never drive one tab at
-// once: the failure that produces is a click landing on whatever the other call
-// navigated to a moment earlier, which reads as a flaky page rather than a bug in
-// the caller.
+// Stagehand is the client that acts on a Browser.
 type Stagehand struct {
-	opts Options
+	browser *Browser
+	timeout time.Duration
 
-	mu        sync.Mutex
-	browser   contracts.Browser
-	tab       contracts.Tab
-	snapshot  contracts.Snapshotter
-	runner    contracts.Runner
-	registry  *kernel.Registry
-	ready     bool
-	closeOnce sync.Once
+	mu     sync.Mutex
+	closed bool
 }
 
-// New builds an instance. Nothing starts until Init.
-func New(opts ...Option) *Stagehand {
-	o := defaultOptions()
-	for _, f := range opts {
-		if f != nil {
-			f(&o)
-		}
+// Create connects a client to a browser.
+func Create(ctx context.Context, options CreateOptions) (*Stagehand, error) {
+	if options.Browser == nil {
+		return nil, errors.New("CreateOptions.Browser is required: call LaunchLocalBrowser first")
 	}
-	return &Stagehand{opts: o}
+	if options.Cache != nil && options.Cache.Enabled != nil && *options.Cache.Enabled {
+		return nil, errors.New("Cache.Enabled is not supported: this build never consults a cache, and reporting every call as a MISS would be a lie")
+	}
+	timeout := 45 * time.Second
+	if options.DOMSettleTimeoutMs != nil && *options.DOMSettleTimeoutMs > 0 {
+		timeout = time.Duration(*options.DOMSettleTimeoutMs) * time.Millisecond
+	}
+	return &Stagehand{browser: options.Browser, timeout: timeout}, nil
 }
 
-// Init launches or attaches to the browser, opens a tab, and starts the plugin
-// registry. It is safe to call twice.
-func (s *Stagehand) Init(ctx context.Context) error {
+// Browser is the browser this client drives.
+func (s *Stagehand) Browser() *Browser { return s.browser }
+
+// Initialized reports whether the client is usable.
+func (s *Stagehand) Initialized() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.ready {
-		return nil
-	}
-
-	switch s.opts.Env {
-	case "", Local:
-	case Browserbase:
-		return fmt.Errorf("env BROWSERBASE needs a Browserbase account and a provider client this build does not ship; use LOCAL")
-	default:
-		return fmt.Errorf("unknown env %q (use LOCAL)", s.opts.Env)
-	}
-
-	mode := s.opts.Mode
-	if mode == "" {
-		mode = "launch"
-	}
-	if mode != "launch" && mode != "attach" {
-		return fmt.Errorf("invalid mode %q (use launch or attach)", mode)
-	}
-
-	browser := cdp.NewCDPBrowser(s.opts.CDPURL)
-	if err := browser.Launch(ctx, contracts.LaunchConfig{
-		Headless:    s.opts.Headless,
-		UserDataDir: s.opts.UserDataDir,
-		ExecPath:    s.opts.ExecPath,
-		Mode:        mode,
-		Proxy:       s.opts.Proxy,
-		UserAgent:   s.opts.UserAgent,
-		ExtraArgs:   s.opts.BrowserArgs,
-		Extensions:  s.opts.Extensions,
-	}); err != nil {
-		return fmt.Errorf("launch browser: %w", err)
-	}
-
-	tab, err := browser.NewTab(ctx)
-	if err != nil {
-		_ = browser.Close(context.Background())
-		return fmt.Errorf("open a tab: %w", err)
-	}
-
-	snapshotter := dommapper.New()
-	runner := actions.New()
-	registry := kernel.NewRegistry(snapshotter, runner)
-	deps := kernel.Dependencies{
-		Browser:     browser,
-		Tab:         tab,
-		Snapshotter: snapshotter,
-		Runner:      runner,
-		Bus:         kernel.NewBus(),
-	}
-	if err := registry.Start(ctx, deps); err != nil {
-		_ = browser.Close(context.Background())
-		return fmt.Errorf("start plugins: %w", err)
-	}
-
-	s.browser, s.tab, s.snapshot, s.runner, s.registry = browser, tab, snapshotter, runner, registry
-	s.ready = true
-	s.opts.Logger("stagehand %s ready — plugins: %v", Version, registry.Names())
-	return nil
+	return s.browser != nil && !s.closed
 }
 
-// Close stops the plugins and the browser. It is idempotent.
+// Metrics is the session's token accounting, in Stagehand's field names.
+//
+// Every value is zero because nothing in this process calls a model. The method
+// exists so a caller that reports metrics keeps compiling and reports honestly.
+func (s *Stagehand) Metrics(ctx context.Context) (StagehandMetrics, error) {
+	return StagehandMetrics{}, nil
+}
+
+// Close releases the client. It does not close the browser: that is Browser.Close,
+// which is Stagehand's split too.
 func (s *Stagehand) Close(ctx context.Context) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if !s.ready {
-		return nil
-	}
-	if s.registry != nil {
-		s.registry.Stop(ctx)
-	}
-	err := s.browser.Close(ctx)
-	s.ready = false
-	return err
-}
-
-// Plugins lists the registered capabilities, in start order. It is what
-// `openwebhands doctor` prints: a plugin that is not in this list is not running.
-func (s *Stagehand) Plugins() []string {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.registry == nil {
-		return nil
-	}
-	return s.registry.Names()
-}
-
-// Page is the active tab, in Stagehand's wrapper shape.
-func (s *Stagehand) Page() *Page { return &Page{s: s} }
-
-// readyLocked reports whether the browser is up. The caller holds s.mu.
-func (s *Stagehand) readyLocked() error {
-	if !s.ready || s.tab == nil {
-		return ErrNotInitialised
-	}
+	s.closed = true
 	return nil
 }
 
-// deadline applies a call timeout, defaulting to the instance's.
-func (s *Stagehand) deadline(ctx context.Context, timeoutMS int) (context.Context, context.CancelFunc) {
-	d := s.opts.Timeout
-	if timeoutMS > 0 {
-		d = time.Duration(timeoutMS) * time.Millisecond
+// Act performs the action an instruction describes, or runs an Action that
+// Observe returned.
+func (s *Stagehand) Act(ctx context.Context, instruction ActInstructionValue, options *StagehandClientActOptions) (*ActResult, error) {
+	var opts StagehandClientActOptions
+	if options != nil {
+		opts = *options
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return nil, errors.New("stagehand is closed")
+	}
+
+	page, err := s.target(ctx, opts.Page)
+	if err != nil {
+		return nil, err
+	}
+	ctx, cancel := s.callContext(ctx, opts.Timeout)
+	defer cancel()
+
+	// A deterministic action needs no look at the page at all.
+	if action, ok := instruction.Action(); ok {
+		return s.perform(ctx, page, action)
+	}
+
+	text, _ := instruction.Instruction()
+	text = expand(text, opts.Variables)
+	if strings.TrimSpace(text) == "" {
+		return nil, errors.New("act: an instruction is required")
+	}
+
+	snap, err := s.snapshot(ctx, page, opts.Locator, opts.IgnoreLocators)
+	if err != nil {
+		return nil, fmt.Errorf("act: %w", err)
+	}
+	ranked := rank(text, snap, 1)
+	if len(ranked) == 0 {
+		return nil, fmt.Errorf("%w: nothing on the page matches %q — call Observe to see what is available", ErrNoMatch, text)
+	}
+	action := ranked[0]
+	deriveArguments(text, &action)
+	return s.perform(ctx, page, action)
+}
+
+// Observe lists what can be done to the page, best match first. A nil or empty
+// instruction returns every interactive element.
+func (s *Stagehand) Observe(ctx context.Context, instruction *string, options *StagehandClientObserveOptions) (*ObserveResult, error) {
+	var opts StagehandClientObserveOptions
+	if options != nil {
+		opts = *options
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return nil, errors.New("stagehand is closed")
+	}
+
+	page, err := s.target(ctx, opts.Page)
+	if err != nil {
+		return nil, err
+	}
+	ctx, cancel := s.callContext(ctx, opts.Timeout)
+	defer cancel()
+
+	snap, err := s.snapshot(ctx, page, opts.Locator, opts.IgnoreLocators)
+	if err != nil {
+		return nil, fmt.Errorf("observe: %w", err)
+	}
+
+	var actions []Action
+	if instruction == nil || strings.TrimSpace(*instruction) == "" {
+		actions = snap.Actions
+	} else {
+		actions = rank(expand(*instruction, opts.Variables), snap, 0)
+	}
+	if actions == nil {
+		actions = []Action{}
+	}
+	return &ObserveResult{Data: actions, Metadata: newMetadata()}, nil
+}
+
+// Extract fills a schema from the page.
+//
+// Fields the page answers are returned; fields it does not are omitted rather
+// than invented. If nothing at all matches, it is an error — a result with an
+// empty object would look like a page with no data, which is a different thing.
+func (s *Stagehand) Extract(ctx context.Context, instruction string, schema any, options *StagehandClientExtractOptions) (*ExtractResult, error) {
+	var opts StagehandClientExtractOptions
+	if options != nil {
+		opts = *options
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return nil, errors.New("stagehand is closed")
+	}
+
+	page, err := s.target(ctx, opts.Page)
+	if err != nil {
+		return nil, err
+	}
+	ctx, cancel := s.callContext(ctx, opts.Timeout)
+	defer cancel()
+
+	snap, err := s.snapshot(ctx, page, opts.Locator, opts.IgnoreLocators)
+	if err != nil {
+		return nil, fmt.Errorf("extract: %w", err)
+	}
+
+	fields := schemaFields(schema)
+	data := make(map[string]any, len(fields))
+	for _, field := range fields {
+		if v, ok := matchField(snap, field); ok {
+			data[field] = v
+		}
+	}
+	if len(fields) > 0 && len(data) == 0 {
+		return nil, fmt.Errorf("%w: nothing on the page answers %v", ErrNoMatch, fields)
+	}
+
+	raw, err := json.Marshal(data)
+	if err != nil {
+		return nil, fmt.Errorf("extract: encode result: %w", err)
+	}
+	return &ExtractResult{Data: raw, Metadata: newMetadata()}, nil
+}
+
+// Extract decodes an extraction into T. The schema is derived from T's JSON
+// tags, which is how Stagehand's Go SDK does it.
+func Extract[T any](ctx context.Context, s *Stagehand, instruction string, options *StagehandClientExtractOptions) (*ExtractResultOf[T], error) {
+	result, err := s.Extract(ctx, instruction, schemaOf[T](), options)
+	if err != nil {
+		return nil, err
+	}
+	var data T
+	if err := json.Unmarshal(result.Data, &data); err != nil {
+		return nil, fmt.Errorf("extract: decode into %T: %w", data, err)
+	}
+	return &ExtractResultOf[T]{Data: data, Metadata: result.Metadata}, nil
+}
+
+// ---- internals -------------------------------------------------------------
+
+// target is the page a call applies to: the one it named, or the active page.
+func (s *Stagehand) target(ctx context.Context, page *Page) (*Page, error) {
+	if s.browser == nil {
+		return nil, errors.New("stagehand has no browser")
+	}
+	if page != nil {
+		return page, nil
+	}
+	return s.browser.activePage(ctx)
+}
+
+func (s *Stagehand) snapshot(ctx context.Context, page *Page, locator *PageLocator, ignore []*PageLocator) (contracts.Snapshot, error) {
+	opts := contracts.SnapshotOptions{}
+	if locator != nil {
+		opts.Root = locator.selector
+	}
+	for _, l := range ignore {
+		if l != nil && l.selector != "" {
+			opts.Ignore = append(opts.Ignore, l.selector)
+		}
+	}
+	return page.browser.snapshot.Snapshot(ctx, page.tab, opts)
+}
+
+func (s *Stagehand) callContext(ctx context.Context, timeoutMS *float64) (context.Context, context.CancelFunc) {
+	d := s.timeout
+	if timeoutMS != nil && *timeoutMS > 0 {
+		d = time.Duration(*timeoutMS) * time.Millisecond
 	}
 	if d <= 0 {
 		return ctx, func() {}
@@ -178,10 +268,57 @@ func (s *Stagehand) deadline(ctx context.Context, timeoutMS int) (context.Contex
 	return context.WithTimeout(ctx, d)
 }
 
-// look takes one snapshot. The caller holds s.mu.
-func (s *Stagehand) look(ctx context.Context, opts contracts.SnapshotOptions) (contracts.Snapshot, error) {
-	if opts.Max <= 0 {
-		opts.Max = s.opts.MaxElements
+// perform runs one action and shapes the result the way Stagehand does.
+func (s *Stagehand) perform(ctx context.Context, page *Page, action Action) (*ActResult, error) {
+	msg, err := page.browser.runner.Run(ctx, page.tab, action)
+	if err != nil {
+		return nil, err
 	}
-	return s.snapshot.Snapshot(ctx, s.tab, opts)
+	return &ActResult{
+		Data: ActResultData{
+			Success:           true,
+			Message:           "Successfully " + msg,
+			ActionDescription: upperFirst(msg),
+			Actions:           []Action{action},
+		},
+		Metadata: newMetadata(),
+	}, nil
+}
+
+// schemaOf derives the field names a Go type asks for, from its JSON tags.
+func schemaOf[T any]() any {
+	var zero T
+	t := reflect.TypeOf(&zero).Elem()
+	for t.Kind() == reflect.Ptr {
+		t = t.Elem()
+	}
+	if t.Kind() != reflect.Struct {
+		return nil
+	}
+	out := map[string]any{}
+	for i := 0; i < t.NumField(); i++ {
+		f := t.Field(i)
+		if f.PkgPath != "" {
+			continue
+		}
+		name := f.Name
+		if tag := f.Tag.Get("json"); tag != "" {
+			n := strings.Split(tag, ",")[0]
+			if n == "-" {
+				continue
+			}
+			if n != "" {
+				name = n
+			}
+		}
+		out[name] = nil
+	}
+	return out
+}
+
+func upperFirst(s string) string {
+	if s == "" {
+		return s
+	}
+	return strings.ToUpper(s[:1]) + s[1:]
 }

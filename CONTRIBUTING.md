@@ -13,7 +13,7 @@ commands and the layout you need.
 - **Small fixes** (typos, docs, a clear bug): just open a pull request.
 - **New capabilities**: open an issue first. A capability is admitted only if it
   (a) fits behind a `contracts` interface, (b) can be measured, and (c) earns its
-  place on a six-tool surface. Getting agreement on the shape before you write it
+  place on a seven-tool surface. Getting agreement on the shape before you write it
   saves everyone time.
 
 ## The rule that defines this project
@@ -30,6 +30,9 @@ Two more that are easy to get wrong:
 - **An action is a value.** It carries its own absolute XPath, so it can be
   stored, logged, sent over a wire and replayed tomorrow. Do not reintroduce a
   handle registry that only this process can resolve.
+- **The response shapes are Stagehand's.** `{data, metadata}`, `action_description`,
+  `input_tokens`, snake_case throughout. `sdk/models_test.go` compares the bytes;
+  if it fails, the output changed and that is a breaking change for every caller.
 - **Respect access boundaries.** Do not mask browser fingerprints, automate CAPTCHA
   challenges, rotate proxies to evade restrictions, bypass bot protections, or
   continue after an explicit denial. When access control is detected, report it and
@@ -65,8 +68,8 @@ after touching the mapper, the actions or the driver.
 1. **Contract first.** Add or extend the interface in `contracts/`. Keep it small.
 2. **A plugin module.** A new directory under `plugins/` with its own `go.mod`, a
    `replace` in `go.work` and in `sdk/go.mod`. Implement `kernel.Plugin`.
-3. **Wire it** in `sdk/stagehand.go`, where the registry is built.
-4. **Expose it** as an MCP tool only if it belongs on the agent surface — six
+3. **Wire it** in `sdk/browser.go`, where the registry is built.
+4. **Expose it** as an MCP tool only if it belongs on the agent surface — seven
    tools is the budget, and every one is prompt the caller pays for.
 5. **Test it.** Prefer a test that runs without a browser.
 
