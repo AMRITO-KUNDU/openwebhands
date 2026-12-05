@@ -17,6 +17,10 @@ import (
 // Action is one thing that can be done to the page.
 type Action = contracts.Action
 
+// Snapshot is the page as data: the actions it offers, the tree it prints, and
+// the text it shows.
+type Snapshot = contracts.Snapshot
+
 // ActResult is what Act returns.
 type ActResult struct {
 	Data     ActResultData           `json:"data"`

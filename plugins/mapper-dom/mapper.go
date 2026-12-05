@@ -118,6 +118,18 @@ func (m *Mapper) Snapshot(ctx context.Context, tab contracts.Tab, opts contracts
 			Arguments:   []string{},
 		})
 	}
+	for i, n := range page.Tree {
+		snap.Tree = append(snap.Tree, contracts.TreeNode{
+			ID:       fmt.Sprintf("0-%d", i+1),
+			Role:     n.Role,
+			Name:     n.Name,
+			Depth:    n.Depth,
+			Selector: n.Selector,
+			Checked:  n.Checked,
+			Selected: n.Selected,
+			Disabled: n.Disabled,
+		})
+	}
 	m.deepMerge(ctx, tab, &snap, max)
 	return snap, nil
 }
@@ -204,8 +216,19 @@ type rawSnapshot struct {
 	// Frames and Shadows say whether this page has anything the top document
 	// walk cannot see. When both are zero the deep scan is skipped entirely,
 	// which is the common case and the reason it stays cheap.
-	Frames  int `json:"frames"`
-	Shadows int `json:"shadows"`
+	Frames  int           `json:"frames"`
+	Shadows int           `json:"shadows"`
+	Tree    []rawTreeNode `json:"tree"`
+}
+
+type rawTreeNode struct {
+	Role     string `json:"role"`
+	Name     string `json:"name"`
+	Depth    int    `json:"depth"`
+	Selector string `json:"selector"`
+	Checked  bool   `json:"checked"`
+	Selected bool   `json:"selected"`
+	Disabled bool   `json:"disabled"`
 }
 
 type rawElement struct {
@@ -408,6 +431,80 @@ const snapshotJS = `function () {
     }
   }
 
+  // The tree: the page as a reader would hear it, one line per node, in
+  // document order. Every line carries the id a caller acts with.
+  const TREE_MAX = 600;
+  const tree = [];
+  const landmarks = {
+    nav: "navigation", main: "main", header: "banner", footer: "contentinfo",
+    aside: "complementary", form: "form", dialog: "dialog", section: "region",
+    article: "article", table: "table", ul: "", ol: "", li: ""
+  };
+  const headingTags = { h1: 1, h2: 1, h3: 1, h4: 1, h5: 1, h6: 1 };
+  const ownText = (el, max) => {
+    const t = norm(el.textContent || "");
+    return t.length > max ? t.slice(0, max) : t;
+  };
+  const treeRole = (el) => {
+    const tag = el.tagName.toLowerCase();
+    if (headingTags[tag]) return "heading";
+    if (landmarks[tag] !== undefined && landmarks[tag] !== "") {
+      if (tag === "section" && !el.getAttribute("aria-label") && !el.getAttribute("aria-labelledby")) return "";
+      if (tag === "form" && !el.getAttribute("aria-label") && !el.getAttribute("aria-labelledby")) return "form";
+      return landmarks[tag];
+    }
+    if (tag === "img") return el.getAttribute("alt") ? "img" : "";
+    if (tag === "iframe" || tag === "frame") return "iframe";
+    if (interactive(el)) return roleOf(el) || tag;
+    return "";
+  };
+  const treeName = (el, role) => {
+    const al = el.getAttribute && el.getAttribute("aria-label");
+    if (al) return norm(al);
+    if (role === "heading") return ownText(el, 80);
+    if (role === "img") return norm(el.getAttribute("alt") || "").slice(0, 80);
+    if (role === "iframe") return norm(el.getAttribute("title") || el.getAttribute("src") || "").slice(0, 120);
+    if (role === "navigation" || role === "main" || role === "banner" || role === "contentinfo" ||
+        role === "complementary" || role === "region" || role === "form" || role === "dialog" || role === "article") {
+      const h = el.querySelector("h1,h2,h3,h4,h5,h6,legend,caption");
+      return h ? ownText(h, 60) : "";
+    }
+    return labelOf(el).slice(0, 120);
+  };
+  const treeEls = [];
+  if (scope && scope.querySelectorAll) {
+    for (const el of scope.querySelectorAll("*")) {
+      if (treeEls.length >= TREE_MAX) break;
+      const role = treeRole(el);
+      if (!role) continue;
+      treeEls.push({ el: el, role: role, name: treeName(el, role) });
+    }
+  }
+  // Indent by the tree's own nesting, not the DOM's: a page wrapped in six divs
+  // would otherwise print a tree six levels deep that says nothing.
+  const treeIndex = new Map();
+  treeEls.forEach((node, i) => treeIndex.set(node.el, i));
+  for (const node of treeEls) {
+    let depth = 0;
+    let p = node.el.parentElement;
+    while (p) {
+      const pi = treeIndex.get(p);
+      if (pi !== undefined) { depth = treeEls[pi].depth + 1; break; }
+      p = p.parentElement;
+    }
+    node.depth = depth;
+    const el = node.el;
+    tree.push({
+      role: node.role,
+      name: node.name,
+      depth: depth,
+      selector: xpathOf(el),
+      checked: !!el.checked,
+      selected: (el.getAttribute && el.getAttribute("aria-selected") === "true") || !!(el.selected),
+      disabled: !!(el.disabled || (el.getAttribute && el.getAttribute("aria-disabled") === "true"))
+    });
+  }
+
   let text = "";
   try { text = squeeze((document.body && document.body.innerText) || "").slice(0, 4000); } catch (e) {}
 
@@ -418,6 +515,7 @@ const snapshotJS = `function () {
     elements: out,
     truncated: truncated,
     frames: document.querySelectorAll("iframe,frame").length,
-    shadows: shadows
+    shadows: shadows,
+    tree: tree
   });
 }`

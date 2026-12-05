@@ -1,0 +1,224 @@
+package stagehand
+
+import (
+	"context"
+	"fmt"
+	"regexp"
+	"strings"
+
+	"openwebhands/contracts"
+)
+
+// The page as text, in Stagehand's snapshot format.
+//
+// Stagehand's agent surface does not hand back a JSON array of elements: it
+// prints a tree, one line per node, each with a bracketed id, and the agent acts
+// by that id. This file produces the same text, so an agent written against
+// their snapshot reads ours without a translator:
+//
+//	[0-1] heading: Sign in
+//	[0-2] textbox: Email
+//	[0-3] button: Sign in
+//
+// The ids are "<frame>-<index>"; the map beside the tree resolves each one to the
+// locator that acts on it.
+
+// TreeSnapshot is what Page.SnapshotTree returns: the tree, and the map from a
+// bracketed id to the locator it stands for.
+type TreeSnapshot struct {
+	// FormattedTree is the indented tree, exactly as it would be printed.
+	FormattedTree string `json:"formattedTree"`
+	// XPathMap resolves each id in the tree to a CSS selector or absolute XPath.
+	XPathMap map[string]string `json:"xpathMap"`
+	// URLMap is the document URL of each frame the tree covers.
+	URLMap map[string]string `json:"urlMap"`
+}
+
+// SnapshotTreeOptions configures a snapshot.
+type SnapshotTreeOptions struct {
+	// IncludeIframes is accepted for compatibility. This build renders the top
+	// document; controls inside frames are returned by Observe with deep:
+	// selectors, which act the same way.
+	IncludeIframes *bool `json:"includeIframes,omitempty"`
+}
+
+// SnapshotFormatOptions filters a tree the way the CLI does.
+type SnapshotFormatOptions struct {
+	// MaxDepth keeps lines at this depth or shallower. Negative means no limit.
+	MaxDepth int
+	// Filter keeps lines matching a substring, or a /regexp/.
+	Filter string
+	// Compact drops the lines that carry nothing an agent can use.
+	Compact bool
+}
+
+// SnapshotTree renders the page as Stagehand's snapshot text.
+func (p *Page) SnapshotTree(ctx context.Context, options *SnapshotTreeOptions) (*TreeSnapshot, error) {
+	snap, err := p.Snapshot(ctx)
+	if err != nil {
+		return nil, err
+	}
+	tree, xpaths := formatTree(snap.Tree)
+	urls := map[string]string{}
+	if snap.URL != "" {
+		urls["0"] = snap.URL
+	}
+	return &TreeSnapshot{FormattedTree: tree, XPathMap: xpaths, URLMap: urls}, nil
+}
+
+// formatTree renders nodes as their lines, two spaces per level, and returns the
+// id → locator map beside it.
+func formatTree(nodes []contracts.TreeNode) (string, map[string]string) {
+	var b strings.Builder
+	xpaths := make(map[string]string, len(nodes))
+	for i, n := range nodes {
+		if i > 0 {
+			b.WriteString("\n")
+		}
+		b.WriteString(strings.Repeat("  ", maxInt(n.Depth, 0)))
+		fmt.Fprintf(&b, "[%s] %s", n.ID, n.Role)
+		if name := cleanText(n.Name); name != "" {
+			b.WriteString(": " + name)
+		}
+		if n.Selected {
+			b.WriteString(" [selected]")
+		}
+		if n.Checked {
+			b.WriteString(" [checked]")
+		}
+		if n.Selector != "" {
+			xpaths[n.ID] = n.Selector
+		}
+	}
+	return b.String(), xpaths
+}
+
+// FormatSnapshotTree filters a tree: by depth, by a substring or /regexp/, and
+// optionally down to the lines that carry something.
+//
+// It is the same pass Stagehand's CLI runs over the same text, so a tree filtered
+// here matches one filtered there.
+func FormatSnapshotTree(tree string, options SnapshotFormatOptions) string {
+	lines := strings.Split(tree, "\n")
+
+	if options.MaxDepth >= 0 {
+		kept := make([]string, 0, len(lines))
+		for _, line := range lines {
+			if lineDepth(line) <= options.MaxDepth {
+				kept = append(kept, line)
+			}
+		}
+		lines = kept
+	}
+	if options.Filter != "" {
+		lines = keepLinesWithAncestors(lines, matcher(options.Filter))
+	}
+	if options.Compact {
+		compacted := keepLinesWithAncestors(lines, usefulLine)
+		if len(compacted) > 0 {
+			lines = compacted
+		}
+	}
+	return strings.TrimSpace(strings.Join(lines, "\n"))
+}
+
+func lineDepth(line string) int {
+	return (len(line) - len(strings.TrimLeft(line, " "))) / 2
+}
+
+var bracketedID = regexp.MustCompile(`\[\d+-\d+]`)
+
+// usefulLine reports whether a line says something an agent can use.
+func usefulLine(line string) bool {
+	return bracketedID.MatchString(line) ||
+		strings.Contains(line, ": ") ||
+		regexp.MustCompile(`(?i)\b(button|link|textbox|checkbox|radio|combobox)\b`).MatchString(line)
+}
+
+// matcher builds a predicate from a substring or a /regexp/.
+func matcher(pattern string) func(string) bool {
+	if re := parseRegex(pattern); re != nil {
+		return re.MatchString
+	}
+	needle := strings.ToLower(pattern)
+	return func(line string) bool { return strings.Contains(strings.ToLower(line), needle) }
+}
+
+func parseRegex(pattern string) *regexp.Regexp {
+	if len(pattern) < 2 || !strings.HasPrefix(pattern, "/") {
+		return nil
+	}
+	last := strings.LastIndex(pattern, "/")
+	if last == 0 {
+		return nil
+	}
+	body := pattern[1:last]
+	flags := pattern[last+1:]
+	if flags != "" {
+		body = "(?" + flags + ")" + body
+	}
+	re, err := regexp.Compile(body)
+	if err != nil {
+		return nil
+	}
+	return re
+}
+
+// keepLinesWithAncestors keeps the matching lines and the lines above them that
+// they sit under, so a filtered tree still shows where each match lives.
+func keepLinesWithAncestors(lines []string, keep func(string) bool) []string {
+	kept := make([]bool, len(lines))
+	for i, line := range lines {
+		if !keep(line) {
+			continue
+		}
+		kept[i] = true
+		depth := lineDepth(line)
+		for ancestor := i - 1; ancestor >= 0; ancestor-- {
+			ancestorDepth := lineDepth(lines[ancestor])
+			if ancestorDepth < depth {
+				kept[ancestor] = true
+				depth = ancestorDepth
+				if ancestorDepth == 0 {
+					break
+				}
+			}
+		}
+	}
+	out := make([]string, 0, len(lines))
+	for i, line := range lines {
+		if kept[i] {
+			out = append(out, line)
+		}
+	}
+	return out
+}
+
+// cleanText strips what a page uses for spacing tricks and normalises the
+// non-breaking spaces that make a name look identical but compare differently.
+func cleanText(in string) string {
+	var b strings.Builder
+	prevSpace := false
+	for _, r := range in {
+		switch {
+		case r >= 0xE000 && r <= 0xF8FF:
+			continue
+		case r == 0x00A0 || r == 0x202F || r == 0x2007 || r == 0xFEFF:
+			if !prevSpace {
+				b.WriteRune(' ')
+				prevSpace = true
+			}
+			continue
+		}
+		b.WriteRune(r)
+		prevSpace = r == ' '
+	}
+	return strings.TrimSpace(b.String())
+}
+
+func maxInt(a, b int) int {
+	if a > b {
+		return a
+	}
+	return b
+}

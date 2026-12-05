@@ -28,11 +28,14 @@ import (
 
 // Server is the MCP transport plugin.
 type Server struct {
-	client *stagehand.Stagehand
+	client    *stagehand.Stagehand
+	snapshots *snapshots
 }
 
 // New builds the adapter over a created client.
-func New(client *stagehand.Stagehand) *Server { return &Server{client: client} }
+func New(client *stagehand.Stagehand) *Server {
+	return &Server{client: client, snapshots: newSnapshots()}
+}
 
 func (s *Server) Name() string { return "protocol-mcp" }
 
@@ -62,6 +65,8 @@ func (s *Server) Build() *mcpsdk.Server { return s.build() }
 
 func (s *Server) build() *mcpsdk.Server {
 	srv := mcpsdk.NewServer(&mcpsdk.Implementation{Name: contracts.ProductName, Version: stagehand.Version}, nil)
+	srv.AddTool(snapshotTool(), s.handleSnapshot)
+	srv.AddTool(runTool(), s.handleRun)
 	srv.AddTool(actTool(), s.handleAct)
 	srv.AddTool(observeTool(), s.handleObserve)
 	srv.AddTool(extractTool(), s.handleExtract)

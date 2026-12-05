@@ -24,7 +24,8 @@ responses**, written in Go. The API is the one in
 4. `sdk/match.go` and `sdk/engine.go` — how an instruction becomes an element, and
    how its value is taken from the sentence, without a model.
 5. `plugins/mapper-dom/mapper.go` — how a page becomes a list of actions.
-6. `plugins/protocol-mcp/plugin.go` — the seven tools an agent actually sees.
+6. `plugins/protocol-mcp/plugin.go` — the nine tools an agent actually sees, and
+   `snapshot.go` for the tree and the id-based `run`.
 
 ## The one rule you must not break
 
@@ -41,9 +42,14 @@ Related: **the response shapes are not ours to change.** `ActResult`,
 generated models. A field renamed here is a caller's code broken there. If a shape
 must change, change it because theirs did.
 
-And: **the agent surface is seven tools** — `act`, `observe`, `extract`, `goto`,
-`locator`, `screenshot`, `page`. An eighth needs to be argued for, not added: every
-tool is prompt the caller pays for on every turn.
+And: **the agent surface is nine tools** — `snapshot`, `run`, `act`, `observe`,
+`extract`, `goto`, `locator`, `screenshot`, `page`. A tenth needs to be argued
+for, not added: every tool is prompt the caller pays for on every turn.
+
+`snapshot` and `run` are Stagehand's own agent surface, and their output is
+asserted as text (`sdk/snapshot_tree_test.go`): the tree lines, the indentation,
+the bracketed ids, and the error strings an agent recovers from. Do not reformat
+that output.
 
 And: do not add bot-detection evasion or CAPTCHA defeating. Waits, retries and
 re-resolution are in scope; evasion is not.

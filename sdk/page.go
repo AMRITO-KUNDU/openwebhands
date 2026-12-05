@@ -97,6 +97,12 @@ func (p *Page) URL(ctx context.Context) (string, error) { return p.tab.URL(ctx) 
 // Title is the document title.
 func (p *Page) Title(ctx context.Context) (string, error) { return p.tab.Title(ctx) }
 
+// Snapshot is the page as data: the actions it offers, the tree it prints, and
+// the text it shows.
+func (p *Page) Snapshot(ctx context.Context) (Snapshot, error) {
+	return p.browser.snapshot.Snapshot(ctx, p.tab, contracts.SnapshotOptions{})
+}
+
 // Locator returns a deterministic handle on one element, matched by CSS selector
 // or absolute XPath.
 func (p *Page) Locator(selector string) *PageLocator {

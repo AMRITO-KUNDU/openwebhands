@@ -55,6 +55,9 @@ type Snapshot struct {
 	Text     string            `json:"text,omitempty"`
 	Elements []SnapshotElement `json:"elements,omitempty"`
 	Actions  []Action          `json:"actions,omitempty"`
+	// Tree is the page as a screen reader would read it, in document order and
+	// indented by depth. Actions are the nodes of it that can be acted on.
+	Tree []TreeNode `json:"tree,omitempty"`
 	// Frames and Shadows are how many iframes and open shadow roots the snapshot
 	// saw. A snapshotter uses them to decide whether a deeper scan is worth it.
 	Frames  int `json:"frames,omitempty"`
@@ -63,6 +66,22 @@ type Snapshot struct {
 	// It is stated rather than implied: a caller that silently received the
 	// first 400 controls would think it had seen the whole page.
 	Truncated bool `json:"truncated,omitempty"`
+}
+
+// TreeNode is one line of the page tree: the shape Stagehand's snapshot prints,
+// which is what an agent reads the page with.
+//
+// ID is "<frame>-<index>", the bracketed identifier a caller passes back to act
+// on the node; Selector is what that id resolves to, so the two never disagree.
+type TreeNode struct {
+	ID       string `json:"id"`
+	Role     string `json:"role"`
+	Name     string `json:"name,omitempty"`
+	Depth    int    `json:"depth"`
+	Selector string `json:"selector,omitempty"`
+	Checked  bool   `json:"checked,omitempty"`
+	Selected bool   `json:"selected,omitempty"`
+	Disabled bool   `json:"disabled,omitempty"`
 }
 
 // SnapshotOptions narrows a look at a page.

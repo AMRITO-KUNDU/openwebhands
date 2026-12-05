@@ -77,10 +77,13 @@ those bytes against the expected string, so the shape cannot drift quietly.
 }
 ```
 
-Seven tools, each one a direct call into the SDK:
+Nine tools. Two of them are Stagehand's own agent surface — `snapshot` and `run`
+— and the rest are direct calls into the SDK:
 
 | Tool | Calls | Returns |
 |---|---|---|
+| `snapshot` | `Page.SnapshotTree` | the page as text: `[0-3] button: Sign in` |
+| `run` | `PageLocator.*` by snapshot id | `{completed, url}` |
 | `act` | `Stagehand.Act` | `ActResult` |
 | `observe` | `Stagehand.Observe` | `ObserveResult` |
 | `extract` | `Stagehand.Extract` | `ExtractResult` |
@@ -91,6 +94,25 @@ Seven tools, each one a direct call into the SDK:
 
 Stagehand has no MCP server, so this adapter is ours — but it adds no vocabulary:
 the result bodies are the SDK's structs marshalled as they are.
+
+`snapshot` prints the tree in their format, and `run` acts on the ids it printed,
+so an agent written against their facade reads and drives ours without a
+translator:
+
+```
+[0-1] main: Checkout
+  [0-2] region: Payment
+    [0-3] textbox: Card number
+    [0-4] button: Pay now
+```
+
+`run {"actions":[{"op":"fill","id":"0-3","value":"4242…"}]}` returns
+`{"completed":1,"url":"…"}`. The recovery messages are theirs word for word —
+`No hydrated snapshot exists for the active page; call snapshot first.`,
+`The active page navigated after its snapshot; call snapshot again.`,
+`Snapshot ID "0-9" is stale or not actionable; call snapshot again.` — because an
+agent that learned to recover from one should not have to learn a second dialect.
+Code mode is refused by name: this build has no JavaScript execution surface.
 
 ## Install
 

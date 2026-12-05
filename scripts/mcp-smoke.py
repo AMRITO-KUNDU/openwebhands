@@ -14,6 +14,7 @@ Exits non-zero on the first failure, printing what it expected and what it got.
 
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -21,7 +22,9 @@ import time
 FIXTURE = os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "fixtures", "login.html"
 )
-EXPECTED_TOOLS = {"act", "observe", "extract", "goto", "locator", "screenshot", "page"}
+EXPECTED_TOOLS = {
+    "snapshot", "run", "act", "observe", "extract", "goto", "locator", "screenshot", "page",
+}
 
 
 class Client:
@@ -91,6 +94,15 @@ class Client:
                     raise SystemExit(f"{msg['error']}")
                 return msg.get("result", {})
         raise SystemExit(f"timed out waiting for response {want_id}")
+
+    def call_text(self, name, args=None):
+        """Call a tool whose result is plain text, not JSON."""
+        result = self.send("tools/call", {"name": name, "arguments": args or {}})
+        return "".join(
+            block.get("text", "")
+            for block in result.get("content", [])
+            if block.get("type") == "text"
+        )
 
     def call(self, name, args):
         result = self.send("tools/call", {"name": name, "arguments": args})
@@ -164,6 +176,51 @@ def main():
 
         page = client.call("goto", {"url": "file://" + FIXTURE})
         check("goto the login fixture", "login.html" in page.get("url", ""), page)
+
+        # Stagehand's snapshot text: one line per node, bracketed id first.
+        tree = client.call_text("snapshot")
+        check(
+            "snapshot prints Stagehand's tree",
+            "[0-" in tree and "button: Sign in" in tree and "textbox: Email" in tree,
+            tree[:400],
+        )
+        check(
+            "every snapshot line starts with a bracketed id",
+            all(
+                re.match(r"^\s*\[\d+-\d+] ", line)
+                for line in tree.splitlines()
+                if line.strip()
+            ),
+            tree[:400],
+        )
+
+        email_id = next(
+            (line.strip().split("]")[0].lstrip("[") for line in tree.splitlines() if "textbox: Email" in line),
+            None,
+        )
+        check("the tree carries an id for the email field", email_id is not None, tree[:200])
+
+        ran = client.call(
+            "run",
+            {"actions": [{"op": "fill", "id": email_id, "value": "hi@example.com"}]},
+        )
+        check(
+            "run acts by snapshot id and reports completed + url",
+            ran.get("completed") == 1 and "login.html" in ran.get("url", ""),
+            ran,
+        )
+        value = client.call("locator", {"selector": "#username", "method": "value"})
+        check("the id landed in the field", value.get("result") == "hi@example.com", value)
+
+        stale = client.send_raw(
+            "tools/call",
+            {"name": "run", "arguments": {"actions": [{"op": "click", "id": "0-999"}]}},
+        )
+        check(
+            "a stale id is refused in Stagehand's words",
+            "stale or not actionable" in stale.get("error", {}).get("message", ""),
+            json.dumps(stale)[:300],
+        )
 
         found = client.call("observe", {"instruction": "the email field"})
         envelope("observe", found)

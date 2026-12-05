@@ -9,6 +9,53 @@ versions until 1.0.
 
 ## [Unreleased]
 
+## [0.35.0] - 2026-12-05
+
+Stagehand's **snapshot output**, not just its result shapes. Their agent surface
+is three tools, and the important one does not return JSON: it prints a tree, one
+line per node, each with a bracketed id, and the agent acts by that id.
+
+### Added
+
+- **`Page.SnapshotTree`** — the page as Stagehand's text, plus the map from id to
+  locator and the frame URL map, matching `page.snapshot()`'s
+  `{formattedTree, xpathMap, urlMap}`:
+
+  ```
+  [0-1] main: Checkout
+    [0-2] region: Payment
+      [0-3] textbox: Card number
+      [0-4] button: Pay now
+  ```
+
+  Lines are `[<frame>-<index>] <role>: <name>`, two spaces per level, with
+  `[selected]` and `[checked]` flags, and text cleaned the way theirs is (private
+  use characters dropped, non-breaking spaces normalised).
+- **`FormatSnapshotTree`** — their CLI's `maxDepth`, `filter` (substring or
+  `/regexp/`, keeping ancestors) and `compact` pass, so a filtered tree matches
+  one filtered there.
+- **MCP `snapshot`** — returns the tree as text, and remembers the id → locator
+  map for the page.
+- **MCP `run`** — acts on those ids: `{actions: [{op, id, value, values}]}` with
+  click, fill, type, select, press, hover, check, uncheck and scroll_to, returning
+  `{completed, url}`.
+- Their recovery messages, word for word: `No hydrated snapshot exists for the
+  active page; call snapshot first.`, `The active page navigated after its
+  snapshot; call snapshot again.`, and `Snapshot ID "<id>" is stale or not
+  actionable; call snapshot again.`
+
+### Changed
+
+- The snapshot now carries the page tree as well as the actions, in one pass and
+  one evaluation. Indentation nests by the tree's own structure rather than the
+  DOM's, so a page wrapped in six divs does not print a tree six levels deep.
+
+### Not copied
+
+- **Code mode.** Their `run` also accepts JavaScript against a Playwright-shaped
+  page API. This build refuses it by name: there is no execution surface here,
+  which is a property of a tool driving a browser someone is signed into.
+
 ## [0.34.0] - 2026-12-05
 
 The capabilities that make this a browser an agent can use the way a person uses
