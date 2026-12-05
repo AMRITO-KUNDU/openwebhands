@@ -1,27 +1,30 @@
-# golangci-lint configuration.
+# golangci-lint configuration (v2 format).
 #
-# Written for golangci-lint v1. If your installation is v2, migrate with
-# `golangci-lint migrate` (v2 requires a top-level `version: "2"` key and
-# restructures `linters`/`issues`).
+# Installed and run per module by `make lint` and by CI: the workspace root has
+# no package, so a single `golangci-lint run ./...` there finds nothing.
+version: "2"
+
 run:
   timeout: 5m
   tests: true
 
 linters:
-  disable-all: true
+  default: none
   enable:
     - errcheck      # unchecked errors
     - govet         # the standard vet suite
     - ineffassign   # assignments never used
     - staticcheck   # the broad correctness checks
     - unused        # unused code
-    - gofmt         # formatting
-    - goimports     # import grouping
     - misspell      # typos in comments and strings
+  exclusions:
+    rules:
+      # Tests may ignore errors on teardown.
+      - path: _test\.go
+        linters:
+          - errcheck
 
-issues:
-  exclude-rules:
-    # Tests may ignore errors on teardown.
-    - path: _test\.go
-      linters:
-        - errcheck
+formatters:
+  enable:
+    - gofmt
+    - goimports

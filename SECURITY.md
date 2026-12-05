@@ -13,44 +13,46 @@ Please include: what you found, how to reproduce it, the version
 
 Acknowledgement and update timing depend on maintainer availability; no response
 time is guaranteed. If a report results in a fix, reporters may be credited in
-release notes unless they prefer not to be.
+release notes unless they prefer not to.
+
+## How it is exposed
+
+There is no listener. The binary speaks MCP over **stdin/stdout only**: no port,
+no socket, no HTTP transport, no bearer token. Whoever can run the process can
+drive the browser, and nobody else can. That is the whole trust model, and it is
+deliberately small.
+
+The browser it drives is a Chrome or Chromium the process launches, or one you
+started yourself and pointed it at with `attach`. A persistent profile
+(`profile:`) keeps your logins in that browser, which is the point — and means a
+page driven by a hostile instruction is a page driven inside your session.
 
 ## What is in scope
 
-`openwebhands` drives a real browser and can hold credentials, so these matter:
-
-- **Remote code execution or sandbox escape** through a page, a recipe, or a tool
-  argument.
+- **Remote code execution** through a page, a selector or a tool argument.
 - **Credential or session leakage** — cookies, storage or saved sessions leaving
   the machine, or being readable by a page that should not see them.
-- **The local socket transport** (`serve`): the daemon listens on a unix socket
-  or a loopback port that only your user can reach. A way for another local user
-  or a page to reach that socket, or a crash reachable from a request, is in scope.
-- **Prompt-injection paths that cross a trust boundary** — for example a page
-  causing the tool to act outside the workspace it was given.
-- **Access-control policy regressions** — reintroduced browser-fingerprint masking,
-  automated challenge solving, or retries after an explicit denial.
+- **Prompt injection that crosses a trust boundary** — a page causing the tool to
+  act outside what the caller asked for, or to exfiltrate page content somewhere.
+- **Filesystem reach beyond the task** — `upload` writes nothing and reads only
+  the paths a caller names, but a path that escapes what the caller intended is
+  in scope.
+- **A crash reachable from a tool call** — the server must not die on a bad
+  argument or a hostile page.
 
 ## What is out of scope
 
-- **A site blocking automation or presenting an unsupported challenge.** This is
-  not itself a vulnerability. The project deliberately does not solve CAPTCHA or
-  bypass bot protections and access controls.
+- **A site blocking automation or presenting an unsupported challenge.** The
+  project deliberately does not solve CAPTCHA or bypass bot protections.
 - Vulnerabilities in Chrome, rod or third-party dependencies — report those
-  upstream (though a heads-up is welcome if it affects us).
+  upstream, though a heads-up is welcome if it affects us.
 
-## Audit and attribution
+## What this does not claim
 
-Every tool call is written to an append-only JSON trail (tool, outcome,
-timing). Tool **arguments are deliberately not logged**, because `browser_fill`
-carries passwords — if you are reviewing this and expected argument capture,
-that omission is intentional. See
+There is no audit log. Earlier versions of this file described an append-only
+trail of every tool call; no such thing was ever implemented, and it is not
+implemented now. If you need a trail, the MCP client is the place to keep one —
+it sees every call and every result.
 
-## Design notes for reviewers
-
-- The daemon holds one browser and hands each client its own **workspace** (tab +
-  mapper + refs). Isolation between clients is a security property; regressions
-  there are in scope.
-- `browser_block`, `browser_emulate` and the recipe runner take caller-supplied
-  input. Treat all tool arguments as untrusted.
-- We never store credentials; sessions are files the user chooses to write.
+There is no sandbox around the browser beyond the one Chrome provides. Do not
+run this against pages you would not open yourself.

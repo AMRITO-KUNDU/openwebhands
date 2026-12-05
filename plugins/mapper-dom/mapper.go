@@ -1,0 +1,338 @@
+// Package dommapper turns a page into a list of actions, in one script.
+//
+// One evaluation, one round trip: the script walks the DOM, computes an absolute
+// XPath for every interactive element it keeps, and returns the lot as JSON. The
+// alternative — a CDP call per element — costs a network hop each and turns a
+// 200-control page into 200 round trips.
+//
+// It is a plugin behind contracts.Snapshotter, so a different strategy (the
+// accessibility tree, a vision model, a cache) is a different module rather than
+// a flag threaded through everything.
+package dommapper
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"strings"
+
+	"openwebhands/contracts"
+	"openwebhands/kernel"
+)
+
+// Mapper is the snapshot strategy: the DOM, read once.
+type Mapper struct{}
+
+// New returns the mapper. It holds no state, so one instance serves every tab.
+func New() *Mapper { return &Mapper{} }
+
+func (m *Mapper) Name() string { return "mapper-dom" }
+
+func (m *Mapper) Manifest() contracts.Manifest {
+	return contracts.Manifest{
+		Name:     "mapper-dom",
+		Version:  "1.0.0",
+		Language: "go",
+		Entry:    "Snapshotter",
+		Provides: []string{"snapshot", "xpath"},
+	}
+}
+
+// Init satisfies kernel.Plugin. The mapper needs nothing from the dependency set
+// — the tab arrives with each call — and saying so is cheaper than pretending it
+// has wiring.
+func (m *Mapper) Init(ctx context.Context, deps kernel.Dependencies) error { return nil }
+func (m *Mapper) Start(ctx context.Context) error                          { return nil }
+func (m *Mapper) Stop(ctx context.Context) error                           { return nil }
+
+// DefaultMax is how many elements one snapshot keeps. A page with more controls
+// than this is a page where a caller needs to scope the look, not read 2,000
+// rows it cannot act on.
+const DefaultMax = 400
+
+// Snapshot implements contracts.Snapshotter.
+func (m *Mapper) Snapshot(ctx context.Context, tab contracts.Tab, opts contracts.SnapshotOptions) (contracts.Snapshot, error) {
+	if tab == nil {
+		return contracts.Snapshot{}, fmt.Errorf("no tab to snapshot")
+	}
+	max := opts.Max
+	if max <= 0 {
+		max = DefaultMax
+	}
+	ignore := opts.Ignore
+	if ignore == nil {
+		ignore = []string{}
+	}
+
+	args, err := json.Marshal(map[string]any{
+		"root":   opts.Root,
+		"ignore": ignore,
+		"max":    max,
+	})
+	if err != nil {
+		return contracts.Snapshot{}, fmt.Errorf("snapshot options: %w", err)
+	}
+
+	raw, err := tab.Eval(ctx, strings.Replace(snapshotJS, "__OPTS__", string(args), 1))
+	if err != nil {
+		return contracts.Snapshot{}, fmt.Errorf("read the page: %w", err)
+	}
+	if strings.TrimSpace(raw) == "" {
+		return contracts.Snapshot{}, fmt.Errorf("read the page: empty snapshot")
+	}
+
+	var page rawSnapshot
+	if err := json.Unmarshal([]byte(raw), &page); err != nil {
+		return contracts.Snapshot{}, fmt.Errorf("parse the snapshot: %w", err)
+	}
+
+	snap := contracts.Snapshot{
+		URL:       page.URL,
+		Title:     page.Title,
+		Text:      page.Text,
+		Truncated: page.Truncated,
+	}
+	for _, e := range page.Elements {
+		el := contracts.SnapshotElement{
+			Selector: e.Selector,
+			Role:     e.Role,
+			Tag:      e.Tag,
+			Type:     e.Type,
+			Name:     e.Name,
+			Value:    e.Value,
+			Disabled: e.Disabled,
+			Checked:  e.Checked,
+			Methods:  methodsFor(e.Role, e.Tag, e.Type),
+		}
+		el.Description = describe(el)
+		snap.Elements = append(snap.Elements, el)
+		if len(el.Methods) == 0 {
+			continue
+		}
+		snap.Actions = append(snap.Actions, contracts.Action{
+			Selector:    el.Selector,
+			Description: el.Description,
+			Method:      el.Methods[0],
+			Arguments:   []string{},
+		})
+	}
+	return snap, nil
+}
+
+type rawSnapshot struct {
+	URL       string       `json:"url"`
+	Title     string       `json:"title"`
+	Text      string       `json:"text"`
+	Elements  []rawElement `json:"elements"`
+	Truncated bool         `json:"truncated"`
+}
+
+type rawElement struct {
+	Selector string `json:"selector"`
+	Role     string `json:"role"`
+	Tag      string `json:"tag"`
+	Type     string `json:"type"`
+	Name     string `json:"name"`
+	Value    string `json:"value"`
+	Disabled bool   `json:"disabled"`
+	Checked  bool   `json:"checked"`
+}
+
+// methodsFor says what the page will actually respond to. It is deliberately a
+// list with the most likely verb first: the first entry becomes the Action's
+// method, and the rest are what a caller may override to.
+func methodsFor(role, tag, typ string) []string {
+	switch role {
+	case "button", "link", "menuitem", "menuitemcheckbox", "menuitemradio", "tab", "option":
+		return []string{"click"}
+	case "checkbox", "radio", "switch":
+		return []string{"click", "check"}
+	case "combobox", "listbox":
+		return []string{"select"}
+	case "textbox", "searchbox", "spinbutton":
+		return []string{"fill", "type"}
+	case "slider":
+		return []string{"fill"}
+	}
+	switch tag {
+	case "a", "button", "summary":
+		return []string{"click"}
+	case "select":
+		return []string{"select"}
+	case "textarea":
+		return []string{"fill", "type"}
+	case "input":
+		switch typ {
+		case "checkbox", "radio":
+			return []string{"click", "check"}
+		case "submit", "button", "reset", "image":
+			return []string{"click"}
+		case "file":
+			return []string{"upload"}
+		default:
+			return []string{"fill", "type"}
+		}
+	}
+	return nil
+}
+
+// describe is the line a caller reads to choose between two similar elements:
+// the role a person would name it by, and what it says.
+func describe(e contracts.SnapshotElement) string {
+	role := e.Role
+	if role == "" {
+		role = e.Tag
+	}
+	if role == "" {
+		role = "element"
+	}
+	name := e.Name
+	if len(name) > 80 {
+		name = name[:80]
+	}
+	if name == "" {
+		if e.Type != "" && e.Type != "text" {
+			return fmt.Sprintf("%s[type=%s]", role, e.Type)
+		}
+		return role
+	}
+	return fmt.Sprintf("%s %q", role, name)
+}
+
+// snapshotJS is the whole snapshot: one evaluation, one result.
+//
+// It starts with "function" on purpose — the driver passes a script that begins
+// that way straight to the evaluator as a callable, and wraps anything else as an
+// expression. __OPTS__ is replaced with the JSON options before it is sent.
+const snapshotJS = `function () {
+  const opts = __OPTS__;
+  const MAX = opts.max > 0 ? opts.max : 400;
+  const ignore = opts.ignore || [];
+  const out = [];
+  let truncated = false;
+
+  const squeeze = (s) => (s || "").replace(/[ \t\u00a0]+/g, " ").replace(/\s*\n\s*/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+  const norm = (s) => (s || "").replace(/\s+/g, " ").trim();
+
+  const xpathOf = (el) => {
+    const parts = [];
+    let node = el;
+    while (node && node.nodeType === 1) {
+      let i = 1;
+      let sib = node.previousElementSibling;
+      while (sib) { if (sib.nodeName === node.nodeName) i++; sib = sib.previousElementSibling; }
+      parts.unshift(node.nodeName.toLowerCase() + "[" + i + "]");
+      node = node.parentElement;
+    }
+    return "/" + parts.join("/");
+  };
+
+  const visible = (el) => {
+    if (!el.getClientRects || el.getClientRects().length === 0) return false;
+    const st = getComputedStyle(el);
+    return st.visibility !== "hidden" && st.display !== "none" && st.opacity !== "0";
+  };
+
+  const roleOf = (el) => {
+    const r = el.getAttribute && el.getAttribute("role");
+    if (r) return r;
+    const t = el.tagName.toLowerCase();
+    if (t === "a") return "link";
+    if (t === "button") return "button";
+    if (t === "select") return "combobox";
+    if (t === "textarea") return "textbox";
+    if (t === "summary") return "button";
+    if (t === "input") {
+      const ty = (el.type || "text").toLowerCase();
+      if (ty === "checkbox") return "checkbox";
+      if (ty === "radio") return "radio";
+      if (ty === "submit" || ty === "button" || ty === "reset" || ty === "image" || ty === "file") return "button";
+      if (ty === "range") return "slider";
+      return "textbox";
+    }
+    return "";
+  };
+
+  const labelOf = (el) => {
+    const attr = (n) => (el.getAttribute ? el.getAttribute(n) : null);
+    const al = attr("aria-label");
+    if (al) return norm(al);
+    const lb = attr("aria-labelledby");
+    if (lb) {
+      const t = lb.split(/\s+/).map((id) => document.getElementById(id)).filter(Boolean).map((n) => n.innerText || "").join(" ");
+      if (norm(t)) return norm(t);
+    }
+    const ph = attr("placeholder");
+    if (ph) return norm(ph);
+    const alt = attr("alt");
+    if (alt) return norm(alt);
+    const title = attr("title");
+    if (title) return norm(title);
+    if (el.id) {
+      try {
+        const lab = document.querySelector('label[for="' + el.id.replace(/["\\]/g, "\\$&") + '"]');
+        if (lab && norm(lab.innerText)) return norm(lab.innerText);
+      } catch (e) {}
+    }
+    const wrap = el.closest && el.closest("label");
+    if (wrap && norm(wrap.innerText)) return norm(wrap.innerText);
+    if (el.tagName === "INPUT" && el.value && /submit|button|reset/i.test(el.type || "")) return norm(el.value);
+    const t = norm(el.innerText);
+    if (t) return t.length > 80 ? t.slice(0, 80) : t;
+    if (typeof el.value === "string" && el.value) return norm(el.value);
+    return "";
+  };
+
+  const interactive = (el) => {
+    const t = el.tagName.toLowerCase();
+    if (["a", "button", "input", "select", "textarea", "summary", "option"].indexOf(t) >= 0) return true;
+    if (el.isContentEditable) return true;
+    const r = el.getAttribute && el.getAttribute("role");
+    if (r && ["button", "link", "textbox", "checkbox", "radio", "combobox", "menuitem", "menuitemcheckbox", "menuitemradio", "tab", "option", "switch", "searchbox", "slider", "spinbutton", "listbox"].indexOf(r) >= 0) return true;
+    if (el.hasAttribute && (el.hasAttribute("onclick") || el.hasAttribute("tabindex") || el.hasAttribute("contenteditable"))) return true;
+    return false;
+  };
+
+  let scope = document.body || document.documentElement;
+  if (opts.root) {
+    try {
+      const r = document.evaluate(opts.root, document, null, XPathResult.FIRST_ORDERED_NODE_TYPE, null);
+      if (r.singleNodeValue) scope = r.singleNodeValue;
+    } catch (e) { scope = null; }
+  }
+
+  if (scope && scope.querySelectorAll) {
+    const all = scope.querySelectorAll("*");
+    for (const el of all) {
+      if (out.length >= MAX) { truncated = true; break; }
+      let skip = false;
+      for (const sel of ignore) {
+        try { if (el.closest(sel)) { skip = true; break; } } catch (e) {}
+      }
+      if (skip) continue;
+      if (!interactive(el)) continue;
+      if (!visible(el)) continue;
+      out.push({
+        selector: xpathOf(el),
+        role: roleOf(el),
+        tag: el.tagName.toLowerCase(),
+        type: (el.type || "").toLowerCase(),
+        name: labelOf(el),
+        value: (typeof el.value === "string" ? el.value : ""),
+        disabled: !!(el.disabled || (el.getAttribute && el.getAttribute("aria-disabled") === "true")),
+        checked: !!el.checked
+      });
+    }
+  }
+
+  let text = "";
+  try { text = squeeze((document.body && document.body.innerText) || "").slice(0, 4000); } catch (e) {}
+
+  return JSON.stringify({
+    url: location.href,
+    title: document.title,
+    text: text,
+    elements: out,
+    truncated: truncated
+  });
+}`

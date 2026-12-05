@@ -1,16 +1,18 @@
 # Accessibility
 
-OpenWebHands maintains a browser-control core, CLI and SDKs, documentation, and a
-small showcase interface. This note covers only project-owned surfaces; it does
-not claim third-party websites, browsers, or assistive technologies are accessible
-or compatible.
+OpenWebHands is a browser-control library, an MCP server and a CLI. It has no
+graphical interface of its own. This note covers only project-owned surfaces; it
+does not claim third-party websites, browsers, or assistive technologies are
+accessible or compatible.
 
 ## Current state
 
-The showcase uses semantic tabs with keyboard navigation, and its example flow
-advances only when a person selects a tab. Accessibility work is ongoing. No
-independent accessibility audit or blanket WCAG-conformance assessment has been
-completed, so this project makes no conformance claim.
+The surfaces a person reads are the CLI output and the documentation. The
+browser's own accessibility tree is what the product drives, which is why the
+snapshot is built from roles and accessible names rather than from CSS classes:
+an element a screen reader cannot name is an element an agent cannot name either.
+No independent accessibility audit or blanket WCAG-conformance assessment has
+been completed, so this project makes no conformance claim.
 
 ## Report a barrier
 
@@ -25,9 +27,8 @@ strings, or unredacted page contents or logs. For a security vulnerability, foll
 
 ## Checks for changes
 
-For showcase changes, check keyboard-only operation, visible focus, semantic names
-and states, non-color cues, and reduced-motion behavior. For documentation, use
-clear headings, descriptive links, and text alternatives for meaningful images.
-For CLI and protocol changes, make status and errors explicit in text and do not
-rely on color alone. Record applicable checks in the pull request; note when a
-check does not apply.
+For CLI changes, check that status and errors are explicit in text, that nothing
+relies on colour alone, and that a failure says what to do next. For documentation,
+use clear headings, descriptive links, and text alternatives for meaningful
+images. Record applicable checks in the pull request; note when a check does not
+apply.

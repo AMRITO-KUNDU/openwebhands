@@ -12,29 +12,28 @@ commands and the layout you need.
 
 - **Small fixes** (typos, docs, a clear bug): just open a pull request.
 - **New capabilities**: open an issue first. A capability is admitted only if it
-  (a) fits behind a `contracts` interface, (b) respects the Articles, and (c) can
-  be measured. Getting agreement on the shape before you write it saves everyone
-  time.
-- **Anything that changes the Constitution**: propose the amendment explicitly, in
-  the pull request, with the reasoning.
+  (a) fits behind a `contracts` interface, (b) can be measured, and (c) earns its
+  place on a six-tool surface. Getting agreement on the shape before you write it
+  saves everyone time.
 
 ## The rule that defines this project
 
-**It is a browser *for* agents, not an agent.** The framework owns the *how* —
-page state, waits, element resolution, refs, sessions, observation. The caller
-owns the *what* and the *why*. Do not add a goal loop, a planner, an `Agent` type,
-or anything that decides the next action. A test fails the build if you do
-(`contracts/boundary_test.go`).
+**No model in the process.** This is the hands; the caller is the brain. Nothing
+in `sdk/`, `plugins/` or `kernel/` may import a model provider, read an API key,
+or make a judgement only a model could make. Stagehand calls an LLM in `observe`,
+`extract` and `agent`; here those answer deterministically from the page, or
+return `success: false` with the reason. A caller who wants a model injects one
+with `WithModel` — one door, and it stays a door.
 
 Two more that are easy to get wrong:
 
-- **Delta-only.** An action returns what *changed*, never the whole page again
-  (Article V).
+- **An action is a value.** It carries its own absolute XPath, so it can be
+  stored, logged, sent over a wire and replayed tomorrow. Do not reintroduce a
+  handle registry that only this process can resolve.
 - **Respect access boundaries.** Do not mask browser fingerprints, automate CAPTCHA
   challenges, rotate proxies to evade restrictions, bypass bot protections, or
   continue after an explicit denial. When access control is detected, report it and
-  stop; an operator may use only the site's ordinary authorized flow where permitted
-  (Article VI).
+  stop; an operator may use only the site's ordinary authorized flow where permitted.
 - **Keep the public project focused.** Enterprise API-key management and proprietary
   commercial services belong in a separate private repository, not in this codebase.
 
@@ -46,6 +45,7 @@ cd openwebhands
 go build all
 go build -o openwebhands ./apps/cli
 ./openwebhands --version
+./openwebhands doctor      # launches Chrome and reads a real page
 ```
 
 The repo is a `go.work` workspace with multiple modules, so `go build ./...` and
@@ -56,23 +56,25 @@ for m in $(go work edit -json | jq -r '.Use[].DiskPath'); do (cd "$m" && go vet 
 for m in $(go work edit -json | jq -r '.Use[].DiskPath'); do (cd "$m" && go test ./...); done
 ```
 
-You do **not** need a browser for any of that. Live browser work is manual — see
-`AGENTS.md`.
+The unit tests need no browser. The tests in `sdk/browser_test.go` drive a real
+Chrome and skip when there is none on PATH; run them with `make test-browser`
+after touching the mapper, the actions or the driver.
 
 ## Adding a capability
 
 1. **Contract first.** Add or extend the interface in `contracts/`. Keep it small.
 2. **A plugin module.** A new directory under `plugins/` with its own `go.mod`, a
-   `replace` in `go.work` and in `apps/cli/go.mod`.
-3. **Wire it** in `apps/cli/main.go` (a lifecycle plugin goes into the registry).
-4. **Expose it** as a tool in `protocol-mcp`, in the group it belongs to.
+   `replace` in `go.work` and in `sdk/go.mod`. Implement `kernel.Plugin`.
+3. **Wire it** in `sdk/stagehand.go`, where the registry is built.
+4. **Expose it** as an MCP tool only if it belongs on the agent surface — six
+   tools is the budget, and every one is prompt the caller pays for.
 5. **Test it.** Prefer a test that runs without a browser.
 
 ## Code style
 
 - Go 1.25.5. `gofmt -s`; lint config in [`.golangci.yml`](.golangci.yml).
 - ASCII filenames only.
-- Comments explain *why*, and cite the Article they serve where it is relevant.
+- Comments explain *why*. No model goes in the process — see `AGENTS.md`.
 - Keep a change focused. A pull request that does one thing is reviewed in
   minutes; one that does five sits for a week.
 
@@ -81,14 +83,13 @@ You do **not** need a browser for any of that. Live browser work is manual — s
 Imperative subject, then what and why:
 
 ```
-fix: bound rod's waits so a missing element cannot hang a run
+fix: read the URL from the document, not the target
 
-rod waits forever by default, which turns a bug into a hung process. Every page
-wait is now capped at 30s (Article VII).
+Target.getTargetInfo reports nothing for a file:// page, so the tab said "" while
+location.href said the real address. A caller uses the URL to decide where it is.
 ```
 
-Prefix with `feat:`, `fix:`, `docs:`, `test:` or `chore:`. Reference the Article
-when the change exists to satisfy one.
+Prefix with `feat:`, `fix:`, `docs:`, `test:` or `chore:`.
 
 ## Pull requests
 

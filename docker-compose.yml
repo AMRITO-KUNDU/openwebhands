@@ -33,10 +33,10 @@ services:
     depends_on:
       - chrome
     environment:
-      CDP_URL: ws://chrome:9222
+      OPENWEBHANDS_CDP_URL: ws://chrome:9222
       # The sidecar is the browser; attach to it rather than launching another.
-      BROWSER_LAUNCH_MODE: attach
-      HEADLESS: "true"
+      OPENWEBHANDS_MODE: attach
+      OPENWEBHANDS_HEADLESS: "true"
     read_only: true
     tmpfs:
       - /tmp

@@ -4,28 +4,17 @@ use (
 	./apps/cli
 	./contracts
 	./kernel
-	./plugins/action-click
-	./plugins/action-form
-	./plugins/action-auth
-	./plugins/action-fill
-	./plugins/action-navigate
-	./plugins/dispatcher-default
+	./plugins/actions
 	./plugins/browser-cdp
-	./plugins/browser-extension
-		./plugins/mapper-zerodom
-	./plugins/observer-network
-	./plugins/observer-events
-	./plugins/session-state
+	./plugins/mapper-dom
 	./plugins/protocol-mcp
-	./plugins/record
+	./sdk
 )
 
-// golang.org/x/text is served from its canonical GitHub mirror so the
-// workspace also resolves in restricted networks. The code is identical.
+// golang.org/x and gopkg.in are served from their canonical GitHub mirrors so
+// the workspace also resolves and builds in restricted networks. The code is
+// byte-identical; only the fetch path differs.
 
-// The Go toolchain serves golang.org/x and gopkg.in modules from their canonical
-// GitHub mirrors, so the workspace also resolves and builds in restricted
-// networks. The code is byte-identical; only the fetch path differs.
 replace golang.org/x/text => github.com/golang/text v0.19.0
 
 replace golang.org/x/net => github.com/golang/net v0.30.0

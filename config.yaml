@@ -3,34 +3,26 @@
 # Environment variables override this file. Every key below is read; a key that
 # nothing reads is worse than no key, so this list is short on purpose.
 
-# The engine. "chrome" launches or attaches to a Chromium-family browser over
-# CDP; "extension" drives the browser you already have open, through the
-# extension (see: openwebhands extension).
-browser_mode: chrome
+# Where the browser runs. LOCAL is the only value this build supports.
+env: LOCAL
 
-# Where the browser's DevTools endpoint is, when you are driving one yourself.
-cdp_url: ws://127.0.0.1:9222
-
-# launch = openwebhands starts and owns its own browser: no debug port to open,
-# no cdp_url to copy. attach = drive a browser you started, which is what you
-# want in order to reuse a login you already have.
+# launch = openwebhands starts and owns its own browser. attach = drive a browser
+# you started yourself, at cdp_url.
 mode: launch
-
+cdp_url: ws://127.0.0.1:9222
 headless: true
 
-# A persistent browser profile directory. This is how an agent works inside a
-# session a person already established: cookies, storage and logins are already
-# there, so sign-in walls mostly never appear. Empty means a fresh profile.
+# A persistent profile directory, so a login survives a restart. Empty is a
+# fresh profile.
 profile: ""
 
-# Egress proxy for an authorised network route. One fixed proxy; rotation to
-# evade a site's restrictions is not supported.
+# One fixed egress proxy, and a user-agent override. Both optional.
 proxy_url: ""
-
-# Override the user agent. Empty leaves the browser's own.
 user_agent: ""
 
-# Keep a replayable record of the session: frames, a manifest, and an MP4 when
-# ffmpeg is present. Off by default — it costs a frame every two seconds and a
-# little disk. Nothing leaves the machine.
-record: false
+# Extra browser flags, e.g. ["no-sandbox"] in a container.
+browser_args: []
+
+# Limits: how many elements one snapshot keeps, and how long one call may take.
+max_elements: 400
+timeout_ms: 45000

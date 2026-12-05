@@ -1,4 +1,5 @@
 openwebhands
+apps/cli/cli
 *.exe
 .git
 .gitignore

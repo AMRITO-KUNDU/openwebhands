@@ -9,121 +9,60 @@ versions until 1.0.
 
 ## [Unreleased]
 
-### Removed
+## [0.32.0] - 2026-12-05
 
-- **`PDF` and `Emulate` from the contract.** Both tools were deleted two commits
-  ago; the only remaining callers were the Go SDK, so the two methods and their
-  option structs left `contracts.Tab`, both drivers and the SDK.
-- **`metrics_port`.** Parsed, validated and never read since the metrics plugin
-  went. The int-parsing test that guarded it had nothing left to guard.
-
-### Removed
-
-- **The workspace pool, the tenant lease and the reaper.** One operator, one
-  browser, one tab set: `workspacePool`, `MaxWorkspaces`, the idle reaper,
-  `TenantWorkspaceKey`/`IsTenantWorkspaceKey` and the per-tenant pause state in
-  `contracts/control.go` are gone. What actually mattered — two tool calls must
-  not drive one tab at once — is now a mutex in `BeginBrowserAction`, with tests
-  for serialisation and for a double release.
-
-### Removed
-
-- **The CLI verbs, the socket daemon and `protocol-socket`.** Twenty-two verbs
-  (`open`, `click`, `fill`, `pdf`, `totp`…) were a second interface to the same
-  engine, reachable only through a daemon over a socket protocol nobody else
-  spoke — and they had already drifted from the agent surface, still offering
-  `pdf` and `totp` after MCP stopped. One transport: MCP. The binary now does
-  four things: serve MCP over stdio, serve it against the open browser, pair, and
-  diagnose. `serve`, `run`, `bench`, `ask`, `demo` and `client.go` go with it.
-- **`skills/openwebhands/SKILL.md`** and the test that guarded it. It documented
-  the CLI verbs; with them gone it described a product that no longer exists, and
-  MCP tools are self-describing. `scripts/make-demo-gif.py` and the 700 KB
-  `assets/demo.gif` went with the `demo` command.
-
-### Removed
-
-- **PinchTab.** The mapper could be pointed at an external `/snapshot` service
-  and would prefer it over the browser's own tree, sending page structure off the
-  machine and giving the same page two different shapes depending on a config
-  string. `pinchtab_url`, `callPinchTab`, its response types and the
-  `data-pinchtab-ref` handle branch in the CDP driver are gone. One page, one
-  source of truth.
-- **The Python client** (`sdk/python`), and its CI and Makefile steps. An agent
-  reaches this over MCP; a second client in a second language is a second thing
-  to keep in step.
-
-### Changed
-
-- **The mapper is written against the contract, not the driver.** `Read` and
-  `Look` take `contracts.Tab`; the raw CDP commands they need (a DOM snapshot, an
-  accessibility tree) come from an optional capability (`CallCDP`), as do native
-  Markdown and the page-change probe. `Title` joined the contract because both
-  drivers can answer it and the mapper was reading it from a rod page object.
-  Only the delta path (`Map`) still needs the CDP driver, and it degrades to no
-  delta rather than failing when the driver cannot do it.
+The Stagehand-shaped rewrite. The product is now a Go implementation of
+Stagehand's surface — `init`, `act`, `observe`, `extract`, `agent` — with the same
+`Action` and `ActResult` fields and the same absolute-XPath selector model. There
+is no model in the process: the caller is the agent, and every method answers
+deterministically from the page unless a `Model` is injected.
 
 ### Added
 
-- **The browser you already have open.** A Chromium extension (`extension/`) and a
-  driver (`plugins/browser-extension/`) let an agent drive the running browser —
-  your tabs, your logins, your extensions — with no relaunch and no
-  `--remote-debugging-port`. `openwebhands extension` serves MCP over stdio
-  against it; the CLI prints the loopback relay URL and the pairing token.
-  - transport: a loopback WebSocket, token-checked in constant time, refusing a
-    protocol-version mismatch rather than half-working
-  - the extension runs every command through `chrome.debugger`, so the agent sees
-    exactly the CDP surface the launched driver sees
-  - agent tabs live in a collapsed "agent" group; idle tabs detach
-  - **handoff**: a card in a closed shadow root hands the tab to the person for a
-    login, a 2FA prompt or a payment, and only a real click on Continue resumes
-    the agent. A page cannot forge it.
-  - **lend a tab**: the toolbar button hands an open tab to the agent, and takes
-    it back mid-work
-  - `contracts.Browser` is now the only thing the CLI depends on: the workspace
-    pool takes the interface and treats an isolated browser context as an optional
-    driver capability
+- **`sdk/`** — the product. `New`, `Init`, `Close`, `Page`, `Act`, `ActAction`,
+  `Observe`, `Extract`, `Agent().Execute`, `WithModel`, and Stagehand's option
+  vocabulary (`WithHeadless`, `WithMode`, `WithUserDataDir`, `WithProxy`, …).
+- **`plugins/mapper-dom/`** — page → `[]Action` in one script: one round trip,
+  absolute XPaths, a description and a method per element.
+- **`plugins/actions/`** — one `Action` → done: click, fill, type, select, press,
+  hover, drag, check, upload, scroll, goto, eval.
+- **`plugins/protocol-mcp/`** — six tools over stdio (`act`, `observe`, `extract`,
+  `agent`, `page`, `screenshot`), a thin adapter over the SDK.
+- Deterministic instruction matching, argument derivation ("fill the email with
+  x" carries `x`), `%variable%` substitution, and `extract` that reports
+  `missing` fields instead of inventing them.
+- `README.md` with the Stagehand parity table and the stated limits.
+- CI: a formatting gate, a golangci-lint job, and a browser job that runs the
+  real loop against Chromium.
+
+### Fixed
+
+- **`URL()` and `Title()` read the document, not the target.** On a `file://`
+  page the tab reported `""` and `about:blank` for a page it had already
+  navigated to, which made every caller's "where am I" wrong.
+- **`contracts.Env()` now reads the legacy prefix.** It read one name twice while
+  its comment described a two-name fallback, so a deployment on the old prefix
+  silently lost its settings.
+- `init` writes a config whose every key is read — no bearer token for a
+  transport that does not exist, no quota keys nothing enforces.
+- `gofmt` drift across the tree, and a Dockerfile cache-warm step that ran
+  against module directories that did not exist yet.
 
 ### Changed
 
-- **Calls answer instead of going quiet.** Every tool now emits an MCP progress
-  notification when it starts, and another naming how long it took once a call
-  passes one second. A client that sent no progress token pays nothing.
-- **Action ceilings cut to the point where waiting stops being about the page.**
-  `defaultActionTimeout` 30 s → 8 s, `clickOperationTimeout` 15 s → 8 s,
-  `defaultNavTimeout` 45 s → 12 s, `actionAttempts` 3 → 2. A click that cannot
-  land now costs seconds rather than most of a minute, and navigation no longer
-  waits for adverts.
-- **An unusable control says why, once.** A control that is not visible, disabled
-  or still moving returns immediately with that reason instead of being retried
-  until a timeout. Retries are reserved for the failure they can actually fix: a
-  handle that a re-render killed.
+- Every environment variable is `OPENWEBHANDS_*`, read through `contracts.Env`.
+- The workspace is eight modules, down from twenty-four.
 
 ### Removed
 
-- **Four tools that were not access**: `browser_pdf`, `browser_emulate`,
-  `browser_objects` (a duplicate of `look`) and `browser_totp` (2FA belongs to
-  the person, not the agent).
-- **`browser_pause` / `browser_resume`.** They were built on the tenant takeover
-  page and now refuse over stdio. They come back when the browser extension can
-  hand a tab to the person locally.
-- **`plugins/observer-metrics`** — a second HTTP listener for a local tool — and
-  **`contracts.LLM`**, an unused seam whose own comment said it was not an agent.
-
-- **The hosted multi-tenant axis.** `plugins/protocol-http` (bearer tokens,
-  tenant workspaces, live view, takeover), `plugins/limits-default`,
-  `plugins/observer-webhook`, and the `mcp-http`, `healthcheck`, `start`,
-  `status` and `stop` commands that existed to serve them. This is a local tool:
-  one operator, one browser, one daemon. About 2,780 lines go, and the binary
-  drops from 26 MB to 17 MB. The socket transport (`serve`) stays — it is how the
-  CLI talks to its own daemon.
-- **The trafilatura extractor** (`plugins/extract-trafilatura`) and its PDF
-  reader. Reading the web is solved elsewhere; this project is about driving it.
-  `browser_read` now uses the mapper's native markdown path and falls back to
-  page text, which is truthful rather than summarised.
-- **Tenant configuration**: `http_token`, `tokens`, `tls_cert`, `tls_key`,
-  `allow_localhost`, `max_requests_per_minute`, `max_concurrent` and
-  `workspace_idle_minutes` are gone from `Config`, `config.yaml` and the
-  environment.
+- The extension path, the delta engine and its dispatcher, the accessibility
+  handle mapper, the recorder, the tenant/workspace layer and its file scoping,
+  the session and observer plugins, the ask/WebMCP/PDF surfaces, and the old CLI
+  verbs (the binary does four things now).
+- The Article XIII boundary test. The product includes an `agent` on purpose;
+  the guard that forbade one is gone with the rule it enforced.
+- `scripts/task-success.py`, `scripts/token_benchmark.py`, and a 20 MB compiled
+  binary that had been committed at `apps/cli/cli`.
 
 ## [0.31.0]
 

@@ -38,7 +38,7 @@ jobs:
           mkdir -p dist
           name="openwebhands-${GOOS}-${GOARCH}"
           [ "$GOOS" = windows ] && name="${name}.exe"
-          go build -trimpath -ldflags "-s -w -X main.Version=${GITHUB_REF_NAME}" \
+          go build -trimpath -ldflags "-s -w -X openwebhands/sdk.Version=${GITHUB_REF_NAME}" \
             -o "dist/${name}" ./apps/cli
 
       - name: Checksum

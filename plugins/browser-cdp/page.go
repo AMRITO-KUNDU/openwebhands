@@ -134,9 +134,18 @@ func (t *CDPTab) Navigate(ctx context.Context, url string) error {
 }
 
 // URL returns the current page URL.
+//
+// It asks the page, not the target. Target.getTargetInfo reports the URL the
+// target was last committed at, and for a file:// document it reports nothing at
+// all — the tab said "" while location.href said the real address. A URL is what
+// the caller uses to decide where it is, so it comes from the document, and the
+// target is only the fallback for a page with no document yet.
 func (t *CDPTab) URL(ctx context.Context) (string, error) {
 	if err := t.Ensure(ctx); err != nil {
 		return "", err
+	}
+	if v, err := t.Eval(ctx, "location.href"); err == nil && v != "" {
+		return v, nil
 	}
 	t.browser.mu.Lock()
 	client := t.browser.client
@@ -195,9 +204,17 @@ func (t *CDPTab) NativeMarkdown(ctx context.Context) (string, bool) {
 }
 
 // Title is the document title, from the page rod already holds.
+// Title is the document title, read from the document.
+//
+// The target's title is the browser's label for the tab, which is "about:blank"
+// until the browser updates it — on a file:// page it never did, so a caller was
+// told the title of a page it had already left.
 func (t *CDPTab) Title(ctx context.Context) (string, error) {
 	if err := t.Ensure(ctx); err != nil {
 		return "", err
+	}
+	if v, err := t.Eval(ctx, "document.title"); err == nil && v != "" {
+		return v, nil
 	}
 	info, err := t.Page.Info()
 	if err != nil || info == nil {

@@ -178,7 +178,6 @@ type Tab interface {
 	// the same elements.
 	See(ctx context.Context, marks []Grounding, fullPage bool) ([]byte, error)
 
-
 	// ClickPoint dispatches a mouse click at an absolute viewport coordinate.
 	ClickPoint(ctx context.Context, x, y float64) error
 	// WebMCPTools lists the tools the page exposes to agents through

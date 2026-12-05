@@ -5,24 +5,24 @@ FROM golang:1.25-bookworm AS build
 ARG VERSION=docker
 WORKDIR /src
 
-# Warm the module cache first so a source-only change does not re-download.
-COPY go.work go.work.sum ./
-RUN go work sync || true
+# The module cache is a mount rather than a layer, so it survives across builds
+# and a source-only change never re-downloads a dependency. The earlier attempt
+# to warm it with `go work sync` before the sources were copied did nothing: the
+# workspace lists module directories that did not exist yet, and `|| true` hid it.
 COPY . .
 
 RUN --mount=type=cache,target=/root/.cache/go-build \
     --mount=type=cache,target=/go/pkg/mod \
     CGO_ENABLED=0 go build -trimpath \
-      -ldflags "-s -w -X main.Version=${VERSION}" \
+      -ldflags "-s -w -X openwebhands/sdk.Version=${VERSION}" \
       -o /out/openwebhands ./apps/cli
 
 # ---- runtime ----
 # Distroless: no shell, no package manager, no libc to speak of, runs as non-root.
-# Nothing for an attacker to pivot through.
 FROM gcr.io/distroless/static-debian12:nonroot
 
 LABEL org.opencontainers.image.title="openwebhands" \
-      org.opencontainers.image.description="A local browser layer for AI agents, over MCP." \
+      org.opencontainers.image.description="A browser for agents, over MCP." \
       org.opencontainers.image.licenses="Apache-2.0" \
       org.opencontainers.image.source="https://github.com/AMRITO-KUNDU/openwebhands"
 
@@ -35,14 +35,11 @@ WORKDIR /etc/openwebhands
 #
 #   docker run -i --rm --network host openwebhands
 #
-# Configuration is environment-first, so nothing secret bakes into the image:
-#   CDP_URL        where the browser listens
-#   BROWSER_MODE   chrome (default) or extension
-#   BROWSER_LAUNCH_MODE  launch (own the browser) or attach (drive one you run)
-ENV BROWSER_MODE=chrome \
-    BROWSER_LAUNCH_MODE=attach \
-    CDP_URL=ws://127.0.0.1:9222 \
-    HEADLESS=true
+# Configuration is environment-first, so nothing secret bakes into the image.
+ENV OPENWEBHANDS_ENV=LOCAL \
+    OPENWEBHANDS_MODE=attach \
+    OPENWEBHANDS_CDP_URL=ws://127.0.0.1:9222 \
+    OPENWEBHANDS_HEADLESS=true
 
 # No EXPOSE and no HEALTHCHECK: there is no port to publish and no HTTP endpoint
 # to probe. The process is healthy when it answers MCP on stdin.

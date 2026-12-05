@@ -11,7 +11,6 @@ import (
 	"github.com/go-rod/rod"
 	"github.com/go-rod/rod/lib/proto"
 	"openwebhands/contracts"
-	formaction "openwebhands/plugins/action-form"
 )
 
 // These tests run against a real browser and are skipped unless
@@ -195,10 +194,10 @@ func TestLiveAccessibleNameLookupAndScrolledClick(t *testing.T) {
 	if err != nil || actual != "replacement query" {
 		t.Fatalf("replaced field value = %q, err=%v; want replacement query", actual, err)
 	}
-	selectAction := &formaction.FormAction{HandleMap: map[string]string{"1": "ax:combobox|Language"}}
-	selected, err := selectAction.Select(ctx, cdpTab, "1", "en")
-	if err != nil || !selected.OK {
-		t.Fatalf("select exact language value: result=%+v err=%v", selected, err)
+	if err := cdpTab.Act(ctx, "ax:combobox|Language", func(el contracts.Actable) error {
+		return el.Select(ctx, []string{"en"}, contracts.SelectorText)
+	}); err != nil {
+		t.Fatalf("select exact language value: %v", err)
 	}
 	actual, err = tab.Eval(ctx, "document.querySelector('#language').value")
 	if err != nil || actual != "en" {

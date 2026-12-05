@@ -8,6 +8,7 @@ debug
 # Binary
 /openwebhands
 /cli
+/apps/cli/cli
 /openwebhands-linux-*
 /openwebhands-mac-*
 /dist/

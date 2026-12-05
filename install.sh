@@ -143,7 +143,8 @@ esac
 
 say ""
 say "next:"
-say "  openwebhands init      write a config and print a paste-ready MCP client config"
-say "  openwebhands extension serve MCP against the browser you already have open"
+say "  openwebhands init      write a starter config.yaml"
+say "  openwebhands doctor    check the browser and the tools on this machine"
+say "  openwebhands           serve MCP over stdio (what your agent runs)"
 say ""
 say "openwebhands needs Chrome or Chromium on the machine. That is the whole dependency list."
