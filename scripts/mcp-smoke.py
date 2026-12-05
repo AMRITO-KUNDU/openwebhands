@@ -207,6 +207,25 @@ def main():
             json.dumps(missing)[:300],
         )
 
+        centre = client.call(
+            "locator", {"selector": first["selector"], "method": "centroid"}
+        )
+        check(
+            "locator reports the element's centre",
+            centre.get("result", {}).get("x", 0) > 0 and centre.get("result", {}).get("y", 0) > 0,
+            centre,
+        )
+
+        scrolled = client.call("page", {"action": "scroll", "dx": 0, "dy": 200})
+        check("page scrolls", scrolled.get("ok") is True, scrolled)
+
+        pdf = client.call("page", {"action": "pdf", "format": "A4"})
+        check(
+            "page renders a PDF",
+            pdf.get("bytes", 0) > 500 and pdf.get("pdf_base64", "").startswith("JVBERi"),
+            {k: (v if k != "pdf_base64" else v[:16]) for k, v in pdf.items()},
+        )
+
         print("\nall checks passed")
     finally:
         client.close()

@@ -96,11 +96,18 @@ func (t *CDPTab) Scroll(ctx context.Context, dx, dy float64) error {
 			cx, cy = pt[0], pt[1]
 		}
 	}
+	before := t.scrollOffset(ctx)
 	if err := (proto.InputDispatchMouseEvent{
 		Type: proto.InputDispatchMouseEventTypeMouseWheel,
 		X:    cx, Y: cy, DeltaX: dx, DeltaY: dy,
 	}).Call(t.Page); err == nil {
-		return nil
+		// A synthetic wheel goes through the compositor, so it lands a frame or
+		// two after the call returns. Reporting success before the page has
+		// moved makes a caller read the old position and conclude the scroll
+		// failed — so wait, briefly, for the document to actually move.
+		if before == "" || t.waitScrolled(ctx, before) {
+			return nil
+		}
 	}
 	xd, yd := -dx, -dy
 	if err := (proto.InputSynthesizeScrollGesture{
@@ -305,4 +312,30 @@ func (t *CDPTab) ClickAt(ctx context.Context, el contracts.Actable) error {
 		return err
 	}
 	return t.ClickPoint(ctx, x, y)
+}
+
+// scrollOffset is the document's current scroll position, or "" if it cannot be
+// read.
+func (t *CDPTab) scrollOffset(ctx context.Context) string {
+	out, err := t.Eval(ctx, "window.scrollX + ',' + window.scrollY")
+	if err != nil {
+		return ""
+	}
+	return out
+}
+
+// waitScrolled waits, boundedly, for the document's scroll position to change.
+func (t *CDPTab) waitScrolled(ctx context.Context, before string) bool {
+	deadline := time.Now().Add(700 * time.Millisecond)
+	for time.Now().Before(deadline) {
+		if t.scrollOffset(ctx) != before {
+			return true
+		}
+		select {
+		case <-ctx.Done():
+			return false
+		case <-time.After(25 * time.Millisecond):
+		}
+	}
+	return false
 }

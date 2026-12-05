@@ -91,6 +91,8 @@ func (m *Mapper) Snapshot(ctx context.Context, tab contracts.Tab, opts contracts
 		Title:     page.Title,
 		Text:      page.Text,
 		Truncated: page.Truncated,
+		Frames:    page.Frames,
+		Shadows:   page.Shadows,
 	}
 	for _, e := range page.Elements {
 		el := contracts.SnapshotElement{
@@ -116,7 +118,81 @@ func (m *Mapper) Snapshot(ctx context.Context, tab contracts.Tab, opts contracts
 			Arguments:   []string{},
 		})
 	}
+	m.deepMerge(ctx, tab, &snap, max)
 	return snap, nil
+}
+
+// deepMerge adds the controls the top-document walk cannot see: those inside
+// iframes (cross-origin included) and open shadow roots.
+//
+// A login form inside an iframe is not an edge case — it is how most payment and
+// sign-in flows are built — so a snapshot that only reads the top document
+// describes a page the agent cannot actually act on.
+func (m *Mapper) deepMerge(ctx context.Context, tab contracts.Tab, snap *contracts.Snapshot, max int) {
+	if snap.Frames == 0 && snap.Shadows == 0 {
+		return
+	}
+	scanner, ok := tab.(contracts.DeepScanner)
+	if !ok {
+		return
+	}
+	deep, err := scanner.DeepScan(ctx)
+	if err != nil {
+		// Report nothing rather than a half-truth: the top document is already
+		// described, and a failed scan is not a page with no frames.
+		return
+	}
+	seen := make(map[string]bool, len(snap.Elements))
+	for _, e := range snap.Elements {
+		seen[strings.ToLower(e.Role+"\x00"+e.Name)] = true
+	}
+	for _, d := range deep {
+		if !buried(d.Path) {
+			continue // already in the top document, and already described
+		}
+		key := strings.ToLower(d.Role + "\x00" + d.Name)
+		if seen[key] {
+			continue
+		}
+		if len(snap.Elements) >= max {
+			snap.Truncated = true
+			break
+		}
+		seen[key] = true
+		el := contracts.SnapshotElement{
+			Selector: contracts.EncodeDeep(d.Path),
+			Role:     d.Role,
+			Name:     d.Name,
+			Methods:  methodsFor(d.Role, "", ""),
+		}
+		el.Description = describe(el)
+		if d.Context != "" {
+			el.Description += " in " + d.Context
+		}
+		snap.Elements = append(snap.Elements, el)
+		if len(el.Methods) == 0 {
+			continue
+		}
+		snap.Actions = append(snap.Actions, contracts.Action{
+			Selector:    el.Selector,
+			Description: el.Description,
+			Method:      el.Methods[0],
+		})
+	}
+}
+
+// buried reports whether a deep path needs frames or shadow roots to reach, and
+// is therefore something the top-document walk missed.
+func buried(p contracts.DeepPath) bool {
+	if len(p.Frames) > 0 {
+		return true
+	}
+	for _, step := range p.Steps {
+		if step.T == "s" {
+			return true
+		}
+	}
+	return false
 }
 
 type rawSnapshot struct {
@@ -125,6 +201,11 @@ type rawSnapshot struct {
 	Text      string       `json:"text"`
 	Elements  []rawElement `json:"elements"`
 	Truncated bool         `json:"truncated"`
+	// Frames and Shadows say whether this page has anything the top document
+	// walk cannot see. When both are zero the deep scan is skipped entirely,
+	// which is the common case and the reason it stays cheap.
+	Frames  int `json:"frames"`
+	Shadows int `json:"shadows"`
 }
 
 type rawElement struct {
@@ -301,9 +382,11 @@ const snapshotJS = `function () {
     } catch (e) { scope = null; }
   }
 
+  let shadows = 0;
   if (scope && scope.querySelectorAll) {
     const all = scope.querySelectorAll("*");
     for (const el of all) {
+      if (el.shadowRoot) shadows++;
       if (out.length >= MAX) { truncated = true; break; }
       let skip = false;
       for (const sel of ignore) {
@@ -333,6 +416,8 @@ const snapshotJS = `function () {
     title: document.title,
     text: text,
     elements: out,
-    truncated: truncated
+    truncated: truncated,
+    frames: document.querySelectorAll("iframe,frame").length,
+    shadows: shadows
   });
 }`

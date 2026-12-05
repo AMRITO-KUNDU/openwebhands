@@ -4,56 +4,78 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
+
+	"openwebhands/contracts"
 )
 
 // Response is the main-document network response of a navigation.
 //
-// Stagehand returns nil when the navigation produced no main-document response,
-// and so does this. What differs is what can be filled in afterwards: this build
-// reads the status from the navigation timing entry the page itself reports, so
-// URL, Status and StatusText are real. Headers and body are not captured — there
-// is no network interceptor in this build — and asking for them returns an error
-// rather than an empty string that looks like an empty body.
+// Stagehand returns nil when a navigation produced no main-document response, and
+// so does this. Unlike the first version of this file, the body and the headers
+// are real: the driver keeps the response the page received, so Body() asks
+// Chrome for exactly the bytes that arrived, not for the rendered DOM.
 type Response struct {
-	url        string
-	status     int
-	statusText string
+	info contracts.ResponseInfo
+	tab  contracts.Tab
 }
 
-func newResponse(url string, status int) *Response {
-	if status <= 0 {
+// newResponse wraps a captured response, or returns nil when there is none.
+func newResponse(tab contracts.Tab, info contracts.ResponseInfo, ok bool) *Response {
+	if !ok || info.Status <= 0 {
 		return nil
 	}
-	return &Response{url: url, status: status, statusText: http.StatusText(status)}
+	return &Response{info: info, tab: tab}
 }
 
-// URL returns the final response URL.
-func (r *Response) URL() string { return r.url }
+// URL is the final response URL.
+func (r *Response) URL() string { return r.info.URL }
 
-// Status returns the HTTP response status code.
-func (r *Response) Status() int { return r.status }
+// Status is the HTTP status code.
+func (r *Response) Status() int { return r.info.Status }
 
-// StatusText returns the HTTP response status text.
-func (r *Response) StatusText() string { return r.statusText }
+// StatusText is the HTTP status text, filled in when the server sent none.
+func (r *Response) StatusText() string {
+	if r.info.StatusText != "" {
+		return r.info.StatusText
+	}
+	return http.StatusText(r.info.Status)
+}
 
 // OK reports whether the status is in the 2xx range.
-func (r *Response) OK() bool { return r.status >= 200 && r.status <= 299 }
+func (r *Response) OK() bool { return r.info.Status >= 200 && r.info.Status <= 299 }
 
-// Headers returns the response headers. None are captured in this build.
-func (r *Response) Headers() map[string]string { return nil }
+// FromServiceWorker reports whether a service worker produced the response.
+func (r *Response) FromServiceWorker() bool { return r.info.FromServiceWorker }
 
-// AllHeaders returns the response headers. None are captured in this build.
+// MimeType is the response content type.
+func (r *Response) MimeType() string { return r.info.MimeType }
+
+// Headers is a copy of the response headers.
+func (r *Response) Headers() map[string]string { return copyHeaders(r.info.Headers) }
+
+// AllHeaders is Headers, named the way Stagehand names it.
 func (r *Response) AllHeaders(ctx context.Context) (map[string]string, error) {
-	return nil, errors.New("response headers are not captured by this build")
+	return copyHeaders(r.info.Headers), nil
 }
 
-// Body returns the raw response body. Not captured by this build.
+// Body fetches the response body from the browser.
+//
+// It is only available while the page that made the request is still open: the
+// body lives in Chrome's network cache, not in this process.
 func (r *Response) Body(ctx context.Context) ([]byte, error) {
-	return nil, errors.New("response bodies are not captured by this build; read the document with Page.Evaluate or Page.Locator")
+	if r.tab == nil {
+		return nil, errors.New("response body: this response is not attached to a page")
+	}
+	body, err := r.tab.ResponseBody(ctx, r.info.RequestID)
+	if err != nil {
+		return nil, fmt.Errorf("response body: %w", err)
+	}
+	return body, nil
 }
 
-// Text returns the response body as text. Not captured by this build.
+// Text is the body as UTF-8 text.
 func (r *Response) Text(ctx context.Context) (string, error) {
 	body, err := r.Body(ctx)
 	if err != nil {
@@ -62,15 +84,29 @@ func (r *Response) Text(ctx context.Context) (string, error) {
 	return string(body), nil
 }
 
-// JSON decodes the response body into destination. Not captured by this build.
+// JSON decodes the body into destination.
 func (r *Response) JSON(ctx context.Context, destination any) error {
 	body, err := r.Body(ctx)
 	if err != nil {
 		return err
 	}
-	return json.Unmarshal(body, destination)
+	if err := json.Unmarshal(body, destination); err != nil {
+		return fmt.Errorf("decode response body as JSON: %w", err)
+	}
+	return nil
 }
 
 // Finished reports whether the response finished loading. The navigation this
-// wraps has already finished, so it is a no-op that keeps ported code compiling.
+// wraps has already finished, so it is always nil.
 func (r *Response) Finished(ctx context.Context) error { return nil }
+
+func copyHeaders(in map[string]string) map[string]string {
+	if in == nil {
+		return nil
+	}
+	out := make(map[string]string, len(in))
+	for k, v := range in {
+		out[k] = v
+	}
+	return out
+}

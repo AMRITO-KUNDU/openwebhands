@@ -55,6 +55,10 @@ type Snapshot struct {
 	Text     string            `json:"text,omitempty"`
 	Elements []SnapshotElement `json:"elements,omitempty"`
 	Actions  []Action          `json:"actions,omitempty"`
+	// Frames and Shadows are how many iframes and open shadow roots the snapshot
+	// saw. A snapshotter uses them to decide whether a deeper scan is worth it.
+	Frames  int `json:"frames,omitempty"`
+	Shadows int `json:"shadows,omitempty"`
 	// Truncated reports that the page held more elements than the cap allowed.
 	// It is stated rather than implied: a caller that silently received the
 	// first 400 controls would think it had seen the whole page.

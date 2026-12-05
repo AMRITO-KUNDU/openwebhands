@@ -73,6 +73,10 @@ type CDPTab struct {
 	// asked for a PDF is the request we made.
 	navURL string
 
+	// lastResponse is the main-document response of the last navigation, kept so
+	// a caller can read the status, headers and body the page actually returned.
+	lastResponse *contracts.ResponseInfo
+
 	// Watchdog buffers: what the page did, captured by the event layer.
 	mu        sync.Mutex
 	console   []contracts.ConsoleMessage

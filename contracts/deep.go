@@ -1,6 +1,7 @@
 package contracts
 
 import (
+	"context"
 	"encoding/json"
 	"strings"
 )
@@ -55,4 +56,11 @@ func DecodeDeep(identifier string) (DeepPath, bool) {
 		return DeepPath{}, false
 	}
 	return p, true
+}
+
+// DeepScanner is implemented by a driver that can see into iframes and shadow
+// roots. The mapper asks for it through a type assertion, so a driver without it
+// still works — it just describes the top document only.
+type DeepScanner interface {
+	DeepScan(ctx context.Context) ([]DeepElement, error)
 }

@@ -106,21 +106,47 @@ openwebhands doctor    # launches the browser and drives a real page
 |---|---|---|
 | `LaunchLocalBrowser` / `Create` / `Close` | ✓ | same names, same option structs |
 | `Browser.Context().Pages()` | ✓ | same |
-| `Page.Goto/Reload/GoBack/GoForward` | ✓ | same, `(*Response, error)` |
+| `Page.Goto/Reload/GoBack/GoForward` | ✓ | same, `(*Response, error)` with real status, headers and body |
 | `Page.Locator(sel)` | ✓ | same, CSS or absolute XPath |
+| `page.pdf`, `set_viewport_size`, `add_init_script`, `set_extra_http_headers` | ✓ | same |
+| `page.drag_and_drop`, `page.scroll`, `wait_for_function` | ✓ | same, with real mouse events for the drag |
+| cookies (`context.cookies/add/clear`) | ✓ | same |
+| locator `inner_html`, `text_content`, `is_checked`, `set_input_files`, `highlight`, `centroid`, `scroll_to` | ✓ | same |
+| snapshot into iframes (cross-origin) and open shadow roots | ✓ | same, via the driver's deep scan |
 | `Act` / `Observe` / `Extract` / `Extract[T]` | ✓ | same signatures, same results |
 | `Action{selector, description, method, arguments}` | ✓ | same struct, same tags |
 | `{data, metadata}` envelopes | ✓ | same, byte for byte |
 | Model calls | inside the SDK | **none**; `ModelConfig` is inert |
 | `BROWSERBASE` factories, batches, WebMCP, clipboard, extension transport | ✓ | not implemented — refused or absent |
 | `LocalBrowserLaunchOptions` fields this build cannot honour | — | refused by name at launch |
-| Response headers and bodies | ✓ | status/URL only; `Body()` returns an error |
-| iframes and shadow DOM in the snapshot | ✓ | not yet |
+| Response headers and bodies | ✓ | same, from the browser's own network layer |
 
-Where a feature is missing it fails loudly: `env`-less cloud factories do not
-exist, `Cache.Enabled` is refused at `Create`, and `Devtools`, `HasTouch`,
+Where a feature is missing it fails loudly: the cloud factories do not exist,
+`Cache.Enabled` is refused at `Create`, and `Devtools`, `HasTouch`,
 `DeviceScaleFactor`, `DownloadsPath`, `AcceptDownloads`, `IgnoreDefaultArgs` and
 `PreserveUserDataDir` are refused at launch with their names in the message.
+
+## Behaving like a person
+
+An agent browsing the way a human does needs to scroll, look, navigate and click
+— and to see into the places a page hides its controls.
+
+```go
+page.Scroll(ctx, 0, 600)                                   // read further down
+page.SetViewportSize(ctx, stagehand.PageViewportSize{Width: 390, Height: 844}) // as a phone
+page.WaitForFunction(ctx, "document.querySelector('#rows').children.length > 20", nil)
+
+observed, _ := client.Observe(ctx, nil, nil)               // everything you can act on
+page.Locator(observed.Data[0].Selector).Highlight(ctx)     // show a person what is next
+page.Locator("#agree").ScrollTo(ctx, nil)
+page.DragAndDrop(ctx, "#card-3", "#done")                  // press, move, release
+
+pdf, _ := page.PDF(ctx, &stagehand.PagePDFOptions{Format: ptr("A4")})
+```
+
+A snapshot includes controls inside iframes — cross-origin ones included — and
+open shadow roots, because that is where sign-in and payment forms live. Those
+come back with a `deep:` selector that `Locator` resolves like any other.
 
 ## How it works
 
@@ -149,11 +175,9 @@ end to end.
 
 Known limits, stated rather than discovered later: no model, so an ambiguous
 instruction ("the one on the right") fails with `ErrNoMatch` instead of guessing;
-no iframe or shadow-DOM traversal in the snapshot; no cloud browser, batches,
-WebMCP, clipboard or extension transport; response headers and bodies are not
-captured. The driver still implements nine capabilities nothing calls (`See`,
-`CropPNG`, `WaitDownload`, `FindBlock`, WebMCP, `BlockURLs`, `DeepScan`,
-`ClickPoint`); they are unreachable from the surface and are next to be pruned.
+no cloud browser, batches, WebMCP, clipboard, domain policy or extension
+transport; page events (console/network/dialog) are collected by the driver but
+not exposed on the surface.
 
 ## Building
 

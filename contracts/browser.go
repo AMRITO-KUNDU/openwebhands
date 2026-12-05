@@ -41,6 +41,7 @@ type Browser interface {
 	// Cookies back session persistence.
 	GetCookies(ctx context.Context) ([]Cookie, error)
 	SetCookies(ctx context.Context, cookies []Cookie) error
+	ClearCookies(ctx context.Context) error
 }
 
 // Tab is the surface an agent drives. It covers navigation (including history),
@@ -153,6 +154,35 @@ type Tab interface {
 	// This is the visual fallback for pages structure cannot describe.
 	Screenshot(ctx context.Context, fullPage bool) ([]byte, error)
 
+	// PDF renders the page to PDF bytes. A page that answers with a document
+	// rather than a page is a real destination, not an edge case.
+	PDF(ctx context.Context, opts PDFOptions) ([]byte, error)
+
+	// SetViewportSize resizes the emulated viewport. A page laid out for a phone
+	// is a different page, so this is a reading tool as much as a visual one.
+	SetViewportSize(ctx context.Context, width, height int) error
+
+	// AddInitScript runs source in every document before the page's own scripts.
+	// It is how a caller patches a page it does not own — a clock, a stub, a
+	// cookie banner suppressor.
+	AddInitScript(ctx context.Context, source string) error
+
+	// SetExtraHTTPHeaders adds headers to every request the page makes.
+	SetExtraHTTPHeaders(ctx context.Context, headers map[string]string) error
+
+	// DragAndDrop drags one element onto another with real mouse events, which is
+	// what a page listening for pointer moves needs — dispatching synthetic drag
+	// events works on some pages and silently does nothing on the rest.
+	DragAndDrop(ctx context.Context, from, to string) error
+
+	// DocumentResponse is the main-document response of the last navigation, or
+	// false when the driver saw none (a data: URL, a page served from cache).
+	DocumentResponse(ctx context.Context) (ResponseInfo, bool)
+
+	// ResponseBody fetches a response body by its request id, while the page that
+	// made the request is still open.
+	ResponseBody(ctx context.Context, requestID string) ([]byte, error)
+
 	// ---- acting -------------------------------------------------------------
 	//
 	// ResolveElement turns a name into an Element. Act resolves it, waits until it
@@ -202,6 +232,29 @@ type Tab interface {
 
 	// PageIDs lists the open page ids, which is what FollowNewPage compares against.
 	PageIDs(ctx context.Context) []string
+}
+
+// PDFOptions configures PDF rendering.
+type PDFOptions struct {
+	Format              string
+	Landscape           bool
+	PrintBackground     bool
+	Scale               float64
+	Width               float64
+	Height              float64
+	Margin              PDFMargin
+	PreferCSSPageSize   bool
+	DisplayHeaderFooter bool
+	HeaderTemplate      string
+	FooterTemplate      string
+}
+
+// PDFMargin is the page margin, in inches.
+type PDFMargin struct {
+	Top    float64
+	Right  float64
+	Bottom float64
+	Left   float64
 }
 
 type LaunchConfig struct {

@@ -75,6 +75,9 @@ func (t *CDPTab) startWatchers() {
 				t.recordNetwork(e.Request.Method, e.Request.URL)
 			}
 		},
+		func(e *proto.NetworkResponseReceived) {
+			t.recordResponse(e)
+		},
 		func(e *proto.PageJavascriptDialogOpening) {
 			t.recordDialog(string(e.Type), e.Message)
 			// Auto-dismiss: a dialog with no handler stalls page execution.
@@ -93,6 +96,37 @@ func (t *CDPTab) recordNetwork(method, url string) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.network = appendCappedNetwork(t.network, contracts.NetworkEvent{Method: method, URL: url, Time: time.Now()}, t.maxEvents)
+}
+
+// recordResponse keeps the main-document response, which is the one a caller
+// means when it asks "what did the page return". Sub-resources are not kept:
+// a page has hundreds and one of them is the page.
+func (t *CDPTab) recordResponse(e *proto.NetworkResponseReceived) {
+	if e == nil || e.Response == nil || e.Type != proto.NetworkResourceTypeDocument {
+		return
+	}
+	headers := make(map[string]string, len(e.Response.Headers))
+	for name, value := range e.Response.Headers {
+		// A header value is a string; Chrome can hand back a list for the rare
+		// repeated header, so both shapes are flattened.
+		if s := value.Str(); s != "" {
+			headers[name] = s
+			continue
+		}
+		headers[name] = value.Join(",")
+	}
+	info := contracts.ResponseInfo{
+		URL:               e.Response.URL,
+		Status:            e.Response.Status,
+		StatusText:        e.Response.StatusText,
+		Headers:           headers,
+		MimeType:          e.Response.MIMEType,
+		FromServiceWorker: e.Response.FromServiceWorker,
+		RequestID:         string(e.RequestID),
+	}
+	t.mu.Lock()
+	t.lastResponse = &info
+	t.mu.Unlock()
 }
 
 func (t *CDPTab) recordDialog(typ, msg string) {

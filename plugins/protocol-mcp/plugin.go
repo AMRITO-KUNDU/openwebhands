@@ -16,6 +16,7 @@ package mcp
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 
@@ -150,7 +151,7 @@ func gotoTool() *mcpsdk.Tool {
 
 func locatorTool() *mcpsdk.Tool {
 	return tool("locator",
-		"Act on one element deterministically, by CSS selector or absolute XPath: click, fill, type, press, text, value, visible, count, check, uncheck, select, hover, wait. This is the path that needs no model and no guess — observe gives you the selector.",
+		"Act on one element deterministically, by CSS selector or absolute XPath: click, fill, type, press, text, text_content, inner_html, value, visible, count, checked, check, uncheck, select, hover, wait, scroll_to, highlight, centroid, upload. This is the path that needs no model and no guess — observe gives you the selector.",
 		map[string]any{
 			"selector":  prop("string", "CSS selector or absolute XPath."),
 			"method":    prop("string", "click, fill, type, press, text, value, visible, count, check, uncheck, select, hover or wait."),
@@ -169,10 +170,24 @@ func screenshotTool() *mcpsdk.Tool {
 
 func pageTool() *mcpsdk.Tool {
 	return tool("page",
-		"Read or move the page: back, forward, reload, url, title, pages, new_page, active_page, close. With no action it returns the current url and title.",
+		"Read or move the page, and change how it is presented or what it returns. Actions: back, forward, reload, url, title, pages, new_page, active_page, close, scroll, drag_and_drop, wait_for_function, viewport, init_script, headers, cookies, add_cookies, clear_cookies, pdf. With no action it returns the current url and title.",
 		map[string]any{
-			"action": prop("string", "back, forward, reload, url, title, pages, new_page, active_page or close."),
-			"index":  prop("integer", "For active_page or close: which page in the list."),
+			"action":           prop("string", "back, forward, reload, url, title, pages, new_page, active_page, close, scroll, drag_and_drop, wait_for_function, viewport, init_script, headers, cookies, add_cookies, clear_cookies or pdf."),
+			"index":            prop("integer", "For active_page or close: which page in the list."),
+			"dx":               prop("number", "For scroll: horizontal pixels."),
+			"dy":               prop("number", "For scroll: vertical pixels."),
+			"selector":         prop("string", "For drag_and_drop: the element to drag."),
+			"target":           prop("string", "For drag_and_drop: the element to drop it on."),
+			"expression":       prop("string", "For wait_for_function: a JavaScript expression that must become truthy."),
+			"timeout":          prop("number", "For wait_for_function: milliseconds."),
+			"width":            prop("integer", "For viewport: CSS pixels."),
+			"height":           prop("integer", "For viewport: CSS pixels."),
+			"source":           prop("string", "For init_script: JavaScript to run before every document's own scripts."),
+			"headers":          map[string]any{"type": "object", "description": "For headers: name to value.", "additionalProperties": true},
+			"cookies":          map[string]any{"type": "array", "description": "For add_cookies: [{name, value, domain, path, secure, httpOnly}].", "items": map[string]any{"type": "object"}},
+			"format":           prop("string", "For pdf: A4, A3, A5, Letter, Legal or Tabloid."),
+			"landscape":        prop("boolean", "For pdf: landscape orientation."),
+			"print_background": prop("boolean", "For pdf: print CSS backgrounds."),
 		})
 }
 
@@ -459,8 +474,47 @@ func (s *Server) handleLocator(ctx context.Context, req *mcpsdk.CallToolRequest)
 			return nil, err
 		}
 		return jsonResult(map[string]any{"ok": true, "result": v})
+	case "text_content":
+		v, err := loc.TextContent(ctx)
+		if err != nil {
+			return nil, err
+		}
+		return jsonResult(map[string]any{"ok": true, "result": v})
+	case "inner_html":
+		v, err := loc.InnerHTML(ctx)
+		if err != nil {
+			return nil, err
+		}
+		return jsonResult(map[string]any{"ok": true, "result": v})
+	case "checked":
+		v, err := loc.IsChecked(ctx)
+		if err != nil {
+			return nil, err
+		}
+		return jsonResult(map[string]any{"ok": true, "result": v})
+	case "upload":
+		if err := loc.SetInputFiles(ctx, argv, &stagehand.LocatorSetInputFilesOptions{Timeout: timeout}); err != nil {
+			return nil, err
+		}
+		return jsonResult(map[string]any{"ok": true})
+	case "scroll_to":
+		if err := loc.ScrollTo(ctx, &stagehand.LocatorWaitForOptions{Timeout: timeout}); err != nil {
+			return nil, err
+		}
+		return jsonResult(map[string]any{"ok": true})
+	case "highlight":
+		if err := loc.Highlight(ctx); err != nil {
+			return nil, err
+		}
+		return jsonResult(map[string]any{"ok": true})
+	case "centroid":
+		v, err := loc.Centroid(ctx)
+		if err != nil {
+			return nil, err
+		}
+		return jsonResult(map[string]any{"ok": true, "result": v})
 	}
-	return nil, fmt.Errorf("unknown locator method %q (try click, fill, type, press, check, uncheck, select, hover, wait, text, value, visible, count)", method)
+	return nil, fmt.Errorf("unknown locator method %q (try click, fill, type, press, check, uncheck, select, hover, wait, scroll_to, highlight, upload, text, text_content, inner_html, value, visible, checked, count, centroid)", method)
 }
 
 func (s *Server) handleScreenshot(ctx context.Context, req *mcpsdk.CallToolRequest) (*mcpsdk.CallToolResult, error) {
@@ -550,6 +604,120 @@ func (s *Server) handlePage(ctx context.Context, req *mcpsdk.CallToolRequest) (*
 			out = append(out, map[string]any{"index": i, "page_id": p.PageID(), "url": url, "title": title})
 		}
 		return jsonResult(out)
+	case "scroll":
+		if err := page.Scroll(ctx, num(m, "dx"), num(m, "dy")); err != nil {
+			return nil, err
+		}
+		return jsonResult(map[string]any{"ok": true})
+	case "drag_and_drop":
+		from, to := str(m, "selector"), str(m, "target")
+		if from == "" || to == "" {
+			return nil, fmt.Errorf("drag_and_drop needs a selector and a target")
+		}
+		if err := page.DragAndDrop(ctx, from, to); err != nil {
+			return nil, err
+		}
+		return jsonResult(map[string]any{"ok": true})
+	case "wait_for_function":
+		expr := str(m, "expression")
+		if expr == "" {
+			return nil, fmt.Errorf("wait_for_function needs an expression")
+		}
+		var waitOpts *stagehand.PageWaitForFunctionOptions
+		if ms := num(m, "timeout"); ms > 0 {
+			waitOpts = &stagehand.PageWaitForFunctionOptions{Timeout: &ms}
+		}
+		if err := page.WaitForFunction(ctx, expr, waitOpts); err != nil {
+			return nil, err
+		}
+		return jsonResult(map[string]any{"ok": true})
+	case "viewport":
+		w, h := integer(m, "width"), integer(m, "height")
+		if w <= 0 || h <= 0 {
+			return nil, fmt.Errorf("viewport needs a positive width and height")
+		}
+		if err := page.SetViewportSize(ctx, stagehand.PageViewportSize{Width: w, Height: h}); err != nil {
+			return nil, err
+		}
+		return jsonResult(map[string]any{"ok": true, "width": w, "height": h})
+	case "init_script":
+		source := str(m, "source")
+		if source == "" {
+			return nil, fmt.Errorf("init_script needs a source")
+		}
+		if err := page.AddInitScript(ctx, source); err != nil {
+			return nil, err
+		}
+		return jsonResult(map[string]any{"ok": true})
+	case "headers":
+		headers := map[string]string{}
+		if raw, ok := m["headers"].(map[string]any); ok {
+			for k, v := range raw {
+				headers[k] = fmt.Sprint(v)
+			}
+		}
+		if len(headers) == 0 {
+			return nil, fmt.Errorf("headers needs at least one header")
+		}
+		if err := page.SetExtraHTTPHeaders(ctx, headers); err != nil {
+			return nil, err
+		}
+		return jsonResult(map[string]any{"ok": true, "headers": headers})
+	case "cookies":
+		cookies, err := bctx.Cookies(ctx)
+		if err != nil {
+			return nil, err
+		}
+		return jsonResult(cookies)
+	case "add_cookies":
+		list, _ := m["cookies"].([]any)
+		if len(list) == 0 {
+			return nil, fmt.Errorf("add_cookies needs at least one cookie")
+		}
+		cookies := make([]stagehand.Cookie, 0, len(list))
+		for _, item := range list {
+			raw, ok := item.(map[string]any)
+			if !ok {
+				continue
+			}
+			cookies = append(cookies, stagehand.Cookie{
+				Name:     str(raw, "name"),
+				Value:    str(raw, "value"),
+				Domain:   str(raw, "domain"),
+				Path:     str(raw, "path"),
+				Secure:   boolean(raw, "secure", false),
+				HTTPOnly: boolean(raw, "httpOnly", false),
+			})
+		}
+		if err := bctx.AddCookies(ctx, cookies); err != nil {
+			return nil, err
+		}
+		return jsonResult(map[string]any{"ok": true, "added": len(cookies)})
+	case "clear_cookies":
+		if err := bctx.ClearCookies(ctx); err != nil {
+			return nil, err
+		}
+		return jsonResult(map[string]any{"ok": true})
+	case "pdf":
+		pdfOpts := &stagehand.PagePDFOptions{}
+		if format := str(m, "format"); format != "" {
+			pdfOpts.Format = &format
+		}
+		if v, ok := m["landscape"].(bool); ok {
+			pdfOpts.Landscape = &v
+		}
+		if v, ok := m["print_background"].(bool); ok {
+			pdfOpts.PrintBackground = &v
+		}
+		pdf, err := page.PDF(ctx, pdfOpts)
+		if err != nil {
+			return nil, err
+		}
+		return jsonResult(map[string]any{
+			"ok":         true,
+			"bytes":      len(pdf),
+			"pdf_base64": base64.StdEncoding.EncodeToString(pdf),
+		})
 	case "", "url", "title":
 	default:
 		return nil, fmt.Errorf("unknown page action %q", str(m, "action"))

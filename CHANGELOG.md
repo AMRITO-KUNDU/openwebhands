@@ -9,6 +9,48 @@ versions until 1.0.
 
 ## [Unreleased]
 
+## [0.34.0] - 2026-12-05
+
+The capabilities that make this a browser an agent can use the way a person uses
+one: read the document it was given, look at the page as a phone would, patch a
+page it does not own, drag something onto something else, scroll, and see into
+iframes and shadow roots.
+
+### Added
+
+- **`Page.PDF`** — `Page.printToPDF`, with format, landscape, background, scale,
+  margins, header/footer templates and CSS page size.
+- **`Page.SetViewportSize`**, **`Page.AddInitScript`**, **`Page.SetExtraHTTPHeaders`**.
+- **`Page.DragAndDrop`** — press, move in steps, release, with real mouse events,
+  because a page that listens for pointer moves ignores synthetic drag events.
+- **`Page.Scroll`**, **`Page.WaitForFunction`**, **`Page.EvaluateJSON`**.
+- **`BrowserContext.Cookies` / `AddCookies` / `ClearCookies`**.
+- **Locator `InnerHTML`, `TextContent`, `IsChecked`, `SetInputFiles`, `ScrollTo`,
+  `Highlight`, `Centroid`**.
+- **Response headers and body.** The driver keeps the main-document response from
+  `Network.responseReceived`, so `Response.Headers()`, `Body()`, `Text()`,
+  `JSON()` and `MimeType()` are real rather than placeholders.
+- **Iframes and shadow roots in the snapshot.** `mapper-dom` counts frames and
+  shadow hosts as it walks; when there are any it asks the driver's `DeepScan`
+  for what it cannot see and adds those controls with a `deep:` selector that
+  `Locator` resolves. Cross-origin frames included, which is where sign-in and
+  payment forms live.
+- The MCP `locator` tool gained `text_content`, `inner_html`, `checked`, `upload`,
+  `scroll_to`, `highlight` and `centroid`; the `page` tool gained `scroll`,
+  `drag_and_drop`, `wait_for_function`, `viewport`, `init_script`, `headers`,
+  `cookies`, `add_cookies`, `clear_cookies` and `pdf`.
+
+### Fixed
+
+- **A scroll reported success before the page had moved.** A synthetic wheel goes
+  through the compositor, so the driver returned while `scrollY` was still the old
+  value and a caller read that as a failed scroll. It now waits, boundedly, for
+  the position to change and falls back to `scrollBy`.
+- **`ClearCookies` asked the browser target for a page domain** and failed with
+  "Network.clearBrowserCookies wasn't found"; it now runs against a page session.
+- **`Centroid` returned Go's formatting of an object** instead of JSON, so it
+  could not be decoded.
+
 ## [0.33.0] - 2026-12-05
 
 Parity with Stagehand v4, taken from their Go SDK

@@ -84,23 +84,11 @@ func optionsInt(d time.Duration) *int {
 	return &ms
 }
 
-// navigationResponse reads the status the page reports for its own navigation.
+// navigationResponse is the main-document response of the navigation just
+// performed, or nil when the driver saw none (a data: URL, a page from cache).
 func (p *Page) navigationResponse(ctx context.Context) (*Response, error) {
-	raw, err := p.tab.Eval(ctx, `(() => {
-		const e = performance.getEntriesByType("navigation")[0];
-		return JSON.stringify({ url: location.href, status: e && e.responseStatus ? e.responseStatus : 0 });
-	})()`)
-	if err != nil {
-		return nil, nil
-	}
-	var info struct {
-		URL    string `json:"url"`
-		Status int    `json:"status"`
-	}
-	if err := json.Unmarshal([]byte(raw), &info); err != nil {
-		return nil, nil
-	}
-	return newResponse(info.URL, info.Status), nil
+	info, ok := p.tab.DocumentResponse(ctx)
+	return newResponse(p.tab, info, ok), nil
 }
 
 // URL is the current address.
