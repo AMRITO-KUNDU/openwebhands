@@ -30,11 +30,28 @@ import (
 type Server struct {
 	client    *stagehand.Stagehand
 	snapshots *snapshots
+	// allowCode is the policy for the one capability that can do more than the
+	// page offers: running a script. The simple actions are always allowed; this
+	// is the switch for everything else.
+	allowCode bool
 }
 
+// Option configures the server.
+type Option func(*Server)
+
+// WithAllowCode decides whether the run tool may execute a script. The default is
+// false, so a caller that says nothing gets the small surface.
+func WithAllowCode(allow bool) Option { return func(s *Server) { s.allowCode = allow } }
+
 // New builds the adapter over a created client.
-func New(client *stagehand.Stagehand) *Server {
-	return &Server{client: client, snapshots: newSnapshots()}
+func New(client *stagehand.Stagehand, options ...Option) *Server {
+	s := &Server{client: client, snapshots: newSnapshots()}
+	for _, option := range options {
+		if option != nil {
+			option(s)
+		}
+	}
+	return s
 }
 
 func (s *Server) Name() string { return "protocol-mcp" }

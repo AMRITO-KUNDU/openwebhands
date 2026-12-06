@@ -9,6 +9,48 @@ versions until 1.0.
 
 ## [Unreleased]
 
+## [0.38.0] - 2026-12-06
+
+The small surface by default, and a script for the work a sequence of clicks
+cannot express.
+
+### Added
+
+- **`Page.RunCode(script)`** — a JavaScript body with a Playwright-shaped `page`
+  in scope: `locator(sel)` with `click`, `fill`, `type`, `press`, `hover`, `check`,
+  `uncheck`, `selectOption`, `textContent`, `innerText`, `innerHTML`,
+  `inputValue`, `isVisible`, `count`, `nth`, `first`, `last`, `locator` to go
+  deeper, `waitFor`; plus `page.waitForSelector`, `waitForTimeout`,
+  `waitForFunction`, `evaluate`, `url`, `title`, `content`. Returns the script's
+  value as JSON, with the console lines it wrote. Twenty-second default timeout and
+  the same 10 MB result cap Stagehand applies, with their message.
+- **The policy** — `allow_code` in `config.yaml` and `OPENWEBHANDS_ALLOW_CODE`,
+  on by default. The `run` tool accepts `actions` (click, fill, type, select,
+  press, hover, check, uncheck, scroll_to) regardless; `code` only when allowed,
+  and the refusal says which setting turns it on.
+- MCP `run` now returns the script's value directly, as their facade does.
+
+### Notes
+
+- Code mode is not Playwright. It runs inside the page, so its clicks are DOM
+  events rather than trusted input, and it cannot navigate: `page.goto` refuses
+  with a message pointing at the `goto` tool. Both are stated in the method doc and
+  in the README, because the failure mode otherwise is "the click did nothing".
+- A script that never returns keeps the page busy. The call times out; the tab may
+  need a reload. There is no safe way to kill running page JavaScript.
+- `SECURITY.md` now says plainly what `allow_code: true` means: the script runs
+  with the page's privileges in the browser you are signed into.
+
+### Fixed
+
+- **A response body read while the response was still streaming came back empty.**
+  A network event arrives when the status and headers do, not when the body is
+  complete, so `Response.Body()` on a fresh response returned "" — which reads
+  exactly like a page that returned nothing. The driver now tracks
+  `Network.loadingFinished` and the reader waits, boundedly, for it. This is the
+  intermittent failure seen twice in the suite; it was this, not browser
+  contention.
+
 ## [0.37.0] - 2026-12-05
 
 The rest of the locator surface, the accessibility states, and the page's own

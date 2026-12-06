@@ -23,3 +23,7 @@ proxy_server: ""
 
 # How long one act/observe/extract call may take.
 dom_settle_timeout_ms: 45000
+
+# Whether an agent may run a script for work a sequence of clicks cannot express.
+# The simple actions (click, fill, select, press, ...) are always allowed.
+allow_code: true

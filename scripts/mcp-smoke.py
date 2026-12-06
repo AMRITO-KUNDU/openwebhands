@@ -28,10 +28,12 @@ EXPECTED_TOOLS = {
 
 
 class Client:
-    def __init__(self, argv):
+    def __init__(self, argv, extra_env=None):
         env = dict(os.environ)
         # A container has no user namespaces; Chrome needs this to start there.
         env.setdefault("OPENWEBHANDS_ARGS", "no-sandbox disable-dev-shm-usage")
+        if extra_env:
+            env.update(extra_env)
         self.proc = subprocess.Popen(
             argv,
             stdin=subprocess.PIPE,
@@ -282,6 +284,47 @@ def main():
             pdf.get("bytes", 0) > 500 and pdf.get("pdf_base64", "").startswith("JVBERi"),
             {k: (v if k != "pdf_base64" else v[:16]) for k, v in pdf.items()},
         )
+
+        # Code mode: allowed by default, and the escape hatch is the point.
+        ran_code = client.call(
+            "run",
+            {
+                "code": """
+                    const rows = await page.locator("form input").count();
+                    await page.locator("#username").fill("code@example.com");
+                    return { rows, value: await page.locator("#username").inputValue() };
+                """
+            },
+        )
+        check(
+            "run executes a script and returns its value",
+            ran_code.get("value") == "code@example.com" and ran_code.get("rows", 0) >= 2,
+            ran_code,
+        )
+
+        # ... and the policy that turns it off says how to turn it back on.
+        locked = Client([binary, "mcp"], extra_env={"OPENWEBHANDS_ALLOW_CODE": "0"})
+        try:
+            locked.send(
+                "initialize",
+                {
+                    "protocolVersion": "2025-06-18",
+                    "capabilities": {},
+                    "clientInfo": {"name": "mcp-smoke", "version": "1.0"},
+                },
+            )
+            locked.send("notifications/initialized", notify=True)
+            refused = locked.send_raw(
+                "tools/call",
+                {"name": "run", "arguments": {"code": "return 1;"}},
+            )
+            check(
+                "code mode can be turned off, and says how to turn it on",
+                "allow_code" in refused.get("error", {}).get("message", ""),
+                json.dumps(refused)[:300],
+            )
+        finally:
+            locked.close()
 
         print("\nall checks passed")
     finally:

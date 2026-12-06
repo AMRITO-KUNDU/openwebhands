@@ -66,8 +66,8 @@ func runMCP(args []string) {
 	}
 	defer func() { _ = client.Close(context.Background()) }()
 
-	log.Printf("%s %s — mcp over stdio", contracts.ProductName, stagehand.Version)
-	if err := mcp.New(client).Start(ctx); err != nil {
+	log.Printf("%s %s — mcp over stdio (code mode: %t)", contracts.ProductName, stagehand.Version, cfg.AllowCode)
+	if err := mcp.New(client, mcp.WithAllowCode(cfg.AllowCode)).Start(ctx); err != nil {
 		log.Fatalf("mcp: %v", err)
 	}
 }
@@ -103,6 +103,10 @@ proxy_server: ""
 
 # How long one act/observe/extract call may take.
 dom_settle_timeout_ms: 45000
+
+# Whether an agent may run a script for work a sequence of clicks cannot express.
+# The simple actions (click, fill, select, press, ...) are always allowed.
+allow_code: true
 `
 	if err := os.WriteFile("config.yaml", []byte(starter), 0o600); err != nil {
 		log.Fatalf("writing config.yaml: %v", err)

@@ -1,6 +1,7 @@
 package browser
 
 import (
+	"context"
 	"strings"
 	"time"
 
@@ -79,6 +80,12 @@ func (t *CDPTab) startWatchers() {
 		},
 		func(e *proto.NetworkResponseReceived) {
 			t.recordResponse(e)
+		},
+		func(e *proto.NetworkLoadingFinished) {
+			t.markResponseDone(string(e.RequestID))
+		},
+		func(e *proto.NetworkLoadingFailed) {
+			t.markResponseDone(string(e.RequestID))
 		},
 		func(e *proto.PageJavascriptDialogOpening) {
 			t.recordDialog(string(e.Type), e.Message)
@@ -243,4 +250,46 @@ func (t *CDPTab) fanOutResponse(info contracts.ResponseInfo) {
 	for _, fn := range subs {
 		fn(info)
 	}
+}
+
+// markResponseDone records that a request has finished arriving.
+func (t *CDPTab) markResponseDone(requestID string) {
+	if requestID == "" {
+		return
+	}
+	t.subMu.Lock()
+	if t.finishedResponses == nil {
+		t.finishedResponses = map[string]bool{}
+	}
+	t.finishedResponses[requestID] = true
+	// Keep the map from growing without bound on a long session.
+	if len(t.finishedResponses) > 512 {
+		for id := range t.finishedResponses {
+			delete(t.finishedResponses, id)
+			break
+		}
+	}
+	t.subMu.Unlock()
+}
+
+// WaitResponseDone blocks, boundedly, until a response has finished arriving.
+func (t *CDPTab) WaitResponseDone(ctx context.Context, requestID string, timeout time.Duration) error {
+	if requestID == "" {
+		return nil
+	}
+	deadline := time.Now().Add(timeout)
+	for time.Now().Before(deadline) {
+		t.subMu.Lock()
+		done := t.finishedResponses[requestID]
+		t.subMu.Unlock()
+		if done {
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(20 * time.Millisecond):
+		}
+	}
+	return nil
 }

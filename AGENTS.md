@@ -46,6 +46,10 @@ And: **the agent surface is nine tools** — `snapshot`, `run`, `act`, `observe`
 `extract`, `goto`, `locator`, `screenshot`, `page`. A tenth needs to be argued
 for, not added: every tool is prompt the caller pays for on every turn.
 
+`run` has two modes: `actions` by snapshot id (always allowed) and `code`, a
+script behind the `allow_code` policy. Code mode runs inside the page — DOM events,
+no navigation — so it is an escape hatch, not a second driver.
+
 `snapshot` and `run` are Stagehand's own agent surface, and their output is
 asserted as text (`sdk/snapshot_tree_test.go`): the tree lines, the indentation,
 the bracketed ids, and the error strings an agent recovers from. Do not reformat

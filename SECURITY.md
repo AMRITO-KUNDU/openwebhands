@@ -47,6 +47,20 @@ page driven by a hostile instruction is a page driven inside your session.
 - Vulnerabilities in Chrome, rod or third-party dependencies — report those
   upstream, though a heads-up is welcome if it affects us.
 
+## Code mode
+
+`allow_code: true` lets an agent run a script inside the page. That is a real
+capability and it deserves a plain sentence: the script runs with the page's own
+privileges, in the browser you are signed into, and can read anything that page
+can read and send it anywhere that page can reach. It is not sandboxed from the
+site and the site is not sandboxed from it.
+
+It is on by default in the shipped config because it is what makes a hard page
+solvable. Turn it off with `allow_code: false` or `OPENWEBHANDS_ALLOW_CODE=0` and
+the agent keeps the small surface: click, fill, select, press, and the rest by
+snapshot id. If you are driving a browser with credentials you care about, turn it
+off, or run the whole thing in a profile that holds nothing else.
+
 ## What this does not claim
 
 There is no audit log. Earlier versions of this file described an append-only

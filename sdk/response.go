@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"time"
 
 	"openwebhands/contracts"
 )
@@ -67,6 +68,11 @@ func (r *Response) AllHeaders(ctx context.Context) (map[string]string, error) {
 func (r *Response) Body(ctx context.Context) ([]byte, error) {
 	if r.tab == nil {
 		return nil, errors.New("response body: this response is not attached to a page")
+	}
+	// A response event arrives before the body has finished streaming, so reading
+	// it immediately gives an empty string that looks like an empty page.
+	if waiter, ok := r.tab.(contracts.ResponseWaiter); ok {
+		_ = waiter.WaitResponseDone(ctx, r.info.RequestID, 5*time.Second)
 	}
 	body, err := r.tab.ResponseBody(ctx, r.info.RequestID)
 	if err != nil {

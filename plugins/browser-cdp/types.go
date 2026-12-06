@@ -78,6 +78,9 @@ type CDPTab struct {
 	nextSub      int
 	consoleSubs  map[int]func(contracts.ConsoleMessage)
 	responseSubs map[int]func(contracts.ResponseInfo)
+	// finishedResponses is which requests have finished arriving, so a reader can
+	// wait for the body instead of reading a stream mid-flight.
+	finishedResponses map[string]bool
 
 	// lastResponse is the main-document response of the last navigation, kept so
 	// a caller can read the status, headers and body the page actually returned.

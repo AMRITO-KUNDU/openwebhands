@@ -140,7 +140,18 @@ type runAction struct {
 func (s *Server) handleRun(ctx context.Context, req *mcpsdk.CallToolRequest) (*mcpsdk.CallToolResult, error) {
 	m := args(req)
 	if code := str(m, "code"); code != "" {
-		return nil, fmt.Errorf("run: code mode is not available in this build — there is no JavaScript execution surface; use locator, act or page")
+		if !s.allowCode {
+			return nil, fmt.Errorf("run: code mode is turned off for this server; set allow_code: true (OPENWEBHANDS_ALLOW_CODE=1) to enable it")
+		}
+		page, err := s.activePage(ctx)
+		if err != nil {
+			return nil, err
+		}
+		result, err := page.RunCode(ctx, code, &stagehand.RunCodeOptions{})
+		if err != nil {
+			return nil, err
+		}
+		return jsonResult(result.Value)
 	}
 	raw, ok := m["actions"].([]any)
 	if !ok || len(raw) == 0 {

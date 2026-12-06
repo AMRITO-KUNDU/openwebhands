@@ -28,12 +28,18 @@ type Config struct {
 
 	// CreateOptions
 	DOMSettleTimeoutMS int
+
+	// AllowCode decides whether an agent may run a script, for the work a
+	// sequence of clicks cannot express. On by default, because the alternative is
+	// an agent that gives up on a page it could have handled.
+	AllowCode bool
 }
 
 func defaults() Config {
 	return Config{
 		Headless:           true,
 		DOMSettleTimeoutMS: 45000,
+		AllowCode:          true,
 	}
 }
 
@@ -46,6 +52,7 @@ type fileConfig struct {
 	Args               *[]string `yaml:"args"`
 	ProxyServer        *string   `yaml:"proxy_server"`
 	DOMSettleTimeoutMS *int      `yaml:"dom_settle_timeout_ms"`
+	AllowCode          *bool     `yaml:"allow_code"`
 }
 
 func (c *Config) applyFile(path string) error {
@@ -75,6 +82,9 @@ func (c *Config) applyFile(path string) error {
 	if f.DOMSettleTimeoutMS != nil {
 		c.DOMSettleTimeoutMS = *f.DOMSettleTimeoutMS
 	}
+	if f.AllowCode != nil {
+		c.AllowCode = *f.AllowCode
+	}
 	return nil
 }
 
@@ -97,6 +107,13 @@ func (c *Config) applyEnv() error {
 	}
 	if v := contracts.Env("PROXY_SERVER"); v != "" {
 		c.ProxyServer = v
+	}
+	if v := contracts.Env("ALLOW_CODE"); v != "" {
+		b, err := strconv.ParseBool(v)
+		if err != nil {
+			return fmt.Errorf("OPENWEBHANDS_ALLOW_CODE must be true or false, got %q", v)
+		}
+		c.AllowCode = b
 	}
 	if v := contracts.Env("DOM_SETTLE_TIMEOUT_MS"); v != "" {
 		n, err := strconv.Atoi(v)

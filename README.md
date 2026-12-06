@@ -155,6 +155,41 @@ Where a feature is missing it fails loudly: the cloud factories do not exist,
 `DeviceScaleFactor`, `DownloadsPath`, `AcceptDownloads`, `IgnoreDefaultArgs` and
 `PreserveUserDataDir` are refused at launch with their names in the message.
 
+## Two ways to act: the small one by default, a script when the job needs it
+
+Clicking by id is the default because it is small, reviewable, and cannot do
+anything the page does not offer. `run` accepts `actions` with snapshot ids —
+`click`, `fill`, `type`, `select`, `press`, `hover`, `check`, `uncheck`,
+`scroll_to` — and those are always allowed.
+
+Some work is not that shape: total a column, page through results until a row
+appears, read the JSON out of a script tag. For that, `run` also accepts `code`:
+
+```json
+{ "code": "const rows = await page.locator('tbody tr').count();
+let total = 0;
+for (let i = 0; i < rows; i++) total += Number(await page.locator('tbody tr').nth(i).locator('td').nth(1).textContent());
+return { rows, total };" }
+```
+
+The script runs with a Playwright-shaped `page` in scope — `locator().click()`,
+`.fill()`, `.textContent()`, `.count()`, `.nth()`, `.locator()` to go deeper,
+`waitForSelector`, `waitForTimeout`, `evaluate` — and returns a JSON value.
+
+What it is not: **Playwright**. It runs inside the page, so:
+
+- its clicks are DOM events, not trusted input — a page that only listens for real
+  pointer events needs the `locator` tool instead;
+- it cannot navigate: `page.goto` refuses, because a navigation destroys the
+  document the script is running in. Call the `goto` tool, then run again;
+- a script that never returns keeps the page busy; the call times out and the tab
+  may need a reload.
+
+`allow_code` (or `OPENWEBHANDS_ALLOW_CODE=1`) turns it on and off. It is on in the
+shipped config, because an agent that gives up on a page it could have handled is
+worse than one that can write four lines of JavaScript. See
+[SECURITY.md](SECURITY.md) before you point it at a browser you are signed into.
+
 ## Behaving like a person
 
 An agent browsing the way a human does needs to scroll, look, navigate and click
