@@ -24,6 +24,8 @@ type Browser struct {
 	runner   contracts.Runner
 	registry *kernel.Registry
 
+	policy policyHolder
+
 	mu     sync.Mutex
 	pages  map[string]*Page
 	order  []string

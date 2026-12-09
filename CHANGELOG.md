@@ -9,6 +9,35 @@ versions until 1.0.
 
 ## [Unreleased]
 
+## [0.40.0] - 2026-12-09
+
+The last eight methods of their Go surface, and an honest accounting of the rest.
+
+### Added
+
+- **`BrowserContext.Clipboard()`** — `ReadText`, `WriteText`, `Clear`, `Copy`,
+  `Cut`, on the async clipboard with the permission granted at the browser target
+  (a page session cannot grant it) and the promise awaited. `Paste` refuses with a
+  reason: Chrome blocks a synthetic paste, and a silent no-op reads as a broken page.
+- **`BrowserContext.SetDomainPolicy` / `GetDomainPolicy`** — allow and block lists
+  matched by host suffix, checked *before* a navigation leaves and again after it,
+  because history navigation and a server redirect both land somewhere nobody named.
+  A blocked page is left rather than reported.
+- **`Browser.Provider`, `Origin`, `SessionID`, `Closed`** and **`Page.Ref`,
+  `PageLocator.Descriptor`** — the accessors a caller touches in the first five
+  minutes of a port.
+- **`PARITY.md`** — the measured diff: 69 of 69 exported methods on the five public
+  types, what is identical, what is the same surface on a different engine, what is
+  not implemented at all, and what each of those would cost.
+
+### Notes
+
+- `comm` over both Go SDKs now prints an empty "they have, we don't" list. The
+  remaining distance is the platform — Browserbase, the extension transport, the
+  model layer, two more languages, the integrations — not the API.
+- `Clipboard.Paste` and `Provider() == browserbase` are the two places a ported
+  caller will notice: both refuse or report honestly instead of pretending.
+
 ## [0.39.0] - 2026-12-09
 
 Demo readiness: one command that proves the thing works, and their three-tool

@@ -161,6 +161,9 @@ Where a feature is missing it fails loudly: the cloud factories do not exist,
 go run ./apps/demo          # a real browser, a page it serves itself, every step printed
 ```
 
+[PARITY.md](PARITY.md) is the measured diff against their Go SDK — 69 of 69 methods,
+and an honest list of what is not a clone.
+
 [DEMO.md](DEMO.md) has the two-minute version, the parity table and what to check
 before presenting. `./openwebhands mcp -surface facade` presents exactly Stagehand's
 three tools (`run`, `snapshot`, `screenshot`) if you want the facade and nothing
