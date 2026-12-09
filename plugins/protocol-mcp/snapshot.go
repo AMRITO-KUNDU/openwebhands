@@ -8,10 +8,10 @@ import (
 	"sync"
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
-	stagehand "openwebhands/sdk"
+	"openwebhands/sdk"
 )
 
-// The snapshot surface, in Stagehand's own shape.
+// The snapshot surface, in Client's own shape.
 //
 // Their agent-facing tool set is three tools, and the output of the most
 // important one is not JSON: it is a printed tree, one line per node, each with a
@@ -64,7 +64,7 @@ func (s *snapshots) drop(pageID string) {
 
 func snapshotTool() *mcpsdk.Tool {
 	return tool("snapshot",
-		"The page as a tree, one line per node, each with a bracketed id — the format Stagehand's agents read. Act on those ids with run, or read the tree and decide. Call it after every navigation or page change.",
+		"The page as a tree, one line per node, each with a bracketed id — the format Client's agents read. Act on those ids with run, or read the tree and decide. Call it after every navigation or page change.",
 		map[string]any{
 			"includeIframes": prop("boolean", "Accepted for compatibility; this build renders the top document, and observe returns controls inside frames."),
 			"filter":         prop("string", "Keep only lines matching a substring, or a /regexp/."),
@@ -102,7 +102,7 @@ func (s *Server) handleSnapshot(ctx context.Context, req *mcpsdk.CallToolRequest
 	if err != nil {
 		return nil, err
 	}
-	options := &stagehand.PageSnapshotOptions{}
+	options := &openwebhands.PageSnapshotOptions{}
 	if v, ok := m["includeIframes"].(bool); ok {
 		options.IncludeIframes = &v
 	}
@@ -117,12 +117,12 @@ func (s *Server) handleSnapshot(ctx context.Context, req *mcpsdk.CallToolRequest
 	s.snapshots.put(page.PageID(), hydration{url: url, xpathByID: tree.XPathMap})
 
 	formatted := tree.FormattedTree
-	format := stagehand.SnapshotFormatOptions{MaxDepth: -1, Compact: boolean(m, "compact", false), Filter: str(m, "filter")}
+	format := openwebhands.SnapshotFormatOptions{MaxDepth: -1, Compact: boolean(m, "compact", false), Filter: str(m, "filter")}
 	if depth, ok := m["maxDepth"].(float64); ok {
 		format.MaxDepth = int(depth)
 	}
 	if format.MaxDepth >= 0 || format.Filter != "" || format.Compact {
-		formatted = stagehand.FormatSnapshotTree(formatted, format)
+		formatted = openwebhands.FormatSnapshotTree(formatted, format)
 	}
 	return &mcpsdk.CallToolResult{Content: []mcpsdk.Content{&mcpsdk.TextContent{Text: formatted}}}, nil
 }
@@ -135,7 +135,7 @@ type runAction struct {
 	Values json.RawMessage `json:"values"`
 }
 
-// handleRun applies actions by snapshot id and reports what Stagehand reports:
+// handleRun applies actions by snapshot id and reports what Client reports:
 // how many landed, and where the page ended up.
 func (s *Server) handleRun(ctx context.Context, req *mcpsdk.CallToolRequest) (*mcpsdk.CallToolResult, error) {
 	m := args(req)
@@ -147,7 +147,7 @@ func (s *Server) handleRun(ctx context.Context, req *mcpsdk.CallToolRequest) (*m
 		if err != nil {
 			return nil, err
 		}
-		result, err := page.RunCode(ctx, code, &stagehand.RunCodeOptions{})
+		result, err := page.RunCode(ctx, code, &openwebhands.RunCodeOptions{})
 		if err != nil {
 			return nil, err
 		}
@@ -214,7 +214,7 @@ func (s *Server) handleRun(ctx context.Context, req *mcpsdk.CallToolRequest) (*m
 }
 
 // applyByID runs one action against a selector that a snapshot id resolved to.
-func applyByID(ctx context.Context, page *stagehand.Page, selector string, a runAction) error {
+func applyByID(ctx context.Context, page *openwebhands.Page, selector string, a runAction) error {
 	loc := page.Locator(selector)
 	switch strings.ToLower(a.Op) {
 	case "click":

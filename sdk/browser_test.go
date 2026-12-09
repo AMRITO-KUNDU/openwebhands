@@ -1,4 +1,4 @@
-package stagehand_test
+package openwebhands_test
 
 import (
 	"context"
@@ -12,12 +12,12 @@ import (
 	"testing"
 	"time"
 
-	stagehand "openwebhands/sdk"
+	"openwebhands/sdk"
 )
 
 // These tests drive a real Chrome or Chromium. They are the only proof that the
 // surface works end to end: a snapshot that produces XPaths, a Locator that
-// clicks the element those XPaths name, and a result whose JSON is Stagehand's.
+// clicks the element those XPaths name, and a result whose JSON is Client's.
 //
 // They skip when no browser is on PATH, so a laptop without Chrome still runs
 // `go test ./...`.
@@ -41,15 +41,15 @@ func findBrowser(t *testing.T) string {
 	return ""
 }
 
-func live(t *testing.T) (*stagehand.Stagehand, *stagehand.Page) {
+func live(t *testing.T) (*openwebhands.Client, *openwebhands.Page) {
 	t.Helper()
 	if testing.Short() {
 		t.Skip("skipping the browser test in -short mode")
 	}
 	ctx := context.Background()
 
-	launch := func() (*stagehand.Browser, error) {
-		return stagehand.LaunchLocalBrowser(ctx, &stagehand.LocalBrowserLaunchOptions{
+	launch := func() (*openwebhands.Browser, error) {
+		return openwebhands.LaunchLocalBrowser(ctx, &openwebhands.LocalBrowserLaunchOptions{
 			ExecutablePath:  findBrowser(t),
 			Headless:        true,
 			ChromiumSandbox: ptr(false),
@@ -68,7 +68,7 @@ func live(t *testing.T) (*stagehand.Stagehand, *stagehand.Page) {
 	}
 	t.Cleanup(func() { _ = browser.Close(context.Background()) })
 
-	client, err := stagehand.Create(ctx, stagehand.CreateOptions{
+	client, err := openwebhands.Create(ctx, openwebhands.CreateOptions{
 		Browser:            browser,
 		DOMSettleTimeoutMs: ptr(30000),
 	})
@@ -115,7 +115,7 @@ func TestObserveReturnsStagehandActions(t *testing.T) {
 			t.Errorf("action with no description: %+v", a)
 		}
 	}
-	if observed.Metadata.Cache.Status != stagehand.CacheStatusDISABLED {
+	if observed.Metadata.Cache.Status != openwebhands.CacheStatusDISABLED {
 		t.Errorf("cache status = %q; want DISABLED", observed.Metadata.Cache.Status)
 	}
 }
@@ -140,11 +140,11 @@ func TestObservePicksTheNamedElement(t *testing.T) {
 	}
 }
 
-func TestActReturnsAStagehandResult(t *testing.T) {
+func TestActReturnsAClientResult(t *testing.T) {
 	client, page := live(t)
 	ctx := context.Background()
 
-	acted, err := client.Act(ctx, stagehand.ActInstruction("click the Sign in button"), nil)
+	acted, err := client.Act(ctx, openwebhands.ActInstruction("click the Sign in button"), nil)
 	if err != nil {
 		t.Fatalf("act: %v", err)
 	}
@@ -157,7 +157,7 @@ func TestActReturnsAStagehandResult(t *testing.T) {
 	if acted.Data.ActionDescription == "" || acted.Data.Message == "" {
 		t.Errorf("empty message or description: %+v", acted.Data)
 	}
-	if acted.Metadata.Cache.Status != stagehand.CacheStatusDISABLED {
+	if acted.Metadata.Cache.Status != openwebhands.CacheStatusDISABLED {
 		t.Errorf("cache status = %q; want DISABLED", acted.Metadata.Cache.Status)
 	}
 	if got, _ := page.Evaluate(ctx, "window.__clicked === true"); string(got) != "true" {
@@ -169,11 +169,11 @@ func TestActReportsNoMatchAsAnError(t *testing.T) {
 	client, _ := live(t)
 	ctx := context.Background()
 
-	_, err := client.Act(ctx, stagehand.ActInstruction("click the refund button"), nil)
+	_, err := client.Act(ctx, openwebhands.ActInstruction("click the refund button"), nil)
 	if err == nil {
 		t.Fatal("act claimed success on an element that is not there")
 	}
-	if !errors.Is(err, stagehand.ErrNoMatch) {
+	if !errors.Is(err, openwebhands.ErrNoMatch) {
 		t.Fatalf("error = %v; want ErrNoMatch", err)
 	}
 }
@@ -188,7 +188,7 @@ func TestLocatorActsWithoutAnInstruction(t *testing.T) {
 		t.Fatalf("observe: %v", err)
 	}
 
-	var button, email *stagehand.PageLocator
+	var button, email *openwebhands.PageLocator
 	for _, a := range observed.Data {
 		switch {
 		case strings.Contains(a.Description, "Sign in") && a.Method == "click":
@@ -244,7 +244,7 @@ func TestExtractAndTheGenericForm(t *testing.T) {
 	type contact struct {
 		Email string `json:"email"`
 	}
-	typed, err := stagehand.Extract[contact](ctx, client, "the email address", nil)
+	typed, err := openwebhands.Extract[contact](ctx, client, "the email address", nil)
 	if err != nil {
 		t.Fatalf("generic extract: %v", err)
 	}
@@ -320,7 +320,7 @@ func TestPagesAndNewPage(t *testing.T) {
 
 func TestLaunchRefusesOptionsItCannotHonour(t *testing.T) {
 	ctx := context.Background()
-	_, err := stagehand.LaunchLocalBrowser(ctx, &stagehand.LocalBrowserLaunchOptions{Devtools: true})
+	_, err := openwebhands.LaunchLocalBrowser(ctx, &openwebhands.LocalBrowserLaunchOptions{Devtools: true})
 	if err == nil {
 		t.Fatal("Devtools was accepted; it should be refused by name")
 	}

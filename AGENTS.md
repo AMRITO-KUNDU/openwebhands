@@ -36,7 +36,7 @@ Read these first, in this order:
    the product's shape; everything else implements one of them.
 2. `sdk/models.go` — the response structs. Their field order and JSON tags are
    Stagehand's generated models, and `models_test.go` compares the bytes.
-3. `sdk/stagehand.go` — `Create`, `Act`, `Observe`, `Extract` and how a call
+3. `sdk/client.go` — `Create`, `Act`, `Observe`, `Extract` and how a call
    becomes a snapshot, a match and a result.
 4. `sdk/match.go` and `sdk/engine.go` — how an instruction becomes an element, and
    how its value is taken from the sentence, without a model.

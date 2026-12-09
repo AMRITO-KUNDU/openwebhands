@@ -1,4 +1,4 @@
-package stagehand_test
+package openwebhands_test
 
 import (
 	"context"

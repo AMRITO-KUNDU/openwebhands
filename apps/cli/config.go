@@ -10,10 +10,10 @@ import (
 	yaml "github.com/goccy/go-yaml"
 
 	"openwebhands/contracts"
-	stagehand "openwebhands/sdk"
+	"openwebhands/sdk"
 )
 
-// Config is the handful of things a person can change, in Stagehand's names.
+// Config is the handful of things a person can change, in Client's names.
 //
 // Every key here is read by something. A key nothing reads is worse than no key
 // at all: it looks like a setting, it is documented like a setting, and turning
@@ -151,22 +151,22 @@ func mustLoadConfig(path string) Config {
 	return cfg
 }
 
-// launchOptions is the config as Stagehand's own option struct.
-func (c Config) launchOptions() *stagehand.LocalBrowserLaunchOptions {
-	opts := &stagehand.LocalBrowserLaunchOptions{
+// launchOptions is the config as Client's own option struct.
+func (c Config) launchOptions() *openwebhands.LocalBrowserLaunchOptions {
+	opts := &openwebhands.LocalBrowserLaunchOptions{
 		ExecutablePath: c.ExecutablePath,
 		Headless:       c.Headless,
 		UserDataDir:    c.UserDataDir,
 		Args:           c.Args,
 	}
 	if c.ProxyServer != "" {
-		opts.Proxy = &stagehand.LocalProxyConfig{Server: c.ProxyServer}
+		opts.Proxy = &openwebhands.LocalProxyConfig{Server: c.ProxyServer}
 	}
 	return opts
 }
 
-// createOptions is the config as Stagehand's CreateOptions.
-func (c Config) createOptions(browser *stagehand.Browser) stagehand.CreateOptions {
+// createOptions is the config as Client's CreateOptions.
+func (c Config) createOptions(browser *openwebhands.Browser) openwebhands.CreateOptions {
 	ms := c.DOMSettleTimeoutMS
-	return stagehand.CreateOptions{Browser: browser, DOMSettleTimeoutMs: &ms}
+	return openwebhands.CreateOptions{Browser: browser, DOMSettleTimeoutMs: &ms}
 }

@@ -1,4 +1,4 @@
-package stagehand
+package openwebhands
 
 import (
 	"context"
@@ -16,7 +16,7 @@ import (
 
 // Browser is one Chrome or Chromium process, and the pages in it.
 //
-// It is created by LaunchLocalBrowser and handed to Create, which is Stagehand's
+// It is created by LaunchLocalBrowser and handed to Create, which is Client's
 // split: the browser is a browser, and the client that acts on it is separate.
 type Browser struct {
 	inner    contracts.Browser
@@ -197,7 +197,7 @@ func (b *Browser) pagesNow(ctx context.Context) ([]*Page, error) {
 	return out, nil
 }
 
-// activePage is the page a Stagehand call targets when none is given.
+// activePage is the page a Client call targets when none is given.
 func (b *Browser) activePage(ctx context.Context) (*Page, error) {
 	b.mu.Lock()
 	active := b.active

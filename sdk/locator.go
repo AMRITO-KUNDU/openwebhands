@@ -1,4 +1,4 @@
-package stagehand
+package openwebhands
 
 import (
 	"context"
@@ -12,7 +12,7 @@ import (
 // absolute XPath, resolved at the moment of use.
 //
 // This is the half of the surface that needs no judgement at all, which is why
-// Stagehand's README uses it for credentials: observe returns real selectors, and
+// Client's README uses it for credentials: observe returns real selectors, and
 // the value never has to pass through a model.
 type PageLocator struct {
 	page     *Page

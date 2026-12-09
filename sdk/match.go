@@ -1,4 +1,4 @@
-package stagehand
+package openwebhands
 
 import (
 	"sort"
@@ -10,7 +10,7 @@ import (
 
 // Choosing an element without a model.
 //
-// Stagehand asks an LLM which element an instruction means. With no model in the
+// Client asks an LLM which element an instruction means. With no model in the
 // process, the honest alternative is a scored match over the words the page
 // actually uses: the instruction's nouns against each element's name, role and
 // type, with the instruction's verb deciding which methods are even eligible.

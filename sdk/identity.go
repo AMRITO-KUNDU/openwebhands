@@ -1,4 +1,4 @@
-package stagehand
+package openwebhands
 
 // Who a browser, a page and a locator are: the accessors a caller reads
 // before it does anything else.

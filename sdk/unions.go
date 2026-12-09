@@ -1,7 +1,7 @@
-package stagehand
+package openwebhands
 
 // ActInstructionValue is what Act accepts: a natural-language instruction, or an
-// Action that Observe returned. It mirrors Stagehand's union type of the same
+// Action that Observe returned. It mirrors Client's union type of the same
 // name, including the two constructors.
 type ActInstructionValue struct {
 	value actInstructionValue

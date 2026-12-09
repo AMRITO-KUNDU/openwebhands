@@ -1,4 +1,4 @@
-package stagehand
+package openwebhands
 
 import (
 	"encoding/json"
@@ -6,7 +6,7 @@ import (
 	"openwebhands/contracts"
 )
 
-// The response models, field for field and tag for tag, are Stagehand's.
+// The response models, field for field and tag for tag, are Client's.
 //
 // Their Go SDK is generated from the v4 wire schema, so the JSON is snake_case
 // on the wire (`action_description`, `input_tokens`) while the TypeScript SDK
@@ -23,8 +23,8 @@ type Snapshot = contracts.Snapshot
 
 // ActResult is what Act returns.
 type ActResult struct {
-	Data     ActResultData           `json:"data"`
-	Metadata StagehandResultMetadata `json:"metadata"`
+	Data     ActResultData  `json:"data"`
+	Metadata ResultMetadata `json:"metadata"`
 }
 
 // ActResultData is the body of an ActResult.
@@ -37,26 +37,26 @@ type ActResultData struct {
 
 // ObserveResult is what Observe returns.
 type ObserveResult struct {
-	Data     []Action                `json:"data"`
-	Metadata StagehandResultMetadata `json:"metadata"`
+	Data     []Action       `json:"data"`
+	Metadata ResultMetadata `json:"metadata"`
 }
 
 // ExtractResult is what Extract returns. Data is the raw JSON so a caller can
 // decode it into whatever type it asked for.
 type ExtractResult struct {
-	Data     json.RawMessage         `json:"data"`
-	Metadata StagehandResultMetadata `json:"metadata"`
+	Data     json.RawMessage `json:"data"`
+	Metadata ResultMetadata  `json:"metadata"`
 }
 
 // ExtractResultOf is ExtractResult with Data decoded into T, which is what the
 // generic Extract[T] returns.
 type ExtractResultOf[T any] struct {
-	Data     T                       `json:"data"`
-	Metadata StagehandResultMetadata `json:"metadata"`
+	Data     T              `json:"data"`
+	Metadata ResultMetadata `json:"metadata"`
 }
 
-// StagehandResultMetadata accompanies every result.
-type StagehandResultMetadata struct {
+// ResultMetadata accompanies every result.
+type ResultMetadata struct {
 	ActionID *string `json:"action_id,omitempty"`
 
 	// Cache reports whether server-side caching served this result. This build
@@ -64,13 +64,13 @@ type StagehandResultMetadata struct {
 	Cache CacheMetadata `json:"cache"`
 
 	// Usage is the aggregate LLM usage for the operation. Nothing here runs
-	// inference, so it is zeroed — which is exactly what Stagehand reports for an
+	// inference, so it is zeroed — which is exactly what Client reports for an
 	// operation that did not call a model.
-	Usage StagehandResultUsage `json:"usage"`
+	Usage ResultUsage `json:"usage"`
 }
 
-// StagehandResultUsage is token accounting for one operation.
-type StagehandResultUsage struct {
+// ResultUsage is token accounting for one operation.
+type ResultUsage struct {
 	CachedInputTokens int `json:"cached_input_tokens,omitempty"`
 	InferenceTimeMs   int `json:"inference_time_ms,omitempty"`
 	InputTokens       int `json:"input_tokens,omitempty"`
@@ -106,7 +106,7 @@ const (
 //
 // It is carried for compatibility and passed through untouched: this build ships
 // no model provider, so nothing reads it. The field exists so a caller ported
-// from Stagehand compiles and so a wrapper can inspect it.
+// from Client compiles and so a wrapper can inspect it.
 type ModelConfig struct {
 	APIKey    *string           `json:"api_key,omitempty"`
 	Headers   map[string]string `json:"headers,omitempty"`
@@ -129,10 +129,10 @@ type Caching struct {
 	Enabled *bool `json:"enabled,omitempty"`
 }
 
-// StagehandMetrics is the token accounting for the whole session, in Stagehand's
+// Metrics is the token accounting for the whole session, in Client's
 // field names. Everything here is zero for the same reason Usage is: no
 // inference runs in this process.
-type StagehandMetrics struct {
+type Metrics struct {
 	ActCachedInputTokens     float64 `json:"act_cached_input_tokens"`
 	ActCompletionTokens      float64 `json:"act_completion_tokens"`
 	ActInferenceTimeMs       float64 `json:"act_inference_time_ms"`
@@ -160,9 +160,9 @@ const (
 )
 
 // newMetadata is the metadata every result carries.
-func newMetadata() StagehandResultMetadata {
-	return StagehandResultMetadata{
+func newMetadata() ResultMetadata {
+	return ResultMetadata{
 		Cache: CacheMetadata{Status: CacheStatusDISABLED},
-		Usage: StagehandResultUsage{},
+		Usage: ResultUsage{},
 	}
 }

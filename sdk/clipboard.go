@@ -1,4 +1,4 @@
-package stagehand
+package openwebhands
 
 // The context clipboard: read, write, copy, cut, paste.
 

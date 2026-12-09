@@ -4,7 +4,7 @@ import "context"
 
 // The agent surface: a page as a list of things you can do to it.
 //
-// This is the shape Stagehand's callers already know, and it is deliberately
+// This is the shape Client's callers already know, and it is deliberately
 // narrow. An Action is a selector, a description, a method and its arguments —
 // nothing else. The selector is an absolute XPath, because that is the one
 // locator that survives being handed to another process and replayed later; the
@@ -17,7 +17,7 @@ import "context"
 // reference only this process can resolve.
 
 // Action is one thing that can be done to a page.
-// The field order is Stagehand's generated model, so a caller diffing raw JSON
+// The field order is Client's generated model, so a caller diffing raw JSON
 // against theirs sees the same bytes.
 type Action struct {
 	// Arguments are the method's operands, in order.
@@ -68,7 +68,7 @@ type Snapshot struct {
 	Truncated bool `json:"truncated,omitempty"`
 }
 
-// TreeNode is one line of the page tree: the shape Stagehand's snapshot prints,
+// TreeNode is one line of the page tree: the shape Client's snapshot prints,
 // which is what an agent reads the page with.
 //
 // ID is "<frame>-<index>", the bracketed identifier a caller passes back to act

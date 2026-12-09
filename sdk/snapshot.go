@@ -1,4 +1,4 @@
-package stagehand
+package openwebhands
 
 import (
 	"context"
@@ -10,9 +10,9 @@ import (
 	"openwebhands/contracts"
 )
 
-// The page as text, in Stagehand's snapshot format.
+// The page as text, in Client's snapshot format.
 //
-// Stagehand's agent surface does not hand back a JSON array of elements: it
+// Client's agent surface does not hand back a JSON array of elements: it
 // prints a tree, one line per node, each with a bracketed id, and the agent acts
 // by that id. This file produces the same text, so an agent written against
 // their snapshot reads ours without a translator:
@@ -55,7 +55,7 @@ type SnapshotFormatOptions struct {
 	Compact bool
 }
 
-// Snapshot renders the page as Stagehand's snapshot text.
+// Snapshot renders the page as Client's snapshot text.
 func (p *Page) Snapshot(ctx context.Context, options *PageSnapshotOptions) (*SnapshotResult, error) {
 	if options != nil && options.Timeout != nil && *options.Timeout > 0 {
 		var cancel context.CancelFunc
@@ -104,7 +104,7 @@ func formatTree(nodes []contracts.TreeNode) (string, map[string]string) {
 // FormatSnapshotTree filters a tree: by depth, by a substring or /regexp/, and
 // optionally down to the lines that carry something.
 //
-// It is the same pass Stagehand's CLI runs over the same text, so a tree filtered
+// It is the same pass Client's CLI runs over the same text, so a tree filtered
 // here matches one filtered there.
 func FormatSnapshotTree(tree string, options SnapshotFormatOptions) string {
 	lines := strings.Split(tree, "\n")

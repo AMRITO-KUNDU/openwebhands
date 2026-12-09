@@ -1,4 +1,4 @@
-package stagehand
+package openwebhands
 
 import (
 	"reflect"
@@ -10,7 +10,7 @@ import (
 
 // The deterministic engine behind Act, Observe and Extract.
 //
-// Stagehand asks a model which element an instruction means. With no model in
+// Client asks a model which element an instruction means. With no model in
 // the process, the honest alternative is a scored match over the words the page
 // already uses, and an extraction that reports only what it actually found.
 

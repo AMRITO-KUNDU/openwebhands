@@ -1,10 +1,10 @@
-package stagehand_test
+package openwebhands_test
 
 import (
 	"context"
 	"net/http"
 	"net/http/httptest"
-	stagehand "openwebhands/sdk"
+	"openwebhands/sdk"
 	"strings"
 	"testing"
 )
@@ -25,7 +25,7 @@ func TestDomainPolicyBlocksAndAllows(t *testing.T) {
 	// while the other is not.
 	viaLocalhost := strings.Replace(server.URL, "127.0.0.1", "localhost", 1)
 
-	if err := contexts.SetDomainPolicy(ctx, &stagehand.DomainPolicy{BlockedDomains: []string{"localhost"}}); err != nil {
+	if err := contexts.SetDomainPolicy(ctx, &openwebhands.DomainPolicy{BlockedDomains: []string{"localhost"}}); err != nil {
 		t.Fatalf("set policy: %v", err)
 	}
 	_, err = page.Goto(ctx, viaLocalhost, nil)
@@ -37,7 +37,7 @@ func TestDomainPolicyBlocksAndAllows(t *testing.T) {
 	}
 
 	// An allow-list permits only what is on it.
-	if err := contexts.SetDomainPolicy(ctx, &stagehand.DomainPolicy{AllowedDomains: []string{"127.0.0.1"}}); err != nil {
+	if err := contexts.SetDomainPolicy(ctx, &openwebhands.DomainPolicy{AllowedDomains: []string{"127.0.0.1"}}); err != nil {
 		t.Fatalf("set allow-list: %v", err)
 	}
 	if _, err := page.Goto(ctx, server.URL, nil); err != nil {
@@ -63,7 +63,7 @@ func TestDomainPolicyBlocksAndAllows(t *testing.T) {
 }
 
 func TestDomainPolicyMatchesSubdomains(t *testing.T) {
-	policy := &stagehand.DomainPolicy{AllowedDomains: []string{"example.com"}}
+	policy := &openwebhands.DomainPolicy{AllowedDomains: []string{"example.com"}}
 	for _, url := range []string{"https://example.com/", "https://www.example.com/a", "http://api.example.com"} {
 		if err := policy.Permits(url); err != nil {
 			t.Errorf("%s should be permitted: %v", url, err)

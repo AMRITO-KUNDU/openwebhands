@@ -1,4 +1,4 @@
-package stagehand_test
+package openwebhands_test
 
 import (
 	"context"
@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"testing"
 
-	stagehand "openwebhands/sdk"
+	"openwebhands/sdk"
 )
 
 // The helpers every browser test shares. They live in one place so a test file
@@ -14,7 +14,7 @@ import (
 
 // setPage replaces the body of the page under test, so a test states its own HTML
 // instead of depending on a fixture another test might change.
-func setPage(t *testing.T, page *stagehand.Page, html string) {
+func setPage(t *testing.T, page *openwebhands.Page, html string) {
 	t.Helper()
 	js := fmt.Sprintf(`(() => { document.body.innerHTML = %s; return "ok"; })()`, quote(html))
 	if _, err := page.Evaluate(context.Background(), js); err != nil {

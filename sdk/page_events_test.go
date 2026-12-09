@@ -1,4 +1,4 @@
-package stagehand_test
+package openwebhands_test
 
 import (
 	"context"
@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	stagehand "openwebhands/sdk"
+	"openwebhands/sdk"
 )
 
 // The locators a person would use, and the live feed of the page.
@@ -34,10 +34,10 @@ func TestGetByTextExactDoesNotMatchAPartial(t *testing.T) {
 	ctx := context.Background()
 	setPage(t, page, `<button onclick="window.__hit=true">Sign in now</button>`)
 
-	if err := page.GetByText("Sign in", &stagehand.GetByTextOptions{Exact: true}).Click(ctx, nil); err == nil {
+	if err := page.GetByText("Sign in", &openwebhands.GetByTextOptions{Exact: true}).Click(ctx, nil); err == nil {
 		t.Fatal("an exact match found a partial one")
 	}
-	if err := page.GetByText("Sign in now", &stagehand.GetByTextOptions{Exact: true}).Click(ctx, nil); err != nil {
+	if err := page.GetByText("Sign in now", &openwebhands.GetByTextOptions{Exact: true}).Click(ctx, nil); err != nil {
 		t.Fatalf("exact match failed on the whole text: %v", err)
 	}
 	if got, _ := page.Evaluate(ctx, "window.__hit === true"); string(got) != "true" {
@@ -52,7 +52,7 @@ func TestGetByRoleUsesTheAccessibleName(t *testing.T) {
 	// computation a screen reader does and a CSS selector cannot.
 	setPage(t, page, `<label for="go">Pay invoice</label><button id="go" onclick="window.__paid=true"></button>`)
 
-	if err := page.GetByRole("button", &stagehand.GetByRoleOptions{Name: "Pay invoice"}).Click(ctx, nil); err != nil {
+	if err := page.GetByRole("button", &openwebhands.GetByRoleOptions{Name: "Pay invoice"}).Click(ctx, nil); err != nil {
 		t.Fatalf("click by role: %v", err)
 	}
 	if got, _ := page.Evaluate(ctx, "window.__paid === true"); string(got) != "true" {
@@ -65,7 +65,7 @@ func TestGetByRoleReportsWhatItCouldNotFind(t *testing.T) {
 	ctx := context.Background()
 	setPage(t, page, `<button>Sign in</button>`)
 
-	err := page.GetByRole("button", &stagehand.GetByRoleOptions{Name: "Refund"}).Click(ctx, nil)
+	err := page.GetByRole("button", &openwebhands.GetByRoleOptions{Name: "Refund"}).Click(ctx, nil)
 	if err == nil {
 		t.Fatal("a role that is not on the page resolved anyway")
 	}
@@ -79,8 +79,8 @@ func TestOnConsoleDeliversMessages(t *testing.T) {
 	ctx := context.Background()
 	setPage(t, page, `<p>ready</p>`)
 
-	events := make(chan stagehand.ConsoleEvent, 8)
-	sub, err := page.OnConsole(ctx, func(e stagehand.ConsoleEvent) {
+	events := make(chan openwebhands.ConsoleEvent, 8)
+	sub, err := page.OnConsole(ctx, func(e openwebhands.ConsoleEvent) {
 		select {
 		case events <- e:
 		default:
@@ -135,7 +135,7 @@ func TestOnResponseDeliversResponsesWithBodies(t *testing.T) {
 		body   string
 	}
 	found := make(chan seen, 8)
-	sub, err := page.OnResponse(ctx, func(r *stagehand.Response) {
+	sub, err := page.OnResponse(ctx, func(r *openwebhands.Response) {
 		if !strings.Contains(r.URL(), "/api/orders") {
 			return
 		}
@@ -172,7 +172,7 @@ func TestOnResponseDeliversResponsesWithBodies(t *testing.T) {
 
 func TestOnRejectsUnknownEvents(t *testing.T) {
 	_, page := live(t)
-	if _, err := page.On(context.Background(), "dialog", func(stagehand.ConsoleEvent) {}); err == nil {
+	if _, err := page.On(context.Background(), "dialog", func(openwebhands.ConsoleEvent) {}); err == nil {
 		t.Fatal("an unsupported event name was accepted")
 	}
 }

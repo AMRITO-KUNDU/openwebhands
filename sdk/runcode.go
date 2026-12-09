@@ -1,4 +1,4 @@
-package stagehand
+package openwebhands
 
 import (
 	"context"
@@ -21,7 +21,7 @@ import (
 // needs the locator tools instead. And it cannot navigate: a document that
 // navigates is gone, taking the script with it, so page.goto refuses and says so.
 
-// MaxRunValueBytes is the largest JSON a run may return, the same cap Stagehand
+// MaxRunValueBytes is the largest JSON a run may return, the same cap Client
 // applies and with the same message.
 const MaxRunValueBytes = 10 << 20
 

@@ -1,10 +1,10 @@
-package stagehand_test
+package openwebhands_test
 
 import (
 	"context"
 	"net/http"
 	"net/http/httptest"
-	stagehand "openwebhands/sdk"
+	"openwebhands/sdk"
 	"strings"
 	"testing"
 )
@@ -14,7 +14,7 @@ func TestPDFRenders(t *testing.T) {
 	ctx := context.Background()
 	setPage(t, page, `<h1>Invoice</h1><p>Total: 42</p>`)
 
-	pdf, err := page.PDF(ctx, &stagehand.PagePDFOptions{Format: ptr("A4")})
+	pdf, err := page.PDF(ctx, &openwebhands.PagePDFOptions{Format: ptr("A4")})
 	if err != nil {
 		t.Fatalf("pdf: %v", err)
 	}
@@ -30,14 +30,14 @@ func TestSetViewportSize(t *testing.T) {
 	_, page := live(t)
 	ctx := context.Background()
 
-	if err := page.SetViewportSize(ctx, stagehand.PageViewportSize{Width: 400, Height: 800}); err != nil {
+	if err := page.SetViewportSize(ctx, openwebhands.PageViewportSize{Width: 400, Height: 800}); err != nil {
 		t.Fatalf("set viewport: %v", err)
 	}
 	if got, _ := page.Evaluate(ctx, "innerWidth"); string(got) != "400" {
 		t.Fatalf("innerWidth = %s; want 400", got)
 	}
 	// Back to something roomy so later tests are not laid out for a phone.
-	if err := page.SetViewportSize(ctx, stagehand.PageViewportSize{Width: 1280, Height: 800}); err != nil {
+	if err := page.SetViewportSize(ctx, openwebhands.PageViewportSize{Width: 1280, Height: 800}); err != nil {
 		t.Fatalf("set viewport back: %v", err)
 	}
 }
@@ -147,7 +147,7 @@ func TestPageScrollAndWaitForFunction(t *testing.T) {
 	if _, err := page.Evaluate(ctx, `(() => { setTimeout(() => { window.__ready = true; }, 200); return "scheduled"; })()`); err != nil {
 		t.Fatalf("schedule: %v", err)
 	}
-	if err := page.WaitForFunction(ctx, "window.__ready === true", &stagehand.PageWaitForFunctionOptions{Timeout: ptr(5000.0)}); err != nil {
+	if err := page.WaitForFunction(ctx, "window.__ready === true", &openwebhands.PageWaitForFunctionOptions{Timeout: ptr(5000.0)}); err != nil {
 		t.Fatalf("wait for function: %v", err)
 	}
 }

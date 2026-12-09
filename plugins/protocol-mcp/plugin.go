@@ -1,13 +1,13 @@
-// Package mcp exposes the Stagehand client as MCP tools.
+// Package mcp exposes the Client client as MCP tools.
 //
-// Stagehand itself has no MCP server, so this adapter is ours — but it adds no
+// Client itself has no MCP server, so this adapter is ours — but it adds no
 // vocabulary of its own. Every tool is a direct call into the SDK, and every
 // result is the SDK's result struct marshalled as-is, so a caller that reads
 // `{data, metadata}` over MCP gets the same JSON it would get from Go:
 //
-//	act        → Stagehand.Act          → ActResult
-//	observe    → Stagehand.Observe      → ObserveResult
-//	extract    → Stagehand.Extract      → ExtractResult
+//	act        → Client.Act          → ActResult
+//	observe    → Client.Observe      → ObserveResult
+//	extract    → Client.Extract      → ExtractResult
 //	goto       → Page.Goto              → {url, status, status_text}
 //	locator    → PageLocator.*          → {ok, result}
 //	screenshot → Page.Screenshot        → image
@@ -22,12 +22,12 @@ import (
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	"openwebhands/contracts"
 	"openwebhands/kernel"
-	stagehand "openwebhands/sdk"
+	"openwebhands/sdk"
 )
 
 // Server is the MCP transport plugin.
 type Server struct {
-	client    *stagehand.Stagehand
+	client    *openwebhands.Client
 	snapshots *snapshots
 	// allowCode is the policy for the one capability that can do more than the
 	// page offers: running a script. The simple actions are always allowed; this
@@ -43,7 +43,7 @@ type Option func(*Server)
 func WithAllowCode(allow bool) Option { return func(s *Server) { s.allowCode = allow } }
 
 // New builds the adapter over a created client.
-func New(client *stagehand.Stagehand, options ...Option) *Server {
+func New(client *openwebhands.Client, options ...Option) *Server {
 	s := &Server{client: client, snapshots: newSnapshots()}
 	for _, option := range options {
 		if option != nil {
@@ -81,7 +81,7 @@ func (s *Server) Build() *mcpsdk.Server { return s.build() }
 
 func (s *Server) build() *mcpsdk.Server {
 	srv := mcpsdk.NewServer(
-		&mcpsdk.Implementation{Name: contracts.ProductName, Version: stagehand.Version},
+		&mcpsdk.Implementation{Name: contracts.ProductName, Version: openwebhands.Version},
 		// The instructions travel in the handshake, so a local agent knows the
 		// order to call the three tools in without anyone pasting a prompt.
 		&mcpsdk.ServerOptions{Instructions: AgentInstructions},
@@ -182,12 +182,12 @@ func strings_(m map[string]any, k string) []string {
 	return out
 }
 
-func variables(m map[string]any) stagehand.Variables {
+func variables(m map[string]any) openwebhands.Variables {
 	raw, ok := m["variables"].(map[string]any)
 	if !ok || len(raw) == 0 {
 		return nil
 	}
-	out := make(stagehand.Variables, len(raw))
+	out := make(openwebhands.Variables, len(raw))
 	for k, v := range raw {
 		out[k] = v
 	}
@@ -208,19 +208,19 @@ func optionalFloat(m map[string]any, k string) *float64 {
 	return nil
 }
 
-func action(m map[string]any) (stagehand.Action, bool) {
+func action(m map[string]any) (openwebhands.Action, bool) {
 	raw, ok := m["action"].(map[string]any)
 	if !ok || len(raw) == 0 {
-		return stagehand.Action{}, false
+		return openwebhands.Action{}, false
 	}
-	a := stagehand.Action{
+	a := openwebhands.Action{
 		Selector:    str(raw, "selector"),
 		Description: str(raw, "description"),
 		Method:      str(raw, "method"),
 		Arguments:   strings_(raw, "arguments"),
 	}
 	if a.Selector == "" {
-		return stagehand.Action{}, false
+		return openwebhands.Action{}, false
 	}
 	return a, true
 }
@@ -240,7 +240,7 @@ func (s *Server) handleScreenshot(ctx context.Context, req *mcpsdk.CallToolReque
 		return nil, err
 	}
 	full := boolean(m, "full_page", false)
-	png, err := page.Screenshot(ctx, &stagehand.ScreenshotOptions{FullPage: &full})
+	png, err := page.Screenshot(ctx, &openwebhands.ScreenshotOptions{FullPage: &full})
 	if err != nil {
 		return nil, err
 	}
@@ -251,7 +251,7 @@ func (s *Server) handleScreenshot(ctx context.Context, req *mcpsdk.CallToolReque
 	}}, nil
 }
 
-func (s *Server) pageReport(ctx context.Context, page *stagehand.Page) (*mcpsdk.CallToolResult, error) {
+func (s *Server) pageReport(ctx context.Context, page *openwebhands.Page) (*mcpsdk.CallToolResult, error) {
 	url, err := page.URL(ctx)
 	if err != nil {
 		return nil, err
@@ -263,7 +263,7 @@ func (s *Server) pageReport(ctx context.Context, page *stagehand.Page) (*mcpsdk.
 	return jsonResult(map[string]any{"url": url, "title": title, "page_id": page.PageID()})
 }
 
-func (s *Server) activePage(ctx context.Context) (*stagehand.Page, error) {
+func (s *Server) activePage(ctx context.Context) (*openwebhands.Page, error) {
 	bctx, err := s.client.Browser().Context()
 	if err != nil {
 		return nil, err

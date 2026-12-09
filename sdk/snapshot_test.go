@@ -1,10 +1,10 @@
-package stagehand_test
+package openwebhands_test
 
 import (
 	"context"
 	"net/http"
 	"net/http/httptest"
-	stagehand "openwebhands/sdk"
+	"openwebhands/sdk"
 	"strings"
 	"testing"
 	"time"
@@ -36,7 +36,7 @@ func TestSnapshotSeesIntoIframes(t *testing.T) {
 	if err != nil {
 		t.Fatalf("observe: %v", err)
 	}
-	var coupon, pay *stagehand.Action
+	var coupon, pay *openwebhands.Action
 	for i, a := range observed.Data {
 		switch {
 		case strings.Contains(a.Description, "Apply coupon"):
@@ -106,7 +106,7 @@ func TestSnapshotNestsFrameContent(t *testing.T) {
 	}
 }
 
-func TestSnapshotTreeIsStagehandsTextFormat(t *testing.T) {
+func TestSnapshotTreeIsTheReferenceTextFormat(t *testing.T) {
 	_, page := live(t)
 	ctx := context.Background()
 	setPage(t, page, `<h1>Sign in</h1><input aria-label="Email"><button>Sign in</button>`)
@@ -187,12 +187,12 @@ func TestFormatSnapshotTreeFilters(t *testing.T) {
 		`  [0-4] button: Cancel`,
 	}, "\n")
 
-	byDepth := stagehand.FormatSnapshotTree(tree, stagehand.SnapshotFormatOptions{MaxDepth: 1})
+	byDepth := openwebhands.FormatSnapshotTree(tree, openwebhands.SnapshotFormatOptions{MaxDepth: 1})
 	if strings.Contains(byDepth, "Pay now") || !strings.Contains(byDepth, "region: Payment") {
 		t.Fatalf("maxDepth 1 kept the wrong lines:\n%s", byDepth)
 	}
 
-	filtered := stagehand.FormatSnapshotTree(tree, stagehand.SnapshotFormatOptions{MaxDepth: -1, Filter: "pay now"})
+	filtered := openwebhands.FormatSnapshotTree(tree, openwebhands.SnapshotFormatOptions{MaxDepth: -1, Filter: "pay now"})
 	if !strings.Contains(filtered, "button: Pay now") || !strings.Contains(filtered, "region: Payment") {
 		t.Fatalf("filter dropped the match or its ancestor:\n%s", filtered)
 	}
@@ -200,12 +200,12 @@ func TestFormatSnapshotTreeFilters(t *testing.T) {
 		t.Fatalf("filter kept an unrelated line:\n%s", filtered)
 	}
 
-	regexed := stagehand.FormatSnapshotTree(tree, stagehand.SnapshotFormatOptions{MaxDepth: -1, Filter: "/Cancel/"})
+	regexed := openwebhands.FormatSnapshotTree(tree, openwebhands.SnapshotFormatOptions{MaxDepth: -1, Filter: "/Cancel/"})
 	if !strings.Contains(regexed, "Cancel") || strings.Contains(regexed, "Pay now") {
 		t.Fatalf("regex filter is wrong:\n%s", regexed)
 	}
 
-	compacted := stagehand.FormatSnapshotTree(tree, stagehand.SnapshotFormatOptions{MaxDepth: -1, Compact: true})
+	compacted := openwebhands.FormatSnapshotTree(tree, openwebhands.SnapshotFormatOptions{MaxDepth: -1, Compact: true})
 	if !strings.Contains(compacted, "[0-3]") {
 		t.Fatalf("compact dropped an actionable line:\n%s", compacted)
 	}

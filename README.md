@@ -33,7 +33,7 @@ import (
 	"fmt"
 	"os"
 
-	stagehand "openwebhands/sdk"
+	"openwebhands/sdk"
 )
 
 type Invoice struct {
@@ -50,13 +50,13 @@ func main() {
 	ctx := context.Background()
 
 	// Cookies persist in ./browser-data, so the next run starts already signed in
-	browser, _ := stagehand.LaunchLocalBrowser(ctx, &stagehand.LocalBrowserLaunchOptions{
+	browser, _ := openwebhands.LaunchLocalBrowser(ctx, &openwebhands.LocalBrowserLaunchOptions{
 		Headless:    true,
 		UserDataDir: "./browser-data",
 	})
 	defer browser.Close(ctx)
 
-	client, _ := stagehand.Create(ctx, stagehand.CreateOptions{Browser: browser})
+	client, _ := openwebhands.Create(ctx, openwebhands.CreateOptions{Browser: browser})
 	defer client.Close(ctx)
 
 	context, _ := browser.Context()
@@ -73,11 +73,11 @@ func main() {
 	page.Locator(password.Data[0].Selector).Fill(ctx, os.Getenv("APP_PASSWORD"), nil)
 
 	// act takes a sentence and answers from the page
-	client.Act(ctx, stagehand.ActInstruction("click the sign in button"), nil)
-	client.Act(ctx, stagehand.ActInstruction("open the billing page"), nil)
+	client.Act(ctx, openwebhands.ActInstruction("click the sign in button"), nil)
+	client.Act(ctx, openwebhands.ActInstruction("open the billing page"), nil)
 
 	// extract fills a schema from what the page says
-	extracted, _ := stagehand.Extract[Invoices](ctx, client, "extract every invoice in the table", nil)
+	extracted, _ := openwebhands.Extract[Invoices](ctx, client, "extract every invoice in the table", nil)
 	fmt.Println(extracted.Data.Invoices)
 }
 ```
@@ -279,17 +279,17 @@ and to see into the places a page hides its controls.
 
 ```go
 page.GetByText("Sign in", nil).Click(ctx, nil)             // by the words on it
-page.GetByRole("button", &stagehand.GetByRoleOptions{Name: "Pay invoice"}).Click(ctx, nil)
+page.GetByRole("button", &openwebhands.GetByRoleOptions{Name: "Pay invoice"}).Click(ctx, nil)
 
 // Narrow the way a person does: the button in the card that says Billing.
-page.Locator(".card").Filter(&stagehand.LocatorFilterOptions{HasText: "Billing"}).
+page.Locator(".card").Filter(&openwebhands.LocatorFilterOptions{HasText: "Billing"}).
     Locator("button").First().Click(ctx, nil)
 
 page.Scroll(ctx, 0, 600)                                   // read further down
-page.SetViewportSize(ctx, stagehand.PageViewportSize{Width: 390, Height: 844})
+page.SetViewportSize(ctx, openwebhands.PageViewportSize{Width: 390, Height: 844})
 page.DragAndDrop(ctx, "#card-3", "#done")                  // press, move, release
 format := "A4"
-pdf, _ := page.PDF(ctx, &stagehand.PagePDFOptions{Format: &format})
+pdf, _ := page.PDF(ctx, &openwebhands.PagePDFOptions{Format: &format})
 ```
 
 A snapshot includes controls inside iframes — cross-origin ones included — and

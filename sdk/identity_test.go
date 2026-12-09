@@ -1,10 +1,10 @@
-package stagehand_test
+package openwebhands_test
 
 import (
 	"context"
 	"net/http"
 	"net/http/httptest"
-	stagehand "openwebhands/sdk"
+	"openwebhands/sdk"
 	"strings"
 	"testing"
 )
@@ -13,10 +13,10 @@ func TestBrowserAccessors(t *testing.T) {
 	client, page := live(t)
 	browser := client.Browser()
 
-	if got := browser.Provider(); got != stagehand.BrowserProviderLocal {
+	if got := browser.Provider(); got != openwebhands.BrowserProviderLocal {
 		t.Errorf("provider = %q; want local", got)
 	}
-	if got := browser.Origin(); got != stagehand.BrowserOriginLaunched {
+	if got := browser.Origin(); got != openwebhands.BrowserOriginLaunched {
 		t.Errorf("origin = %q; want launched", got)
 	}
 	if got := browser.SessionID(); got != "" {

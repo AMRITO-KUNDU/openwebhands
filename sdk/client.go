@@ -1,18 +1,20 @@
-// Package stagehand is a browser for agents, with Stagehand's surface and
-// Stagehand's responses.
+// Package openwebhands is a browser for agents, in one process and one binary.
 //
-// The API is the one in github.com/browserbase/stagehand/packages/sdk-go:
-// LaunchLocalBrowser, Create, Browser.Context().Pages(), Page.Goto,
-// Page.Locator, Act, Observe, Extract, Close — and the results are the same
-// structs with the same JSON, {data, metadata} included.
+// It is a client for a browser an agent drives: LaunchLocalBrowser starts Chrome,
+// Create wraps it, and from there a page is read with Snapshot, acted on with a
+// locator or an id, and answered with Act, Observe and Extract.
 //
-// One thing is not Stagehand's, and it is stated in every file that matters:
-// there is no model in this process. Stagehand sends the page and the
-// instruction to an LLM; here the caller is already an agent, so Act and Observe
-// match deterministically against the words the page itself uses, and Extract
-// fills what the page shows and omits the rest. ModelConfig is carried for
-// compatibility and never read.
-package stagehand
+// The API follows the Stagehand Go SDK — LaunchLocalBrowser, Create,
+// Browser.Context().Pages(), Page.Goto, Page.Locator, Act, Observe, Extract,
+// Close — and the results are the same structs with the same JSON, {data,
+// metadata} included, so a caller ported from it reads identical output.
+//
+// One thing is ours and it is the point: there is no model in this process. The
+// caller is already an agent, so Act and Observe match deterministically against
+// the words the page itself uses, and Extract reads the page rather than asking
+// about it. An instruction that cannot be matched fails with ErrNoMatch and says
+// what it could not find.
+package openwebhands
 
 import (
 	"context"
@@ -36,8 +38,8 @@ var Version = "0.42.0"
 // browser broke".
 var ErrNoMatch = errors.New("no matching element")
 
-// Stagehand is the client that acts on a Browser.
-type Stagehand struct {
+// Client is the client that acts on a Browser.
+type Client struct {
 	browser *Browser
 	timeout time.Duration
 
@@ -46,7 +48,7 @@ type Stagehand struct {
 }
 
 // Create connects a client to a browser.
-func Create(ctx context.Context, options CreateOptions) (*Stagehand, error) {
+func Create(ctx context.Context, options CreateOptions) (*Client, error) {
 	if options.Browser == nil {
 		return nil, errors.New("CreateOptions.Browser is required: call LaunchLocalBrowser first")
 	}
@@ -57,30 +59,30 @@ func Create(ctx context.Context, options CreateOptions) (*Stagehand, error) {
 	if options.DOMSettleTimeoutMs != nil && *options.DOMSettleTimeoutMs > 0 {
 		timeout = time.Duration(*options.DOMSettleTimeoutMs) * time.Millisecond
 	}
-	return &Stagehand{browser: options.Browser, timeout: timeout}, nil
+	return &Client{browser: options.Browser, timeout: timeout}, nil
 }
 
 // Browser is the browser this client drives.
-func (s *Stagehand) Browser() *Browser { return s.browser }
+func (s *Client) Browser() *Browser { return s.browser }
 
 // Initialized reports whether the client is usable.
-func (s *Stagehand) Initialized() bool {
+func (s *Client) Initialized() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.browser != nil && !s.closed
 }
 
-// Metrics is the session's token accounting, in Stagehand's field names.
+// Metrics is the session's token accounting, in Client's field names.
 //
 // Every value is zero because nothing in this process calls a model. The method
 // exists so a caller that reports metrics keeps compiling and reports honestly.
-func (s *Stagehand) Metrics(ctx context.Context) (StagehandMetrics, error) {
-	return StagehandMetrics{}, nil
+func (s *Client) Metrics(ctx context.Context) (Metrics, error) {
+	return Metrics{}, nil
 }
 
 // Close releases the client. It does not close the browser: that is Browser.Close,
-// which is Stagehand's split too.
-func (s *Stagehand) Close(ctx context.Context) error {
+// which is Client's split too.
+func (s *Client) Close(ctx context.Context) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.closed = true
@@ -89,8 +91,8 @@ func (s *Stagehand) Close(ctx context.Context) error {
 
 // Act performs the action an instruction describes, or runs an Action that
 // Observe returned.
-func (s *Stagehand) Act(ctx context.Context, instruction ActInstructionValue, options *StagehandClientActOptions) (*ActResult, error) {
-	var opts StagehandClientActOptions
+func (s *Client) Act(ctx context.Context, instruction ActInstructionValue, options *ActOptions) (*ActResult, error) {
+	var opts ActOptions
 	if options != nil {
 		opts = *options
 	}
@@ -98,7 +100,7 @@ func (s *Stagehand) Act(ctx context.Context, instruction ActInstructionValue, op
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closed {
-		return nil, errors.New("stagehand is closed")
+		return nil, errors.New("openwebhands is closed")
 	}
 
 	page, err := s.target(ctx, opts.Page)
@@ -134,8 +136,8 @@ func (s *Stagehand) Act(ctx context.Context, instruction ActInstructionValue, op
 
 // Observe lists what can be done to the page, best match first. A nil or empty
 // instruction returns every interactive element.
-func (s *Stagehand) Observe(ctx context.Context, instruction *string, options *StagehandClientObserveOptions) (*ObserveResult, error) {
-	var opts StagehandClientObserveOptions
+func (s *Client) Observe(ctx context.Context, instruction *string, options *ObserveOptions) (*ObserveResult, error) {
+	var opts ObserveOptions
 	if options != nil {
 		opts = *options
 	}
@@ -143,7 +145,7 @@ func (s *Stagehand) Observe(ctx context.Context, instruction *string, options *S
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closed {
-		return nil, errors.New("stagehand is closed")
+		return nil, errors.New("openwebhands is closed")
 	}
 
 	page, err := s.target(ctx, opts.Page)
@@ -175,8 +177,8 @@ func (s *Stagehand) Observe(ctx context.Context, instruction *string, options *S
 // Fields the page answers are returned; fields it does not are omitted rather
 // than invented. If nothing at all matches, it is an error — a result with an
 // empty object would look like a page with no data, which is a different thing.
-func (s *Stagehand) extract(ctx context.Context, instruction string, schema any, options *StagehandClientExtractOptions) (*ExtractResult, error) {
-	var opts StagehandClientExtractOptions
+func (s *Client) extract(ctx context.Context, instruction string, schema any, options *ExtractOptions) (*ExtractResult, error) {
+	var opts ExtractOptions
 	if options != nil {
 		opts = *options
 	}
@@ -184,7 +186,7 @@ func (s *Stagehand) extract(ctx context.Context, instruction string, schema any,
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closed {
-		return nil, errors.New("stagehand is closed")
+		return nil, errors.New("openwebhands is closed")
 	}
 
 	page, err := s.target(ctx, opts.Page)
@@ -218,8 +220,8 @@ func (s *Stagehand) extract(ctx context.Context, instruction string, schema any,
 }
 
 // Extract decodes an extraction into T. The schema is derived from T's JSON
-// tags, which is how Stagehand's Go SDK does it.
-func Extract[T any](ctx context.Context, s *Stagehand, instruction string, options *StagehandClientExtractOptions) (*ExtractResultOf[T], error) {
+// tags, which is how Client's Go SDK does it.
+func Extract[T any](ctx context.Context, s *Client, instruction string, options *ExtractOptions) (*ExtractResultOf[T], error) {
 	result, err := s.extract(ctx, instruction, schemaOf[T](), options)
 	if err != nil {
 		return nil, err
@@ -234,9 +236,9 @@ func Extract[T any](ctx context.Context, s *Stagehand, instruction string, optio
 // ---- internals -------------------------------------------------------------
 
 // target is the page a call applies to: the one it named, or the active page.
-func (s *Stagehand) target(ctx context.Context, page *Page) (*Page, error) {
+func (s *Client) target(ctx context.Context, page *Page) (*Page, error) {
 	if s.browser == nil {
-		return nil, errors.New("stagehand has no browser")
+		return nil, errors.New("openwebhands has no browser")
 	}
 	if page != nil {
 		return page, nil
@@ -244,7 +246,7 @@ func (s *Stagehand) target(ctx context.Context, page *Page) (*Page, error) {
 	return s.browser.activePage(ctx)
 }
 
-func (s *Stagehand) snapshot(ctx context.Context, page *Page, locator *PageLocator, ignore []*PageLocator) (contracts.Snapshot, error) {
+func (s *Client) snapshot(ctx context.Context, page *Page, locator *PageLocator, ignore []*PageLocator) (contracts.Snapshot, error) {
 	opts := contracts.SnapshotOptions{}
 	if locator != nil {
 		opts.Root = locator.selector
@@ -257,7 +259,7 @@ func (s *Stagehand) snapshot(ctx context.Context, page *Page, locator *PageLocat
 	return page.browser.snapshot.Snapshot(ctx, page.tab, opts)
 }
 
-func (s *Stagehand) callContext(ctx context.Context, timeoutMS *float64) (context.Context, context.CancelFunc) {
+func (s *Client) callContext(ctx context.Context, timeoutMS *float64) (context.Context, context.CancelFunc) {
 	d := s.timeout
 	if timeoutMS != nil && *timeoutMS > 0 {
 		d = time.Duration(*timeoutMS) * time.Millisecond
@@ -268,8 +270,8 @@ func (s *Stagehand) callContext(ctx context.Context, timeoutMS *float64) (contex
 	return context.WithTimeout(ctx, d)
 }
 
-// perform runs one action and shapes the result the way Stagehand does.
-func (s *Stagehand) perform(ctx context.Context, page *Page, action Action) (*ActResult, error) {
+// perform runs one action and shapes the result the way Client does.
+func (s *Client) perform(ctx context.Context, page *Page, action Action) (*ActResult, error) {
 	msg, err := page.browser.runner.Run(ctx, page.tab, action)
 	if err != nil {
 		return nil, err

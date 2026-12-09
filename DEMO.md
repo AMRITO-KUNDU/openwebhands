@@ -16,19 +16,19 @@ You should see, in this order:
 LAUNCH — one static binary, no Node, no extension
 GOTO — Page.Goto returns the real response
    status 200 OK · 4 headers · X-Demo: openwebhands
-SNAPSHOT — Page.Snapshot prints Stagehand's tree
+SNAPSHOT — Page.Snapshot prints the reference tree format
    [0-1] heading: Your order
    [0-2] textbox: you@example.com
    [0-3] button: Add to cart
 RUN — act by the id the snapshot printed
    id 0-3 resolves to /html[1]/body[1]/button[1]
    cart is now 1
-OBSERVE — Stagehand.Observe returns Action[]
+OBSERVE — Client.Observe returns Action[]
    { "data": [ … ], "metadata": { "cache": { "status": "DISABLED" }, "usage": {} } }
-ACT — Stagehand.Act takes a sentence
+ACT — Client.Act takes a sentence
 CODE — a script, for what a sequence of clicks cannot express
    { "rows": 3, "total": 51 }
-EXTRACT — Stagehand.Extract reads a schema off the page
+EXTRACT — Extract[T] reads a schema off the page
 PDF — Page.PDF, because a browser is more than clicks
 done — every step above ran against a real browser on this machine.
 ```

@@ -7,7 +7,7 @@ import (
 	"os/exec"
 
 	"openwebhands/contracts"
-	stagehand "openwebhands/sdk"
+	"openwebhands/sdk"
 )
 
 // runDoctor answers one question: will this work on this machine?
@@ -22,7 +22,7 @@ func runDoctor(args []string) {
 
 	cfg := mustLoadConfig(*configPath)
 
-	fmt.Printf("%s %s\n\n", contracts.ProductName, stagehand.Version)
+	fmt.Printf("%s %s\n\n", contracts.ProductName, openwebhands.Version)
 	fmt.Printf("  headless              %t\n", cfg.Headless)
 	fmt.Printf("  executable_path       %s\n", orDefault(cfg.ExecutablePath, "(found on PATH)"))
 	fmt.Printf("  user_data_dir         %s\n", orDefault(cfg.UserDataDir, "(fresh profile)"))
@@ -45,14 +45,14 @@ func runDoctor(args []string) {
 
 	fmt.Println("\nlaunching the browser and driving a page...")
 	ctx := context.Background()
-	browser, err := stagehand.LaunchLocalBrowser(ctx, cfg.launchOptions())
+	browser, err := openwebhands.LaunchLocalBrowser(ctx, cfg.launchOptions())
 	if err != nil {
 		fmt.Printf("  FAILED: %v\n", err)
 		return
 	}
 	defer func() { _ = browser.Close(context.Background()) }()
 
-	client, err := stagehand.Create(ctx, cfg.createOptions(browser))
+	client, err := openwebhands.Create(ctx, cfg.createOptions(browser))
 	if err != nil {
 		fmt.Printf("  FAILED: %v\n", err)
 		return
@@ -97,7 +97,7 @@ func runDoctor(args []string) {
 	}
 
 	instruction := "click the Sign in button"
-	acted, err := client.Act(ctx, stagehand.ActInstruction(instruction), nil)
+	acted, err := client.Act(ctx, openwebhands.ActInstruction(instruction), nil)
 	if err != nil {
 		fmt.Printf("  FAILED to act: %v\n", err)
 		return

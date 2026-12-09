@@ -1,4 +1,4 @@
-package stagehand_test
+package openwebhands_test
 
 import (
 	"context"
@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	stagehand "openwebhands/sdk"
+	"openwebhands/sdk"
 )
 
 // Narrowing a locator, and the two things a person can do that a pointer cannot:
@@ -18,7 +18,7 @@ func TestChainedLocatorNarrowsToTheRightCard(t *testing.T) {
 	setPage(t, page, `<div class="card">Billing <button onclick="window.__hit='billing'">Pay</button></div>`+
 		`<div class="card">Shipping <button onclick="window.__hit='shipping'">Pay</button></div>`)
 
-	err := page.Locator(".card").Filter(&stagehand.LocatorFilterOptions{HasText: "Billing"}).
+	err := page.Locator(".card").Filter(&openwebhands.LocatorFilterOptions{HasText: "Billing"}).
 		Locator("button").Click(ctx, nil)
 	if err != nil {
 		t.Fatalf("chained click: %v", err)
@@ -34,7 +34,7 @@ func TestFilterHasNotTextAndNth(t *testing.T) {
 	setPage(t, page, `<div class="card">Billing</div><div class="card">Billing archived</div>`+
 		`<button onclick="window.__hit='first'">Go</button><button onclick="window.__hit='second'">Go</button>`)
 
-	kept, err := page.Locator(".card").Filter(&stagehand.LocatorFilterOptions{HasText: "Billing", HasNotText: "archived"}).Count(ctx)
+	kept, err := page.Locator(".card").Filter(&openwebhands.LocatorFilterOptions{HasText: "Billing", HasNotText: "archived"}).Count(ctx)
 	if err != nil || kept != 1 {
 		t.Fatalf("filter kept %d cards, err=%v; want 1", kept, err)
 	}
@@ -76,7 +76,7 @@ func TestGetByRoleStateFilters(t *testing.T) {
 	setPage(t, page, `<label><input type="checkbox" id="agree"> I agree</label><h2>Terms</h2>`)
 
 	// Absent checked state does not match true, so this must fail before the tick.
-	before := page.GetByRole("checkbox", &stagehand.GetByRoleOptions{Name: "I agree", Checked: ptr(true)})
+	before := page.GetByRole("checkbox", &openwebhands.GetByRoleOptions{Name: "I agree", Checked: ptr(true)})
 	if err := before.Click(ctx, nil); err == nil {
 		t.Fatal("an unchecked box matched Checked=true")
 	}
@@ -84,16 +84,16 @@ func TestGetByRoleStateFilters(t *testing.T) {
 	if err := page.Locator("#agree").Check(ctx, nil); err != nil {
 		t.Fatalf("check: %v", err)
 	}
-	after := page.GetByRole("checkbox", &stagehand.GetByRoleOptions{Name: "I agree", Checked: ptr(true)})
+	after := page.GetByRole("checkbox", &openwebhands.GetByRoleOptions{Name: "I agree", Checked: ptr(true)})
 	if err := after.Click(ctx, nil); err != nil {
 		t.Fatalf("checked filter did not match a checked box: %v", err)
 	}
 
-	level := page.GetByRole("heading", &stagehand.GetByRoleOptions{Name: "Terms", Level: ptr(2)})
+	level := page.GetByRole("heading", &openwebhands.GetByRoleOptions{Name: "Terms", Level: ptr(2)})
 	if err := level.Highlight(ctx); err != nil {
 		t.Fatalf("level filter did not match the h2: %v", err)
 	}
-	wrongLevel := page.GetByRole("heading", &stagehand.GetByRoleOptions{Name: "Terms", Level: ptr(3)})
+	wrongLevel := page.GetByRole("heading", &openwebhands.GetByRoleOptions{Name: "Terms", Level: ptr(3)})
 	if err := wrongLevel.Highlight(ctx); err == nil {
 		t.Fatal("level 3 matched an h2")
 	}
@@ -118,7 +118,7 @@ func TestExperimentalBatchRunsTheCallback(t *testing.T) {
 	ctx := context.Background()
 	setPage(t, page, `<h1>Batch</h1><button onclick="window.__batched=true">Go</button>`)
 
-	out, err := client.ExperimentalBatch(ctx, map[string]any{"label": "Go"}, func(ctx context.Context, batch *stagehand.BatchContext) (any, error) {
+	out, err := client.ExperimentalBatch(ctx, map[string]any{"label": "Go"}, func(ctx context.Context, batch *openwebhands.BatchContext) (any, error) {
 		heading, err := batch.Page.Locator("h1").Text(ctx)
 		if err != nil {
 			return nil, err
@@ -149,7 +149,7 @@ func TestOnToolsAddedStopsAfterUnsubscribe(t *testing.T) {
 	ctx := context.Background()
 	setPage(t, page, `<p>quiet</p>`)
 
-	sub, err := page.OnToolsAdded(ctx, func(tools []stagehand.WebMCPTool) {})
+	sub, err := page.OnToolsAdded(ctx, func(tools []openwebhands.WebMCPTool) {})
 	if err != nil {
 		t.Fatalf("subscribe: %v", err)
 	}

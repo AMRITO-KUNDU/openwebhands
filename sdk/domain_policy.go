@@ -1,4 +1,4 @@
-package stagehand
+package openwebhands
 
 // Where the browser is allowed to go. A policy is checked before a navigation
 // leaves and again after it, because a redirect lands somewhere nobody named.

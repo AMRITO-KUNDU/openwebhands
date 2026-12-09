@@ -1,4 +1,4 @@
-// Command demo drives a real browser through the Stagehand surface, printing each
+// Command demo drives a real browser through the Client surface, printing each
 // step so it can be read out loud.
 //
 //	go run ./apps/demo            # headless, the default
@@ -19,7 +19,7 @@ import (
 	"strings"
 	"time"
 
-	stagehand "openwebhands/sdk"
+	"openwebhands/sdk"
 )
 
 func main() {
@@ -38,13 +38,13 @@ func main() {
 	defer server.Close()
 
 	step("launch", "one static binary, no Node, no extension")
-	browser, err := stagehand.LaunchLocalBrowser(ctx, &stagehand.LocalBrowserLaunchOptions{
+	browser, err := openwebhands.LaunchLocalBrowser(ctx, &openwebhands.LocalBrowserLaunchOptions{
 		Headless: !*show,
 	})
 	must(err)
 	defer func() { _ = browser.Close(context.Background()) }()
 
-	client, err := stagehand.Create(ctx, stagehand.CreateOptions{Browser: browser})
+	client, err := openwebhands.Create(ctx, openwebhands.CreateOptions{Browser: browser})
 	must(err)
 	defer func() { _ = client.Close(context.Background()) }()
 
@@ -62,7 +62,7 @@ func main() {
 			response.Status(), response.StatusText(), len(response.Headers()), response.Headers()["X-Demo"])
 	}
 
-	step("snapshot", "Page.Snapshot prints Stagehand's tree")
+	step("snapshot", "Page.Snapshot prints the reference tree format")
 	tree, err := page.Snapshot(ctx, nil)
 	must(err)
 	fmt.Println(indent(tree.FormattedTree, "   "))
@@ -83,13 +83,13 @@ func main() {
 		fmt.Printf("   cart is now %s\n", clicked)
 	}
 
-	step("observe", "Stagehand.Observe returns Action[]")
+	step("observe", "Client.Observe returns Action[]")
 	observed, err := client.Observe(ctx, nil, nil)
 	must(err)
 	printJSON(observed)
 
-	step("act", "Stagehand.Act takes a sentence")
-	result, err := client.Act(ctx, stagehand.ActInstruction("fill the email with demo@example.com"), nil)
+	step("act", "Client.Act takes a sentence")
+	result, err := client.Act(ctx, openwebhands.ActInstruction("fill the email with demo@example.com"), nil)
 	must(err)
 	printJSON(result)
 
@@ -110,16 +110,16 @@ func main() {
 		fmt.Printf("   console: %s\n", line)
 	}
 
-	step("extract", "Stagehand.Extract reads a schema off the page")
+	step("extract", "Extract[T] reads a schema off the page")
 	type Entry struct {
 		Email string `json:"Email"`
 	}
-	extracted, err := stagehand.Extract[Entry](ctx, client, "the email that was entered", nil)
+	extracted, err := openwebhands.Extract[Entry](ctx, client, "the email that was entered", nil)
 	must(err)
 	printJSON(extracted)
 
 	step("pdf", "Page.PDF, because a browser is more than clicks")
-	pdf, err := page.PDF(ctx, &stagehand.PagePDFOptions{})
+	pdf, err := page.PDF(ctx, &openwebhands.PagePDFOptions{})
 	must(err)
 	fmt.Printf("   %d bytes, starts with %q\n", len(pdf), string(pdf[:5]))
 

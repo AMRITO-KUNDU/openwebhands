@@ -1,4 +1,4 @@
-package stagehand
+package openwebhands
 
 import (
 	"encoding/json"
@@ -6,8 +6,8 @@ import (
 )
 
 // The output is the contract, so it is tested as output: the same keys, the same
-// nesting, the same omissions as Stagehand's Go SDK.
-func TestActResultMatchesStagehandShape(t *testing.T) {
+// nesting, the same omissions as Client's Go SDK.
+func TestActResultMatchesTheReferenceShape(t *testing.T) {
 	result := ActResult{
 		Data: ActResultData{
 			Success:           true,
@@ -71,7 +71,7 @@ func TestActionOmitsEmptyFields(t *testing.T) {
 }
 
 func TestMetricsAreZeroWithoutAModel(t *testing.T) {
-	raw, err := json.Marshal(StagehandMetrics{})
+	raw, err := json.Marshal(Metrics{})
 	if err != nil {
 		t.Fatalf("marshal: %v", err)
 	}

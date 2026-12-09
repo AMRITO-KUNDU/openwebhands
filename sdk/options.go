@@ -1,13 +1,13 @@
-package stagehand
+package openwebhands
 
 import "context"
 
-// The option structs are Stagehand's, field for field. Fields this build cannot
+// The option structs are Client's, field for field. Fields this build cannot
 // honour are still declared, so ported code compiles, and LaunchLocalBrowser
 // returns an error naming the ones it cannot implement rather than silently
 // ignoring them.
 
-// IgnoreDefaultArgs selects which of Stagehand's default Chrome arguments to omit.
+// IgnoreDefaultArgs selects which of Client's default Chrome arguments to omit.
 type IgnoreDefaultArgs struct {
 	All  bool
 	Args []string
@@ -53,11 +53,11 @@ type LocalBrowserLaunchOptions struct {
 // nothing in this build calls it, because nothing here runs inference.
 type LLMGenerateFunc func(context.Context, any) (any, error)
 
-// CreateOptions configures Stagehand over a factory-created Browser handle.
+// CreateOptions configures Client over a factory-created Browser handle.
 type CreateOptions struct {
 	Browser *Browser
 
-	// APIKey, APIURL and Model are Stagehand's model wiring. They are carried
+	// APIKey, APIURL and Model are Client's model wiring. They are carried
 	// through untouched and never read: this process has no model provider, and
 	// act/observe/extract answer deterministically from the page.
 	APIKey *string
@@ -71,8 +71,8 @@ type CreateOptions struct {
 	SystemPrompt       *string
 }
 
-// StagehandClientActOptions configures one Act call.
-type StagehandClientActOptions struct {
+// ActOptions configures one Act call.
+type ActOptions struct {
 	Page           *Page
 	Cache          *Caching
 	Model          *ModelConfig
@@ -82,8 +82,8 @@ type StagehandClientActOptions struct {
 	IgnoreLocators []*PageLocator
 }
 
-// StagehandClientObserveOptions configures one Observe call.
-type StagehandClientObserveOptions struct {
+// ObserveOptions configures one Observe call.
+type ObserveOptions struct {
 	Page           *Page
 	Cache          *Caching
 	Model          *ModelConfig
@@ -93,8 +93,8 @@ type StagehandClientObserveOptions struct {
 	IgnoreLocators []*PageLocator
 }
 
-// StagehandClientExtractOptions configures one Extract call.
-type StagehandClientExtractOptions struct {
+// ExtractOptions configures one Extract call.
+type ExtractOptions struct {
 	Page           *Page
 	Cache          *Caching
 	Model          *ModelConfig

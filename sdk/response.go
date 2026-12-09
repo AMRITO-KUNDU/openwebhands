@@ -1,4 +1,4 @@
-package stagehand
+package openwebhands
 
 import (
 	"context"
@@ -13,7 +13,7 @@ import (
 
 // Response is the main-document network response of a navigation.
 //
-// Stagehand returns nil when a navigation produced no main-document response, and
+// Client returns nil when a navigation produced no main-document response, and
 // so does this. Unlike the first version of this file, the body and the headers
 // are real: the driver keeps the response the page received, so Body() asks
 // Chrome for exactly the bytes that arrived, not for the rendered DOM.
@@ -56,7 +56,7 @@ func (r *Response) MimeType() string { return r.info.MimeType }
 // Headers is a copy of the response headers.
 func (r *Response) Headers() map[string]string { return copyHeaders(r.info.Headers) }
 
-// AllHeaders is Headers, named the way Stagehand names it.
+// AllHeaders is Headers, named the way Client names it.
 func (r *Response) AllHeaders(ctx context.Context) (map[string]string, error) {
 	return copyHeaders(r.info.Headers), nil
 }

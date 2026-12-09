@@ -1,8 +1,8 @@
-package stagehand_test
+package openwebhands_test
 
 import (
 	"context"
-	stagehand "openwebhands/sdk"
+	"openwebhands/sdk"
 	"testing"
 )
 
@@ -17,7 +17,7 @@ func TestCookies(t *testing.T) {
 	if err := bctx.ClearCookies(ctx); err != nil {
 		t.Fatalf("clear: %v", err)
 	}
-	if err := bctx.AddCookies(ctx, []stagehand.Cookie{
+	if err := bctx.AddCookies(ctx, []openwebhands.Cookie{
 		{Name: "session", Value: "abc", Domain: "127.0.0.1", Path: "/"},
 	}); err != nil {
 		t.Fatalf("add: %v", err)

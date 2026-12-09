@@ -1,4 +1,4 @@
-package stagehand
+package openwebhands
 
 import (
 	"context"
@@ -7,7 +7,7 @@ import (
 )
 
 // BrowserContext is the browser's one context: the pages, and which of them is
-// active. It is Playwright's shape, which is what Stagehand v4 exposes.
+// active. It is Playwright's shape, which is what Client v4 exposes.
 type BrowserContext struct {
 	browser *Browser
 }
@@ -39,7 +39,7 @@ func (c *BrowserContext) NewPage(ctx context.Context) (*Page, error) {
 	return c.browser.newPage(ctx)
 }
 
-// ActivePage returns the page a Stagehand call targets by default.
+// ActivePage returns the page a Client call targets by default.
 func (c *BrowserContext) ActivePage(ctx context.Context) (*Page, error) {
 	if c == nil || c.browser == nil {
 		return nil, errors.New("nil browser context")

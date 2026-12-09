@@ -1,4 +1,4 @@
-package stagehand
+package openwebhands
 
 // The context a page belongs to: its pages, its cookies, and the two things that
 // are shared by every page on it — the clipboard and the domain policy.

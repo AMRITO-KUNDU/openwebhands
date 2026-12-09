@@ -9,7 +9,7 @@ import (
 
 	"openwebhands/contracts"
 	mcp "openwebhands/plugins/protocol-mcp"
-	stagehand "openwebhands/sdk"
+	"openwebhands/sdk"
 )
 
 // The binary does four things: serve MCP, write a config, diagnose a machine,
@@ -29,7 +29,7 @@ func main() {
 			fmt.Println(mcp.AgentInstructions)
 			return
 		case "version", "--version", "-v":
-			fmt.Printf("%s %s\n", contracts.ProductName, stagehand.Version)
+			fmt.Printf("%s %s\n", contracts.ProductName, openwebhands.Version)
 			return
 		case "help", "-h", "--help":
 			printHelp()
@@ -54,19 +54,19 @@ func runMCP(args []string) {
 	cfg := mustLoadConfig(*configPath)
 	ctx := context.Background()
 
-	browser, err := stagehand.LaunchLocalBrowser(ctx, cfg.launchOptions())
+	browser, err := openwebhands.LaunchLocalBrowser(ctx, cfg.launchOptions())
 	if err != nil {
 		log.Fatalf("start: %v", err)
 	}
 	defer func() { _ = browser.Close(context.Background()) }()
 
-	client, err := stagehand.Create(ctx, cfg.createOptions(browser))
+	client, err := openwebhands.Create(ctx, cfg.createOptions(browser))
 	if err != nil {
 		log.Fatalf("start: %v", err)
 	}
 	defer func() { _ = client.Close(context.Background()) }()
 
-	log.Printf("%s %s — mcp over stdio (code mode: %t)", contracts.ProductName, stagehand.Version, cfg.AllowCode)
+	log.Printf("%s %s — mcp over stdio (code mode: %t)", contracts.ProductName, openwebhands.Version, cfg.AllowCode)
 	if err := mcp.New(client, mcp.WithAllowCode(cfg.AllowCode)).Start(ctx); err != nil {
 		log.Fatalf("mcp: %v", err)
 	}
