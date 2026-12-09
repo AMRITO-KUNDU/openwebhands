@@ -2,6 +2,7 @@ go 1.25.5
 
 use (
 	./apps/cli
+	./apps/demo
 	./contracts
 	./kernel
 	./plugins/actions

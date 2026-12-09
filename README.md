@@ -155,6 +155,17 @@ Where a feature is missing it fails loudly: the cloud factories do not exist,
 `DeviceScaleFactor`, `DownloadsPath`, `AcceptDownloads`, `IgnoreDefaultArgs` and
 `PreserveUserDataDir` are refused at launch with their names in the message.
 
+## See it run
+
+```bash
+go run ./apps/demo          # a real browser, a page it serves itself, every step printed
+```
+
+[DEMO.md](DEMO.md) has the two-minute version, the parity table and what to check
+before presenting. `./openwebhands mcp -surface facade` presents exactly Stagehand's
+three tools (`run`, `snapshot`, `screenshot`) if you want the facade and nothing
+else.
+
 ## Two ways to act: the small one by default, a script when the job needs it
 
 Clicking by id is the default because it is small, reviewable, and cannot do

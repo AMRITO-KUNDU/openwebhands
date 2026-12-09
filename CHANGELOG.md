@@ -9,6 +9,34 @@ versions until 1.0.
 
 ## [Unreleased]
 
+## [0.39.0] - 2026-12-09
+
+Demo readiness: one command that proves the thing works, and their three-tool
+surface on request.
+
+### Added
+
+- **`apps/demo`** — `go run ./apps/demo` launches a real browser, serves its own
+  page, and walks the surface step by step: goto with the real response, the
+  snapshot tree, acting by a snapshot id, `Observe`'s `Action[]`, `Act` from a
+  sentence, code mode totalling a column, `Extract`, and a PDF. No account, no key,
+  no network. `-show` opens the window.
+- **`-surface facade`** on `mcp` — presents exactly Stagehand's three tools (`run`,
+  `snapshot`, `screenshot`) and nothing else, so a caller written against their
+  facade sees the tool list it expects. `-surface full` (the default) keeps the
+  rest.
+- **`DEMO.md`** — the two-minute script, the parity table, the three questions to
+  expect, and what to check if the browser will not start.
+
+### Fixed
+
+- **"filld"**. Action messages were built by concatenating "ed", so a fill read
+  `Successfully filld "x" into textbox`. There is now a past-tense table, because a
+  message an agent quotes back to a person is worth getting right.
+- **A table's snapshot name was every cell it contained.** `[0-4] table: Item Price
+  Hosting 12 …` is the page, not a label; a table is now named by its caption, or
+  nothing.
+
 ## [0.38.0] - 2026-12-06
 
 The small surface by default, and a script for the work a sequence of clicks

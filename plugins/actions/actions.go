@@ -74,7 +74,7 @@ func (r *Runner) Run(ctx context.Context, tab contracts.Tab, a contracts.Action)
 		if err := tab.Act(ctx, a.Selector, func(el contracts.Actable) error { return el.Input(ctx, text) }); err != nil {
 			return "", fmt.Errorf("%s %s: %w", method, what, err)
 		}
-		return fmt.Sprintf("%sd %q into %s", method, text, what), nil
+		return fmt.Sprintf("%s %q into %s", pastTense(method), text, what), nil
 
 	case "select":
 		if len(a.Arguments) == 0 {
@@ -186,4 +186,41 @@ func (r *Runner) Run(ctx context.Context, tab contracts.Tab, a contracts.Action)
 	}
 
 	return "", fmt.Errorf("unsupported method %q (try click, fill, type, select, press, hover, drag, check, upload, scroll, goto or eval)", method)
+}
+
+// pastTense is the verb as a person would say it afterwards. "filld" is what
+// string concatenation gets you, and a message an agent quotes back to a user is
+// worth getting right.
+func pastTense(verb string) string {
+	switch verb {
+	case "click", "send_click":
+		return "clicked"
+	case "fill":
+		return "filled"
+	case "type":
+		return "typed"
+	case "select":
+		return "selected"
+	case "press":
+		return "pressed"
+	case "hover":
+		return "hovered"
+	case "check":
+		return "checked"
+	case "uncheck":
+		return "unchecked"
+	case "upload":
+		return "uploaded"
+	case "scroll":
+		return "scrolled"
+	case "drag":
+		return "dragged"
+	case "goto", "navigate":
+		return "navigated to"
+	case "eval":
+		return "evaluated"
+	case "":
+		return "acted on"
+	}
+	return verb + "ed"
 }

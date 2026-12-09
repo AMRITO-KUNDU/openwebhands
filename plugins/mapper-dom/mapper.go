@@ -469,6 +469,12 @@ const snapshotJS = `function () {
       const h = el.querySelector("h1,h2,h3,h4,h5,h6,legend,caption");
       return h ? ownText(h, 60) : "";
     }
+    if (role === "table") {
+      // A table's name is its caption, never every cell it contains: the cells are
+      // the page, not the label.
+      const caption = el.querySelector("caption");
+      return caption ? ownText(caption, 60) : "";
+    }
     return labelOf(el).slice(0, 120);
   };
   const treeEls = [];

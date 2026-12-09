@@ -34,7 +34,22 @@ type Server struct {
 	// page offers: running a script. The simple actions are always allowed; this
 	// is the switch for everything else.
 	allowCode bool
+	// surface selects which tools this server presents.
+	surface Surface
 }
+
+// Surface is the set of tools a server presents.
+type Surface string
+
+const (
+	// SurfaceFull is every tool this build has: the snapshot pair, the SDK verbs,
+	// the page and locator tools.
+	SurfaceFull Surface = "full"
+	// SurfaceFacade is Stagehand's own three-tool agent surface — run, snapshot,
+	// screenshot — and nothing else. It exists so a caller written against their
+	// facade sees exactly what it expects, with no extra names in tools/list.
+	SurfaceFacade Surface = "facade"
+)
 
 // Option configures the server.
 type Option func(*Server)
@@ -42,6 +57,15 @@ type Option func(*Server)
 // WithAllowCode decides whether the run tool may execute a script. The default is
 // false, so a caller that says nothing gets the small surface.
 func WithAllowCode(allow bool) Option { return func(s *Server) { s.allowCode = allow } }
+
+// WithSurface picks which tools the server presents.
+func WithSurface(surface Surface) Option {
+	return func(s *Server) {
+		if surface == SurfaceFacade {
+			s.surface = SurfaceFacade
+		}
+	}
+}
 
 // New builds the adapter over a created client.
 func New(client *stagehand.Stagehand, options ...Option) *Server {
@@ -84,6 +108,11 @@ func (s *Server) build() *mcpsdk.Server {
 	srv := mcpsdk.NewServer(&mcpsdk.Implementation{Name: contracts.ProductName, Version: stagehand.Version}, nil)
 	srv.AddTool(snapshotTool(), s.handleSnapshot)
 	srv.AddTool(runTool(), s.handleRun)
+	if s.surface == SurfaceFacade {
+		// Their surface, exactly: three tools, and code mode is the point of it.
+		srv.AddTool(screenshotTool(), s.handleScreenshot)
+		return srv
+	}
 	srv.AddTool(actTool(), s.handleAct)
 	srv.AddTool(observeTool(), s.handleObserve)
 	srv.AddTool(extractTool(), s.handleExtract)

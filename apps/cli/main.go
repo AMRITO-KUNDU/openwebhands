@@ -49,6 +49,7 @@ func main() {
 func runMCP(args []string) {
 	fs := flag.NewFlagSet("mcp", flag.ExitOnError)
 	configPath := fs.String("config", "", "path to config file (default config.yaml if present)")
+	surface := fs.String("surface", "full", "which tools to present: full, or facade for Stagehand's three (run, snapshot, screenshot)")
 	_ = fs.Parse(args)
 
 	cfg := mustLoadConfig(*configPath)
@@ -66,8 +67,17 @@ func runMCP(args []string) {
 	}
 	defer func() { _ = client.Close(context.Background()) }()
 
-	log.Printf("%s %s — mcp over stdio (code mode: %t)", contracts.ProductName, stagehand.Version, cfg.AllowCode)
-	if err := mcp.New(client, mcp.WithAllowCode(cfg.AllowCode)).Start(ctx); err != nil {
+	options := []mcp.Option{mcp.WithAllowCode(cfg.AllowCode)}
+	switch *surface {
+	case "facade":
+		options = append(options, mcp.WithSurface(mcp.SurfaceFacade))
+	case "", "full":
+	default:
+		log.Fatalf("unknown -surface %q (use full or facade)", *surface)
+	}
+
+	log.Printf("%s %s — mcp over stdio (surface: %s, code mode: %t)", contracts.ProductName, stagehand.Version, *surface, cfg.AllowCode)
+	if err := mcp.New(client, options...).Start(ctx); err != nil {
 		log.Fatalf("mcp: %v", err)
 	}
 }
