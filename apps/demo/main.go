@@ -62,7 +62,7 @@ func main() {
 			response.Status(), response.StatusText(), len(response.Headers()), response.Headers()["X-Demo"])
 	}
 
-	step("snapshot", "Page.SnapshotTree prints Stagehand's tree")
+	step("snapshot", "Page.Snapshot prints Stagehand's tree")
 	tree, err := page.Snapshot(ctx, nil)
 	must(err)
 	fmt.Println(indent(tree.FormattedTree, "   "))

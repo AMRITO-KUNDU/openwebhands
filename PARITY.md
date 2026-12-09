@@ -74,6 +74,13 @@ What is left after the removal pass, and why each one is not removable:
   reachable only from the facade, and the MCP plugin is a separate package, so the
   engine needs a door. It is the same capability they ship.
 - **`apps/demo`.** A demo program, not a feature.
+- **Nine locator methods their Go SDK lacks but their product has** — `Locator`
+  (chaining), `Filter`, `Press`, `Check`, `Uncheck`, `Text`, `WaitFor`, `Clear`,
+  `Selector`. Their TypeScript reference documents every one of them (`filter()`,
+  `first()`, `nth()`, `locator()`, `press()`, `check()`); their Go SDK is the port
+  that is behind. Removing ours would make this less like Stagehand, not more, so
+  the rule applied is: a method is extra only when Stagehand has no equivalent in
+  any language.
 
 Removed in this pass: six MCP tools (`act`, `observe`, `extract`, `goto`, `locator`,
 `page`), the `-surface` flag, the `init` verb, the `Stagehand.Extract` method (the
