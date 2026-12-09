@@ -49,21 +49,21 @@ before you present, it takes about forty seconds:
 python3 scripts/mcp-smoke.py ./openwebhands
 ```
 
-## What is identical, and what is not
+## What matches, and what does not
 
 Say this before anyone asks.
 
-| | Identical | Not identical |
+| | Matches | Does not |
 |---|---|---|
-| **Go API** | `LaunchLocalBrowser`, `Create`, `Browser.Context().Pages()`, `Page.Goto/Locator/PDF/Snapshot`, `Act`, `Observe`, `Extract[T]`, `Close` — same names, same option structs | Their SDK also has `LaunchBrowserbase`, batches, clipboard, WebMCP events across frames |
-| **Responses** | `{data, metadata}`, `action_description`, `input_tokens`, `cache.status` — byte-identical to their generated models, asserted in `sdk/models_test.go` | Token counts are zero: no inference runs here |
-| **Snapshot** | `[0-3] button: Add to cart`, two spaces per level, `[selected]`/`[checked]`, plus `xpathMap`/`urlMap` | Theirs includes iframe subtrees inline; ours lists frame controls in `Observe` with `deep:` selectors |
-| **MCP surface** | `run`, `snapshot`, `screenshot` and nothing else; `{completed, url}`; the exact recovery strings ("call snapshot again") | Their `run` code executes in their extension worker; ours runs in the page, and can only navigate as a script's first action |
-| **Model** | — | **There is none.** Stagehand calls an LLM inside `act`/`observe`/`extract`; here the caller is the agent and the answer comes from the page |
+| **Go API** | `LaunchLocalBrowser`, `Create`, `Browser.Context().Pages()`, `Page.Goto/Locator/PDF/Snapshot`, `Act`, `Observe`, `Extract[T]`, `Close` — same names, same option structs | No cloud factory, no batches, no WebMCP change events across frames |
+| **Responses** | `{data, metadata}`, `action_description`, `input_tokens`, `cache.status` — byte-identical to the SDK this follows, asserted in `sdk/models_test.go` | Token counts are zero: no inference runs here |
+| **Snapshot** | `[0-3] button: Add to cart`, two spaces per level, `[selected]`/`[checked]`, plus `xpathMap`/`urlMap`, frame content nested under its `iframe` line | Nested frames hang under the top frame rather than recursively |
+| **MCP surface** | `run`, `snapshot`, `screenshot` and nothing else; `{completed, url}`; the recovery strings an agent already knows | Code mode runs in the page rather than a worker, and can only navigate as a script's first action |
+| **Model** | — | **There is none.** The agent that calls us is the model; every answer comes from the page |
 
 The last row is the whole architecture, and it is worth one sentence on stage:
-*"We kept their surface and their responses; the model stayed where it belongs, in
-the agent that is already talking to us."*
+*"The API is Stagehand-compatible; the model stayed where it belongs, in the agent
+that is already talking to us."*
 
 ## Three questions you will get
 

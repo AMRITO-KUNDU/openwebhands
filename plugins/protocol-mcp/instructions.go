@@ -6,7 +6,7 @@ package mcp
 // else that speaks MCP receives it without the user pasting anything. The three
 // tools are useless to a model that does not know the order to call them in, and
 // the ordering is the whole of this text.
-const AgentInstructions = `Browser tool surface: openwebhands, Stagehand's three tools over a local Chrome.
+const AgentInstructions = `Browser tool surface: openwebhands — three tools over a local Chrome.
 
 You control one persistent browser through exactly three tools:
 

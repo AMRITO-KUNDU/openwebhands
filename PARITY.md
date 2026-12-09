@@ -1,4 +1,8 @@
-# Parity with Stagehand
+# Parity reference
+
+This is a technical reference for the maintainers — the measured diff, so nobody
+has to guess what matches and what does not. It is not the product's voice; the
+README is.
 
 What is identical, what is not, and what "100%" would cost. Measured against
 `browserbase/stagehand` at `v4-go` (their Go SDK) and `main` (v4), not from their
