@@ -2,9 +2,10 @@ package browser
 
 import (
 	"context"
+	"fmt"
+	"openwebhands/contracts"
 
 	"github.com/go-rod/rod/lib/proto"
-	"openwebhands/contracts"
 )
 
 // Downloads and cookies: the two things a page produces that outlive it.
@@ -55,4 +56,29 @@ func (b *CDPBrowser) SetCookies(ctx context.Context, cookies []contracts.Cookie)
 		})
 	}
 	return b.client.SetCookies(params)
+}
+
+func (b *CDPBrowser) ClearCookies(ctx context.Context) error {
+	if err := b.connect(ctx); err != nil {
+		return err
+	}
+	tabs, err := b.Tabs(ctx)
+	if err != nil {
+		return fmt.Errorf("clear cookies: %w", err)
+	}
+	if len(tabs) == 0 {
+		tab, err := b.NewTab(ctx)
+		if err != nil {
+			return fmt.Errorf("clear cookies: open a page: %w", err)
+		}
+		tabs = []contracts.Tab{tab}
+	}
+	tab, ok := tabs[0].(*CDPTab)
+	if !ok {
+		return fmt.Errorf("clear cookies: unsupported tab type %T", tabs[0])
+	}
+	if _, err := tab.CallCDP(ctx, "Network.clearBrowserCookies", map[string]any{}); err != nil {
+		return fmt.Errorf("clear cookies: %w", err)
+	}
+	return nil
 }

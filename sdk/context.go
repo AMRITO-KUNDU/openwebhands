@@ -1,16 +1,18 @@
 package stagehand
 
+// The context a page belongs to: its pages, its cookies, and the two things that
+// are shared by every page on it — the clipboard and the domain policy.
+
 import (
 	"context"
 	"fmt"
-
 	"openwebhands/contracts"
 )
 
-// Cookie is one browser cookie.
 type Cookie = contracts.Cookie
 
 // Cookies lists the browser's cookies.
+
 func (c *BrowserContext) Cookies(ctx context.Context) ([]Cookie, error) {
 	cookies, err := c.browser.inner.GetCookies(ctx)
 	if err != nil {
@@ -20,6 +22,7 @@ func (c *BrowserContext) Cookies(ctx context.Context) ([]Cookie, error) {
 }
 
 // AddCookies applies cookies to the browser.
+
 func (c *BrowserContext) AddCookies(ctx context.Context, cookies []Cookie) error {
 	if len(cookies) == 0 {
 		return nil
@@ -31,6 +34,7 @@ func (c *BrowserContext) AddCookies(ctx context.Context, cookies []Cookie) error
 }
 
 // ClearCookies removes every cookie.
+
 func (c *BrowserContext) ClearCookies(ctx context.Context) error {
 	if err := c.browser.inner.ClearCookies(ctx); err != nil {
 		return fmt.Errorf("clear cookies: %w", err)

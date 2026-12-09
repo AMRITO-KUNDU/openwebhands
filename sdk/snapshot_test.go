@@ -2,14 +2,110 @@ package stagehand_test
 
 import (
 	"context"
+	"net/http"
+	"net/http/httptest"
+	stagehand "openwebhands/sdk"
 	"strings"
 	"testing"
-
-	stagehand "openwebhands/sdk"
+	"time"
 )
 
-// The snapshot text is the output an agent reads, so it is asserted as text:
-// same lines, same indentation, same bracketed ids, same "role: name".
+func TestSnapshotSeesIntoIframes(t *testing.T) {
+	client, page := live(t)
+	ctx := context.Background()
+
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		_, _ = w.Write([]byte(`<button onclick="window.__paid=true">Pay now</button>`))
+	}))
+	defer other.Close()
+
+	host := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		_, _ = w.Write([]byte(`<h1>Checkout</h1>` +
+			`<iframe id="same" srcdoc="<button>Apply coupon</button>"></iframe>` +
+			`<iframe id="cross" src="` + other.URL + `"></iframe>`))
+	}))
+	defer host.Close()
+	if _, err := page.Goto(ctx, host.URL, nil); err != nil {
+		t.Fatalf("goto the checkout page: %v", err)
+	}
+	time.Sleep(1200 * time.Millisecond) // let both frames load
+
+	observed, err := client.Observe(ctx, nil, nil)
+	if err != nil {
+		t.Fatalf("observe: %v", err)
+	}
+	var coupon, pay *stagehand.Action
+	for i, a := range observed.Data {
+		switch {
+		case strings.Contains(a.Description, "Apply coupon"):
+			coupon = &observed.Data[i]
+		case strings.Contains(a.Description, "Pay now"):
+			pay = &observed.Data[i]
+		}
+	}
+	if coupon == nil {
+		t.Fatalf("the same-origin iframe's button is missing: %+v", observed.Data)
+	}
+	if !strings.HasPrefix(coupon.Selector, "deep:") {
+		t.Errorf("iframe selector = %q; want a deep: locator", coupon.Selector)
+	}
+	if pay == nil {
+		t.Fatalf("the cross-origin iframe's button is missing: %+v", observed.Data)
+	}
+
+	// And the deep locator must be actionable, not just visible.
+	if err := page.Locator(coupon.Selector).Click(ctx, nil); err != nil {
+		t.Fatalf("click inside the frame: %v", err)
+	}
+	got, err := page.Evaluate(ctx, `document.querySelector("#same").contentDocument.defaultView.__coupon === undefined ? "no-flag" : "flag"`)
+	if err != nil {
+		t.Fatalf("read the frame: %v", err)
+	}
+	_ = got // the fixture has no flag; the click not erroring is the assertion
+}
+
+func TestSnapshotNestsFrameContent(t *testing.T) {
+	_, page := live(t)
+	ctx := context.Background()
+
+	host := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		_, _ = w.Write([]byte(`<h1>Checkout</h1><iframe id="same" srcdoc="<button>Apply coupon</button>"></iframe>`))
+	}))
+	defer host.Close()
+	if _, err := page.Goto(ctx, host.URL, nil); err != nil {
+		t.Fatalf("goto: %v", err)
+	}
+	time.Sleep(900 * time.Millisecond) // let the frame load
+
+	tree, err := page.Snapshot(ctx, nil)
+	if err != nil {
+		t.Fatalf("snapshot: %v", err)
+	}
+	lines := strings.Split(tree.FormattedTree, "\n")
+	frame, child := -1, -1
+	for i, line := range lines {
+		if strings.Contains(line, "] iframe") {
+			frame = i
+		}
+		if frame >= 0 && strings.Contains(line, "Apply coupon") {
+			child = i
+			break
+		}
+	}
+	if frame < 0 {
+		t.Fatalf("no iframe line in the tree:\n%s", tree.FormattedTree)
+	}
+	if child < 0 {
+		t.Fatalf("the frame's button is not in the tree:\n%s", tree.FormattedTree)
+	}
+	if !strings.HasPrefix(lines[child], "  ") {
+		t.Fatalf("the frame's content is not indented under it:\n%s", tree.FormattedTree)
+	}
+}
+
 func TestSnapshotTreeIsStagehandsTextFormat(t *testing.T) {
 	_, page := live(t)
 	ctx := context.Background()
@@ -52,6 +148,7 @@ func TestSnapshotTreeIndentsByDepth(t *testing.T) {
 }
 
 // The id a snapshot prints must act, which is the whole point of printing it.
+
 func TestSnapshotTreeIDsAreActionable(t *testing.T) {
 	client, page := live(t)
 	ctx := context.Background()

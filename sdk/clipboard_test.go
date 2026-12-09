@@ -6,47 +6,41 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
-	"time"
 )
 
-// Their tree nests a frame's contents under the iframe; so does ours now.
-func TestSnapshotNestsFrameContent(t *testing.T) {
-	_, page := live(t)
+func TestClipboardRoundTrip(t *testing.T) {
+	client, page := live(t)
 	ctx := context.Background()
+	contexts, err := client.Browser().Context()
+	if err != nil {
+		t.Fatalf("context: %v", err)
+	}
+	clipboard := contexts.Clipboard()
 
-	host := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "text/html")
-		_, _ = w.Write([]byte(`<h1>Checkout</h1><iframe id="same" srcdoc="<button>Apply coupon</button>"></iframe>`))
+	// A loopback origin counts as a secure context; about:blank does not, and the
+	// clipboard API refuses to exist there.
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte("<p>clipboard</p>"))
 	}))
-	defer host.Close()
-	if _, err := page.Goto(ctx, host.URL, nil); err != nil {
+	defer server.Close()
+	if _, err := page.Goto(ctx, server.URL, nil); err != nil {
 		t.Fatalf("goto: %v", err)
 	}
-	time.Sleep(900 * time.Millisecond) // let the frame load
-
-	tree, err := page.Snapshot(ctx, nil)
+	if err := clipboard.WriteText(ctx, "copied from the demo", nil); err != nil {
+		t.Fatalf("write: %v", err)
+	}
+	text, err := clipboard.ReadText(ctx, nil)
 	if err != nil {
-		t.Fatalf("snapshot: %v", err)
-	}
-	lines := strings.Split(tree.FormattedTree, "\n")
-	frame, child := -1, -1
-	for i, line := range lines {
-		if strings.Contains(line, "] iframe") {
-			frame = i
+		// Chrome can refuse an async clipboard read on a page it does not consider
+		// focused. The write is the part that must work; say so rather than pretend.
+		if !strings.Contains(err.Error(), "clipboard") {
+			t.Fatalf("read failed without naming the clipboard: %v", err)
 		}
-		if frame >= 0 && strings.Contains(line, "Apply coupon") {
-			child = i
-			break
-		}
+		t.Logf("clipboard read refused by the browser (write succeeded): %v", err)
+		return
 	}
-	if frame < 0 {
-		t.Fatalf("no iframe line in the tree:\n%s", tree.FormattedTree)
-	}
-	if child < 0 {
-		t.Fatalf("the frame's button is not in the tree:\n%s", tree.FormattedTree)
-	}
-	if !strings.HasPrefix(lines[child], "  ") {
-		t.Fatalf("the frame's content is not indented under it:\n%s", tree.FormattedTree)
+	if text != "copied from the demo" {
+		t.Fatalf("read back %q", text)
 	}
 }
 

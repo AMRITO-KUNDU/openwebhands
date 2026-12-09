@@ -4,12 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"openwebhands/contracts"
 	"strings"
 	"time"
 
 	"github.com/go-rod/rod"
 	"github.com/go-rod/rod/lib/proto"
-	"openwebhands/contracts"
 )
 
 // One tab, as the rest of the system sees it: navigate, read, wait, evaluate.
@@ -298,4 +298,11 @@ func (t *CDPTab) PageChanged(ctx context.Context) (bool, error) {
 	changed := !t.genSeen || t.lastGen != cur.G || t.lastURL != cur.U
 	t.lastGen, t.lastURL, t.genSeen = cur.G, cur.U, true
 	return changed, nil
+}
+
+func (t *CDPTab) Screenshot(ctx context.Context, fullPage bool) ([]byte, error) {
+	if err := t.Ensure(ctx); err != nil {
+		return nil, err
+	}
+	return t.Page.Context(ctx).Screenshot(fullPage, nil)
 }

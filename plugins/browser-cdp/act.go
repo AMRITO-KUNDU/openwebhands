@@ -217,7 +217,7 @@ func (t *CDPTab) resolveRod(ctx context.Context, identifier string) (*rod.Elemen
 		}
 		return t.findByText(ctx, query)
 	default:
-		// Any other identifier is a CSS selector. It used to be a PinchTab ref,
+		// Any other identifier is a CSS selector.
 		// which meant a handle only worked if an external service had produced it.
 		return t.Page.Element(identifier)
 	}
