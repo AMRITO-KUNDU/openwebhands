@@ -63,7 +63,7 @@ func main() {
 	}
 
 	step("snapshot", "Page.SnapshotTree prints Stagehand's tree")
-	tree, err := page.SnapshotTree(ctx, nil)
+	tree, err := page.Snapshot(ctx, nil)
 	must(err)
 	fmt.Println(indent(tree.FormattedTree, "   "))
 
@@ -111,7 +111,10 @@ func main() {
 	}
 
 	step("extract", "Stagehand.Extract reads a schema off the page")
-	extracted, err := client.Extract(ctx, "the email that was entered", map[string]any{"Email": ""}, nil)
+	type Entry struct {
+		Email string `json:"Email"`
+	}
+	extracted, err := stagehand.Extract[Entry](ctx, client, "the email that was entered", nil)
 	must(err)
 	printJSON(extracted)
 

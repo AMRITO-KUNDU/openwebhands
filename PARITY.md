@@ -33,7 +33,7 @@ Eight were missing and are now implemented:
 |---|---|
 | Response JSON — `{data, metadata}`, `action_description`, `input_tokens`, `cache.status` | `sdk/models_test.go` compares marshalled bytes |
 | Snapshot text — `[0-3] button: Add to cart`, two-space indent, `[checked]`, `xpathMap`/`urlMap` | `sdk/snapshot_tree_test.go` compares the exact string |
-| MCP facade — `run`, `snapshot`, `screenshot`, `{completed, url}`, their recovery strings | `-surface facade`; `scripts/mcp-smoke.py` |
+| MCP surface — `run`, `snapshot`, `screenshot` and nothing else, `{completed, url}`, their recovery strings | `scripts/mcp-smoke.py` asserts `tools/list` is exactly those three |
 | Option structs — `LocalBrowserLaunchOptions`, `CreateOptions`, `GetByRoleOptions`, `LocatorFilterOptions` … | same field names |
 | Locator semantics — smallest-element text matching, deeper-on-tie, filter per step, zero-based `Nth` | `sdk/locator_chain_test.go`, `sdk/page_events_test.go` |
 
@@ -42,7 +42,7 @@ Eight were missing and are now implemented:
 | | Theirs | Ours |
 |---|---|---|
 | `act` / `observe` / `extract` | an LLM decides; needs a provider key | deterministic matching over the page; no key, same answer twice, and an ambiguous instruction fails with `ErrNoMatch` instead of guessing |
-| Code mode | runs in their extension service worker | runs inside the page: DOM events, no navigation, `page.goto` refuses |
+| Code mode | runs in their extension service worker | runs inside the page: DOM events, and `page.goto` works only as the script's first action, because the script is re-run after the navigation |
 | `onToolsAdded` / `onToolsRemoved` | pushed from the extension | polled once a second |
 | `experimentalBatch` | a worker boundary with a page per batch | the callback and its page, no worker to be fast on |
 | `Metrics` | real token accounting | zeros, because no inference runs |
@@ -64,13 +64,21 @@ These are products, not methods:
 
 ## Ours, and not theirs
 
-Kept deliberately; say so rather than pretend otherwise.
+What is left after the removal pass, and why each one is not removable:
 
-- Deterministic `act`/`observe`/`extract` — the reason it needs no key.
-- `deep:` locators for controls inside iframes and shadow roots.
-- `-surface full` (nine MCP tools) alongside `-surface facade` (their three).
-- `doctor`, `init`, and `apps/demo`.
-- `RunCode` as a page method, and `Page.SnapshotTree` where their Go SDK has `Page.Snapshot`.
+- **Deterministic `act`/`observe`/`extract`.** The methods are theirs; the engine is
+  ours, because there is no model in the process. Removing it removes the methods.
+- **`deep:` locators.** Their snapshots nest iframe subtrees; ours lists frame
+  controls as `deep:` selectors instead. It is the mechanism, not an extra feature.
+- **`Page.RunCode`.** One exported name without a counterpart: their code mode is
+  reachable only from the facade, and the MCP plugin is a separate package, so the
+  engine needs a door. It is the same capability they ship.
+- **`apps/demo`.** A demo program, not a feature.
+
+Removed in this pass: six MCP tools (`act`, `observe`, `extract`, `goto`, `locator`,
+`page`), the `-surface` flag, the `init` verb, the `Stagehand.Extract` method (the
+generic `Extract[T]` is theirs), `Page.SnapshotTree` (renamed to `Page.Snapshot`),
+and the typed `Page.Snapshot` (now internal, behind `Snapshot` and `Observe`).
 
 ## What 100% would cost
 

@@ -77,12 +77,11 @@ those bytes against the expected string, so the shape cannot drift quietly.
 }
 ```
 
-Nine tools. Two of them are Stagehand's own agent surface — `snapshot` and `run`
-— and the rest are direct calls into the SDK:
+Three tools, exactly Stagehand's agent surface:
 
 | Tool | Calls | Returns |
 |---|---|---|
-| `snapshot` | `Page.SnapshotTree` | the page as text: `[0-3] button: Sign in` |
+| `snapshot` | `Page.Snapshot` | the page as text: `[0-3] button: Sign in` |
 | `run` | `PageLocator.*` by snapshot id | `{completed, url}` |
 | `act` | `Stagehand.Act` | `ActResult` |
 | `observe` | `Stagehand.Observe` | `ObserveResult` |
@@ -165,9 +164,8 @@ go run ./apps/demo          # a real browser, a page it serves itself, every ste
 and an honest list of what is not a clone.
 
 [DEMO.md](DEMO.md) has the two-minute version, the parity table and what to check
-before presenting. `./openwebhands mcp -surface facade` presents exactly Stagehand's
-three tools (`run`, `snapshot`, `screenshot`) if you want the facade and nothing
-else.
+before presenting. `./openwebhands mcp` presents exactly Stagehand's three tools (`run`, `snapshot`,
+`screenshot`) and nothing else.
 
 ## Two ways to act: the small one by default, a script when the job needs it
 

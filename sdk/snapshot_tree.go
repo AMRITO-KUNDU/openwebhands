@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"time"
 
 	"openwebhands/contracts"
 )
@@ -23,9 +24,9 @@ import (
 // The ids are "<frame>-<index>"; the map beside the tree resolves each one to the
 // locator that acts on it.
 
-// TreeSnapshot is what Page.SnapshotTree returns: the tree, and the map from a
-// bracketed id to the locator it stands for.
-type TreeSnapshot struct {
+// SnapshotResult is what Page.Snapshot returns: the tree, and the maps from a
+// bracketed id and a frame to what they stand for. The field names are theirs.
+type SnapshotResult struct {
 	// FormattedTree is the indented tree, exactly as it would be printed.
 	FormattedTree string `json:"formattedTree"`
 	// XPathMap resolves each id in the tree to a CSS selector or absolute XPath.
@@ -34,12 +35,14 @@ type TreeSnapshot struct {
 	URLMap map[string]string `json:"urlMap"`
 }
 
-// SnapshotTreeOptions configures a snapshot.
-type SnapshotTreeOptions struct {
+// PageSnapshotOptions configures a snapshot.
+type PageSnapshotOptions struct {
 	// IncludeIframes is accepted for compatibility. This build renders the top
 	// document; controls inside frames are returned by Observe with deep:
 	// selectors, which act the same way.
 	IncludeIframes *bool `json:"includeIframes,omitempty"`
+	// Timeout bounds the whole snapshot, in milliseconds. Zero means no bound.
+	Timeout *int `json:"timeout,omitempty"`
 }
 
 // SnapshotFormatOptions filters a tree the way the CLI does.
@@ -52,9 +55,14 @@ type SnapshotFormatOptions struct {
 	Compact bool
 }
 
-// SnapshotTree renders the page as Stagehand's snapshot text.
-func (p *Page) SnapshotTree(ctx context.Context, options *SnapshotTreeOptions) (*TreeSnapshot, error) {
-	snap, err := p.Snapshot(ctx)
+// Snapshot renders the page as Stagehand's snapshot text.
+func (p *Page) Snapshot(ctx context.Context, options *PageSnapshotOptions) (*SnapshotResult, error) {
+	if options != nil && options.Timeout != nil && *options.Timeout > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, time.Duration(*options.Timeout)*time.Millisecond)
+		defer cancel()
+	}
+	snap, err := p.elements(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -63,7 +71,7 @@ func (p *Page) SnapshotTree(ctx context.Context, options *SnapshotTreeOptions) (
 	if snap.URL != "" {
 		urls["0"] = snap.URL
 	}
-	return &TreeSnapshot{FormattedTree: tree, XPathMap: xpaths, URLMap: urls}, nil
+	return &SnapshotResult{FormattedTree: tree, XPathMap: xpaths, URLMap: urls}, nil
 }
 
 // formatTree renders nodes as their lines, two spaces per level, and returns the

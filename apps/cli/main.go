@@ -25,9 +25,6 @@ func main() {
 		case "doctor":
 			runDoctor(args[1:])
 			return
-		case "init":
-			runInit(args[1:])
-			return
 		case "version", "--version", "-v":
 			fmt.Printf("%s %s\n", contracts.ProductName, stagehand.Version)
 			return
@@ -49,7 +46,6 @@ func main() {
 func runMCP(args []string) {
 	fs := flag.NewFlagSet("mcp", flag.ExitOnError)
 	configPath := fs.String("config", "", "path to config file (default config.yaml if present)")
-	surface := fs.String("surface", "full", "which tools to present: full, or facade for Stagehand's three (run, snapshot, screenshot)")
 	_ = fs.Parse(args)
 
 	cfg := mustLoadConfig(*configPath)
@@ -67,22 +63,12 @@ func runMCP(args []string) {
 	}
 	defer func() { _ = client.Close(context.Background()) }()
 
-	options := []mcp.Option{mcp.WithAllowCode(cfg.AllowCode)}
-	switch *surface {
-	case "facade":
-		options = append(options, mcp.WithSurface(mcp.SurfaceFacade))
-	case "", "full":
-	default:
-		log.Fatalf("unknown -surface %q (use full or facade)", *surface)
-	}
-
-	log.Printf("%s %s — mcp over stdio (surface: %s, code mode: %t)", contracts.ProductName, stagehand.Version, *surface, cfg.AllowCode)
-	if err := mcp.New(client, options...).Start(ctx); err != nil {
+	log.Printf("%s %s — mcp over stdio (code mode: %t)", contracts.ProductName, stagehand.Version, cfg.AllowCode)
+	if err := mcp.New(client, mcp.WithAllowCode(cfg.AllowCode)).Start(ctx); err != nil {
 		log.Fatalf("mcp: %v", err)
 	}
 }
 
-// runInit writes a starter config and nothing else.
 func runInit(args []string) {
 	fs := flag.NewFlagSet("init", flag.ExitOnError)
 	force := fs.Bool("force", false, "overwrite an existing config.yaml")

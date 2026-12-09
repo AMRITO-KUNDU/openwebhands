@@ -56,6 +56,29 @@ func (p *Page) RunCode(ctx context.Context, script string, options *RunCodeOptio
 	if strings.TrimSpace(script) == "" {
 		return nil, fmt.Errorf("run code: the script is empty")
 	}
+	// A script may open a page. It cannot survive the navigation, so the first
+	// goto is handed back here: we navigate, then re-run the script with the goto
+	// already done. That is safe by construction — the shim refuses a goto after
+	// any other action — and it is what makes a three-tool surface able to start
+	// anywhere.
+	done := false
+	for attempt := 0; attempt < 3; attempt++ {
+		result, navigate, err := p.runCodeOnce(ctx, script, options, done)
+		if err != nil {
+			return nil, err
+		}
+		if navigate == "" {
+			return result, nil
+		}
+		if _, err := p.Goto(ctx, navigate, nil); err != nil {
+			return nil, fmt.Errorf("run code: page.goto %s: %w", navigate, err)
+		}
+		done = true
+	}
+	return nil, fmt.Errorf("run code: the script navigated more than twice; do the rest with the goto tool")
+}
+
+func (p *Page) runCodeOnce(ctx context.Context, script string, options *RunCodeOptions, gotoDone bool) (*RunCodeResult, string, error) {
 	timeout := 20 * time.Second
 	if options != nil && options.TimeoutMS > 0 {
 		timeout = time.Duration(options.TimeoutMS) * time.Millisecond
@@ -91,6 +114,10 @@ func (p *Page) RunCode(ctx context.Context, script string, options *RunCodeOptio
 		};
 
 		const fire = (el, type, init) => el.dispatchEvent(new Event(type, Object.assign({ bubbles: true }, init || {})));
+		// A goto is only safe to re-run the script after if nothing has happened
+		// yet; this flag is what makes that true rather than hoped for.
+		let acted = false;
+		const markActed = () => { acted = true; };
 
 		const makeLocator = (selector, index, parent) => {
 			const matches = () => {
@@ -115,8 +142,9 @@ func (p *Page) RunCode(ctx context.Context, script string, options *RunCodeOptio
 				first: () => makeLocator(selector, 0, parent),
 				last: () => { const n = matches().length; return makeLocator(selector, n ? n - 1 : 0, parent); },
 				locator: (sub) => makeLocator(sub, undefined, pick),
-				click: async () => { need().click(); },
+				click: async () => { markActed(); need().click(); },
 				fill: async (value) => {
+					markActed();
 					const el = need();
 					el.focus();
 					el.value = value;
@@ -124,6 +152,7 @@ func (p *Page) RunCode(ctx context.Context, script string, options *RunCodeOptio
 					fire(el, "change");
 				},
 				type: async (value) => {
+					markActed();
 					const el = need();
 					el.focus();
 					el.value = (el.value || "") + value;
@@ -131,15 +160,17 @@ func (p *Page) RunCode(ctx context.Context, script string, options *RunCodeOptio
 					fire(el, "change");
 				},
 				press: async (key) => {
+					markActed();
 					const el = need();
 					el.focus();
 					el.dispatchEvent(new KeyboardEvent("keydown", { key: key, bubbles: true }));
 					el.dispatchEvent(new KeyboardEvent("keyup", { key: key, bubbles: true }));
 				},
-				hover: async () => { fire(need(), "mouseover"); },
-				check: async () => { const el = need(); if (!el.checked) el.click(); },
-				uncheck: async () => { const el = need(); if (el.checked) el.click(); },
+				hover: async () => { markActed(); fire(need(), "mouseover"); },
+				check: async () => { markActed(); const el = need(); if (!el.checked) el.click(); },
+				uncheck: async () => { markActed(); const el = need(); if (el.checked) el.click(); },
 				selectOption: async (values) => {
+					markActed();
 					const el = need();
 					const wanted = Array.isArray(values) ? values : [values];
 					for (const option of el.options) {
@@ -196,10 +227,16 @@ func (p *Page) RunCode(ctx context.Context, script string, options *RunCodeOptio
 				}
 				throw new Error("timed out waiting for the condition");
 			},
-			goto: () => {
-				throw new Error("page.goto is not available in code mode: a navigation destroys the document the script is running in. Call the goto tool, then run again.");
+			goto: async (url) => {
+				if (gotoDone) return; // the navigation already happened; carry on
+				if (acted) {
+					throw new Error("page.goto must come before any other action in a script: the script is re-run from the top after navigating");
+				}
+				const marker = new Error("navigate");
+				marker.__owhNavigate = String(url);
+				throw marker;
 			},
-			reload: () => { throw new Error("page.reload is not available in code mode; call the page tool instead."); }
+			reload: () => { throw new Error("page.reload is not available inside a script"); }
 		};
 
 		console.log = (...args) => log(...args);
@@ -211,32 +248,43 @@ func (p *Page) RunCode(ctx context.Context, script string, options *RunCodeOptio
 			const value = await fn(page, { pages: () => [page] }, {});
 			return JSON.stringify({ ok: true, value: value === undefined ? null : value, logs: logs });
 		} catch (error) {
+			if (error && error.__owhNavigate) {
+				return JSON.stringify({ ok: false, navigate: error.__owhNavigate, logs: logs });
+			}
 			return JSON.stringify({ ok: false, error: String(error && error.message ? error.message : error), logs: logs });
 		}
 	}`, "`\"use strict\"; return (async () => {"+script+"})();`")
 
+	// The shim closes over gotoDone, so it has to live in the shim's scope. This
+	// template has one placeholder, so it is spliced in rather than formatted.
+	js = strings.Replace(js, "const logs = [];", fmt.Sprintf("const gotoDone = %t;\n\t\tconst logs = [];", gotoDone), 1)
+
 	raw, err := p.tab.Eval(ctx, js)
 	if err != nil {
 		if ctx.Err() != nil {
-			return nil, fmt.Errorf("run code: timed out after %s — a script that never returns can leave the page busy; reload it if the tab stops responding", timeout)
+			return nil, "", fmt.Errorf("run code: timed out after %s — a script that never returns can leave the page busy; reload it if the tab stops responding", timeout)
 		}
-		return nil, fmt.Errorf("run code: %w", err)
+		return nil, "", fmt.Errorf("run code: %w", err)
 	}
 	if len(raw) > MaxRunValueBytes {
-		return nil, fmt.Errorf("A run can return at most 10 MB of JSON; return less data.")
+		return nil, "", fmt.Errorf("A run can return at most 10 MB of JSON; return less data.")
 	}
 
 	var envelope struct {
-		OK    bool     `json:"ok"`
-		Value any      `json:"value"`
-		Logs  []string `json:"logs"`
-		Error string   `json:"error"`
+		OK       bool     `json:"ok"`
+		Value    any      `json:"value"`
+		Logs     []string `json:"logs"`
+		Error    string   `json:"error"`
+		Navigate string   `json:"navigate"`
 	}
 	if err := json.Unmarshal([]byte(raw), &envelope); err != nil {
-		return nil, fmt.Errorf("run code: the script's result is not JSON: %w", err)
+		return nil, "", fmt.Errorf("run code: the script's result is not JSON: %w", err)
+	}
+	if envelope.Navigate != "" {
+		return nil, envelope.Navigate, nil
 	}
 	if !envelope.OK {
-		return nil, fmt.Errorf("run code: %s", envelope.Error)
+		return nil, "", fmt.Errorf("run code: %s", envelope.Error)
 	}
-	return &RunCodeResult{Value: envelope.Value, Logs: envelope.Logs}, nil
+	return &RunCodeResult{Value: envelope.Value, Logs: envelope.Logs}, "", nil
 }

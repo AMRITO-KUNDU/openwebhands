@@ -2,6 +2,8 @@ package stagehand_test
 
 import (
 	"context"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 )
@@ -77,19 +79,47 @@ func TestRunCodeReportsAScriptError(t *testing.T) {
 	}
 }
 
-// A navigation destroys the document the script is running in, so it is refused
-// with a message that says what to do instead.
-func TestRunCodeRefusesNavigation(t *testing.T) {
+// A script may open a page: the goto is handed back to the driver, the driver
+// navigates, and the script is re-run with the goto already done.
+func TestRunCodeCanNavigate(t *testing.T) {
 	_, page := live(t)
 	ctx := context.Background()
-	setPage(t, page, `<p>here</p>`)
+	setPage(t, page, `<p>before</p>`)
 
-	_, err := page.RunCode(ctx, `await page.goto("https://example.com"); return 1;`, nil)
-	if err == nil {
-		t.Fatal("page.goto was allowed inside a script")
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte("<title>After</title><button>Go</button>"))
+	}))
+	defer server.Close()
+
+	value, err := page.RunCode(ctx, `
+		await page.goto("`+server.URL+`");
+		return await page.title();
+	`, nil)
+	if err != nil {
+		t.Fatalf("run code: %v", err)
 	}
-	if !strings.Contains(err.Error(), "goto") {
-		t.Fatalf("error = %v; want it to point at the goto tool", err)
+	if value.Value != "After" {
+		t.Fatalf("title = %v; want After", value.Value)
+	}
+}
+
+// The re-run is only safe if nothing happened before the goto, so the shim
+// refuses a goto that comes after an action rather than risking a double click.
+func TestRunCodeRefusesGotoAfterAnAction(t *testing.T) {
+	_, page := live(t)
+	ctx := context.Background()
+	setPage(t, page, `<button>Go</button>`)
+
+	_, err := page.RunCode(ctx, `
+		await page.locator("button").click();
+		await page.goto("about:blank");
+		return 1;
+	`, nil)
+	if err == nil {
+		t.Fatal("a goto after an action was allowed")
+	}
+	if !strings.Contains(err.Error(), "before any other action") {
+		t.Fatalf("error = %v; want it to explain the ordering", err)
 	}
 }
 

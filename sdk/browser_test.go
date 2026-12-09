@@ -241,14 +241,6 @@ func TestExtractAndTheGenericForm(t *testing.T) {
 		}
 	}
 
-	result, err := client.Extract(ctx, "the email address", map[string]any{"email": ""}, nil)
-	if err != nil {
-		t.Fatalf("extract: %v", err)
-	}
-	if !strings.Contains(string(result.Data), "hi@example.com") {
-		t.Fatalf("extract data = %s; want the typed value", result.Data)
-	}
-
 	type contact struct {
 		Email string `json:"email"`
 	}

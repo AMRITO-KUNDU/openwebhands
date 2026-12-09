@@ -29,7 +29,7 @@ import (
 
 // Version is the product version. It is overridden at build time with
 // -ldflags "-X openwebhands/sdk.Version=...".
-var Version = "0.40.0"
+var Version = "0.41.0"
 
 // ErrNoMatch is returned when an instruction names something the page does not
 // offer. It is a sentinel so a caller can tell "the page changed" from "the
@@ -175,7 +175,7 @@ func (s *Stagehand) Observe(ctx context.Context, instruction *string, options *S
 // Fields the page answers are returned; fields it does not are omitted rather
 // than invented. If nothing at all matches, it is an error — a result with an
 // empty object would look like a page with no data, which is a different thing.
-func (s *Stagehand) Extract(ctx context.Context, instruction string, schema any, options *StagehandClientExtractOptions) (*ExtractResult, error) {
+func (s *Stagehand) extract(ctx context.Context, instruction string, schema any, options *StagehandClientExtractOptions) (*ExtractResult, error) {
 	var opts StagehandClientExtractOptions
 	if options != nil {
 		opts = *options
@@ -220,7 +220,7 @@ func (s *Stagehand) Extract(ctx context.Context, instruction string, schema any,
 // Extract decodes an extraction into T. The schema is derived from T's JSON
 // tags, which is how Stagehand's Go SDK does it.
 func Extract[T any](ctx context.Context, s *Stagehand, instruction string, options *StagehandClientExtractOptions) (*ExtractResultOf[T], error) {
-	result, err := s.Extract(ctx, instruction, schemaOf[T](), options)
+	result, err := s.extract(ctx, instruction, schemaOf[T](), options)
 	if err != nil {
 		return nil, err
 	}

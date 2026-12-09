@@ -102,11 +102,11 @@ func (s *Server) handleSnapshot(ctx context.Context, req *mcpsdk.CallToolRequest
 	if err != nil {
 		return nil, err
 	}
-	options := &stagehand.SnapshotTreeOptions{}
+	options := &stagehand.PageSnapshotOptions{}
 	if v, ok := m["includeIframes"].(bool); ok {
 		options.IncludeIframes = &v
 	}
-	tree, err := page.SnapshotTree(ctx, options)
+	tree, err := page.Snapshot(ctx, options)
 	if err != nil {
 		return nil, err
 	}

@@ -15,7 +15,7 @@ func TestSnapshotTreeIsStagehandsTextFormat(t *testing.T) {
 	ctx := context.Background()
 	setPage(t, page, `<h1>Sign in</h1><input aria-label="Email"><button>Sign in</button>`)
 
-	tree, err := page.SnapshotTree(ctx, nil)
+	tree, err := page.Snapshot(ctx, nil)
 	if err != nil {
 		t.Fatalf("snapshot tree: %v", err)
 	}
@@ -41,7 +41,7 @@ func TestSnapshotTreeIndentsByDepth(t *testing.T) {
 	ctx := context.Background()
 	setPage(t, page, `<div><section aria-label="Payment"><button>Pay now</button></section></div>`)
 
-	tree, err := page.SnapshotTree(ctx, nil)
+	tree, err := page.Snapshot(ctx, nil)
 	if err != nil {
 		t.Fatalf("snapshot tree: %v", err)
 	}
@@ -57,7 +57,7 @@ func TestSnapshotTreeIDsAreActionable(t *testing.T) {
 	ctx := context.Background()
 	setPage(t, page, `<button onclick="window.__hit=true">Sign in</button>`)
 
-	tree, err := page.SnapshotTree(ctx, nil)
+	tree, err := page.Snapshot(ctx, nil)
 	if err != nil {
 		t.Fatalf("snapshot tree: %v", err)
 	}

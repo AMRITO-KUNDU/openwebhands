@@ -35,16 +35,15 @@ done — every step above ran against a real browser on this machine.
 
 ## The thirty-second version, for an agent
 
-The same thing over MCP, with Stagehand's own three-tool surface:
+The same thing over MCP, with Stagehand's three-tool surface:
 
 ```bash
 go build -o openwebhands ./apps/cli
-./openwebhands mcp -surface facade        # tools/list: run, snapshot, screenshot
+./openwebhands mcp        # tools/list: run, snapshot, screenshot — and nothing else
 ```
 
-`-surface full` (the default) adds `act`, `observe`, `extract`, `goto`, `locator`
-and `page`. `scripts/mcp-smoke.py` drives the whole flow and prints a line per
-check — run it before you present, it takes about forty seconds:
+`scripts/mcp-smoke.py` drives the whole flow and prints a line per check — run it
+before you present, it takes about forty seconds:
 
 ```bash
 python3 scripts/mcp-smoke.py ./openwebhands
@@ -56,10 +55,10 @@ Say this before anyone asks.
 
 | | Identical | Not identical |
 |---|---|---|
-| **Go API** | `LaunchLocalBrowser`, `Create`, `Browser.Context().Pages()`, `Page.Goto/Locator/PDF/SnapshotTree`, `Act`, `Observe`, `Extract`, `Close` — same names, same option structs | Their SDK also has `LaunchBrowserbase`, batches, clipboard, WebMCP events across frames |
+| **Go API** | `LaunchLocalBrowser`, `Create`, `Browser.Context().Pages()`, `Page.Goto/Locator/PDF/Snapshot`, `Act`, `Observe`, `Extract[T]`, `Close` — same names, same option structs | Their SDK also has `LaunchBrowserbase`, batches, clipboard, WebMCP events across frames |
 | **Responses** | `{data, metadata}`, `action_description`, `input_tokens`, `cache.status` — byte-identical to their generated models, asserted in `sdk/models_test.go` | Token counts are zero: no inference runs here |
 | **Snapshot** | `[0-3] button: Add to cart`, two spaces per level, `[selected]`/`[checked]`, plus `xpathMap`/`urlMap` | Theirs includes iframe subtrees inline; ours lists frame controls in `Observe` with `deep:` selectors |
-| **MCP facade** | `run`, `snapshot`, `screenshot`; `{completed, url}`; the exact recovery strings ("call snapshot again") | Their `run` code executes in their extension worker; ours runs in the page |
+| **MCP surface** | `run`, `snapshot`, `screenshot` and nothing else; `{completed, url}`; the exact recovery strings ("call snapshot again") | Their `run` code executes in their extension worker; ours runs in the page, and can only navigate as a script's first action |
 | **Model** | — | **There is none.** Stagehand calls an LLM inside `act`/`observe`/`extract`; here the caller is the agent and the answer comes from the page |
 
 The last row is the whole architecture, and it is worth one sentence on stage:

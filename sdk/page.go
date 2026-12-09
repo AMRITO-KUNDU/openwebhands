@@ -135,9 +135,10 @@ func (p *Page) Title(ctx context.Context) (string, error) {
 	return title, err
 }
 
-// Snapshot is the page as data: the actions it offers, the tree it prints, and
-// the text it shows.
-func (p *Page) Snapshot(ctx context.Context) (Snapshot, error) {
+// elements is the page as data: the actions it offers, the tree it prints, and
+// the text it shows. It is the engine behind Snapshot and Observe, not a second
+// way to look at a page.
+func (p *Page) elements(ctx context.Context) (Snapshot, error) {
 	return p.browser.snapshot.Snapshot(ctx, p.tab, contracts.SnapshotOptions{})
 }
 
