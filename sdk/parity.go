@@ -320,13 +320,55 @@ func (c *BrowserClipboard) Cut(ctx context.Context, options *ClipboardOptions) e
 	return c.selectionCommand(ctx, "cut", options)
 }
 
-// Paste pastes into the focused element.
+// Paste inserts the clipboard at the caret in the focused element.
 //
-// It is refused rather than faked: Chrome blocks synthetic paste, and a silent
-// no-op would read as a broken page. Use Locator.Press("Control+V") on a focused
-// field, or Locator.Fill.
+// Chrome will not accept a synthetic Control+V, so this is the paste a page sees
+// when it happens: the clipboard text, inserted at the selection, with the input
+// event the framework is listening for. The focused element must be an input, a
+// textarea or something contenteditable.
 func (c *BrowserClipboard) Paste(ctx context.Context, options *ClipboardPasteOptions) error {
-	return errors.New("clipboard paste: the browser does not allow a synthetic paste; focus the field and press Control+V, or fill it")
+	var target *Page
+	if options != nil {
+		target = options.Page
+	}
+	text, err := c.ReadText(ctx, &ClipboardOptions{Page: target})
+	if err != nil {
+		return err
+	}
+	page, err := c.page(ctx, &ClipboardOptions{Page: target})
+	if err != nil {
+		return err
+	}
+	js := fmt.Sprintf(`(() => {
+		const el = document.activeElement;
+		if (!el || el === document.body) return "no-focus";
+		const text = %q;
+		if (typeof el.value === "string") {
+			const start = el.selectionStart === null || el.selectionStart === undefined ? el.value.length : el.selectionStart;
+			const end = el.selectionEnd === null || el.selectionEnd === undefined ? start : el.selectionEnd;
+			el.value = el.value.slice(0, start) + text + el.value.slice(end);
+			el.selectionStart = el.selectionEnd = start + text.length;
+			el.dispatchEvent(new Event("input", { bubbles: true }));
+			return "ok";
+		}
+		if (el.isContentEditable) {
+			const ok = document.execCommand("insertText", false, text);
+			return ok ? "ok" : "refused";
+		}
+		return "no-focus";
+	})()`, text)
+	out, err := page.tab.Eval(ctx, js)
+	if err != nil {
+		return fmt.Errorf("clipboard paste: %w", err)
+	}
+	switch out {
+	case "ok":
+		return nil
+	case "no-focus":
+		return errors.New("clipboard paste: focus an input, textarea or editable element first")
+	default:
+		return errors.New("clipboard paste: the browser refused the insertion")
+	}
 }
 
 func (c *BrowserClipboard) selectionCommand(ctx context.Context, command string, options *ClipboardOptions) error {

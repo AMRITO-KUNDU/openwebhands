@@ -154,6 +154,7 @@ func (m *Mapper) deepMerge(ctx context.Context, tab contracts.Tab, snap *contrac
 		// described, and a failed scan is not a page with no frames.
 		return
 	}
+	inserted := make(map[string]int)
 	seen := make(map[string]bool, len(snap.Elements))
 	for _, e := range snap.Elements {
 		seen[strings.ToLower(e.Role+"\x00"+e.Name)] = true
@@ -161,6 +162,20 @@ func (m *Mapper) deepMerge(ctx context.Context, tab contracts.Tab, snap *contrac
 	for _, d := range deep {
 		if !buried(d.Path) {
 			continue // already in the top document, and already described
+		}
+		// Hang it under the iframe it came from, the way their tree nests a
+		// frame's contents instead of listing them at the end.
+		if d.Frame != "" && d.Name != "" {
+			if at, ok := treeIndexOf(snap.Tree, d.Frame); ok {
+				offset := 1 + inserted[d.Frame]
+				inserted[d.Frame] = offset
+				snap.Tree = insertNode(snap.Tree, at+offset, contracts.TreeNode{
+					Role:     d.Role,
+					Name:     d.Name,
+					Depth:    snap.Tree[at].Depth + 1,
+					Selector: contracts.EncodeDeep(d.Path),
+				})
+			}
 		}
 		key := strings.ToLower(d.Role + "\x00" + d.Name)
 		if seen[key] {
@@ -525,3 +540,27 @@ const snapshotJS = `function () {
     tree: tree
   });
 }`
+
+// treeIndexOf finds the node whose selector is this one.
+func treeIndexOf(tree []contracts.TreeNode, selector string) (int, bool) {
+	for i, node := range tree {
+		if node.Selector == selector {
+			return i, true
+		}
+	}
+	return 0, false
+}
+
+// insertNode puts a node at an index, keeping the order of everything else.
+func insertNode(tree []contracts.TreeNode, at int, node contracts.TreeNode) []contracts.TreeNode {
+	if at < 0 {
+		at = 0
+	}
+	if at > len(tree) {
+		at = len(tree)
+	}
+	tree = append(tree, contracts.TreeNode{})
+	copy(tree[at+1:], tree[at:])
+	tree[at] = node
+	return tree
+}

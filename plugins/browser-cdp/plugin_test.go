@@ -39,7 +39,7 @@ func TestAsJSFunc(t *testing.T) {
 
 func TestScanFrameRejectsNilPage(t *testing.T) {
 	var out []contracts.DeepElement
-	if err := (&CDPTab{}).scanFrame(context.Background(), nil, nil, 0, &out); err == nil {
+	if err := (&CDPTab{}).scanFrame(context.Background(), nil, nil, 0, "", &out); err == nil {
 		t.Fatal("scanFrame(nil) should return an error")
 	}
 }

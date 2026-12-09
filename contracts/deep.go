@@ -38,6 +38,9 @@ type DeepElement struct {
 	// Context is the enclosing landmark a person would name to tell this element
 	// from an identical one elsewhere — the form, section or dialog it sits in.
 	Context string `json:"context,omitempty"`
+	// Frame is the absolute XPath of the top-most frame element this came from,
+	// so a tree can hang the element under the iframe it belongs to.
+	Frame string `json:"frame,omitempty"`
 }
 
 // EncodeDeep renders a path as a handle identifier.

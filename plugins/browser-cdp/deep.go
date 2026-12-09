@@ -27,7 +27,7 @@ func (t *CDPTab) DeepScan(ctx context.Context) (out []contracts.DeepElement, err
 	if err := t.Ensure(ctx); err != nil {
 		return nil, err
 	}
-	if err := t.scanFrame(ctx, t.Page, nil, 0, &out); err != nil {
+	if err := t.scanFrame(ctx, t.Page, nil, 0, "", &out); err != nil {
 		// Report it. A swallowed scan error reads as "nothing is on this page",
 		// which sends the caller looking for a problem that is ours, not the
 		// page's.
@@ -36,7 +36,7 @@ func (t *CDPTab) DeepScan(ctx context.Context) (out []contracts.DeepElement, err
 	return out, nil
 }
 
-func (t *CDPTab) scanFrame(ctx context.Context, page *rod.Page, frameSels []string, depth int, out *[]contracts.DeepElement) error {
+func (t *CDPTab) scanFrame(ctx context.Context, page *rod.Page, frameSels []string, depth int, topFrame string, out *[]contracts.DeepElement) error {
 	if page == nil {
 		return fmt.Errorf("scanning a nil frame")
 	}
@@ -82,7 +82,15 @@ func (t *CDPTab) scanFrame(ctx context.Context, page *rod.Page, frameSels []stri
 			next := make([]string, len(frameSels), len(frameSels)+1)
 			copy(next, frameSels)
 			next = append(next, fsel)
-			return t.scanFrame(ctx, child, next, depth+1, out)
+			// The top-most frame is the one the tree knows about; a nested frame
+			// still hangs under the iframe a person can see.
+			top := topFrame
+			if depth == 0 {
+				if xpath, err := t.xpathOf(ctx, ifr); err == nil {
+					top = xpath
+				}
+			}
+			return t.scanFrame(ctx, child, next, depth+1, top, out)
 		})
 		if err != nil {
 			// Drop any partial results from the frame whose execution context
@@ -92,7 +100,7 @@ func (t *CDPTab) scanFrame(ctx context.Context, page *rod.Page, frameSels []stri
 	}
 	for _, e := range res.Els {
 		*out = append(*out, contracts.DeepElement{
-			Role: e.Role, Name: e.Name, Context: e.Ctx,
+			Role: e.Role, Name: e.Name, Context: e.Ctx, Frame: topFrame,
 			Path: contracts.DeepPath{Frames: frameSels, Steps: e.Steps},
 		})
 	}

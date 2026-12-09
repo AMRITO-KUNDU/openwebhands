@@ -32,7 +32,7 @@ Eight were missing and are now implemented:
 | | Evidence |
 |---|---|
 | Response JSON — `{data, metadata}`, `action_description`, `input_tokens`, `cache.status` | `sdk/models_test.go` compares marshalled bytes |
-| Snapshot text — `[0-3] button: Add to cart`, two-space indent, `[checked]`, `xpathMap`/`urlMap` | `sdk/snapshot_tree_test.go` compares the exact string |
+| Snapshot text — `[0-3] button: Add to cart`, two-space indent, `[checked]`, `xpathMap`/`urlMap`, and a frame's contents nested under its `iframe` line | `sdk/snapshot_tree_test.go` compares the exact string; `sdk/parity_extras_test.go` checks the nesting |
 | MCP surface — `run`, `snapshot`, `screenshot` and nothing else, `{completed, url}`, their recovery strings | `scripts/mcp-smoke.py` asserts `tools/list` is exactly those three |
 | Option structs — `LocalBrowserLaunchOptions`, `CreateOptions`, `GetByRoleOptions`, `LocatorFilterOptions` … | same field names |
 | Locator semantics — smallest-element text matching, deeper-on-tie, filter per step, zero-based `Nth` | `sdk/locator_chain_test.go`, `sdk/page_events_test.go` |
@@ -59,8 +59,8 @@ These are products, not methods:
 - **The TypeScript and Python SDKs.** Go only.
 - **The 16 framework integrations** (claude-code, codex, cursor, mastra, vercel-ai, deepagents, gemini-cua, claude-cua, pi, eve, fx…).
 - **The evals harness** and its datasets.
-- **Playwright / Puppeteer / Selenium interop**, and `Clipboard.Paste`.
-- **Iframe subtrees nested inside the snapshot tree** — we list frame controls in `Observe` with `deep:` selectors instead.
+- **Playwright / Puppeteer / Selenium interop** — their driver is Playwright-shaped;
+  ours is CDP.
 
 ## Ours, and not theirs
 
@@ -68,8 +68,10 @@ What is left after the removal pass, and why each one is not removable:
 
 - **Deterministic `act`/`observe`/`extract`.** The methods are theirs; the engine is
   ours, because there is no model in the process. Removing it removes the methods.
-- **`deep:` locators.** Their snapshots nest iframe subtrees; ours lists frame
-  controls as `deep:` selectors instead. It is the mechanism, not an extra feature.
+- **`deep:` locators.** Frame controls are nested under their iframe in the tree now,
+  but the selector that acts on one is still a `deep:` path — that is the format,
+  not an extra feature. Nested frames hang under the top frame rather than
+  recursively.
 - **`Page.RunCode`.** One exported name without a counterpart: their code mode is
   reachable only from the facade, and the MCP plugin is a separate package, so the
   engine needs a door. It is the same capability they ship.

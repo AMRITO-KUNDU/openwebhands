@@ -3,7 +3,7 @@
 # The workspace root is a go.work over eight modules, so anything that has to
 # touch every package loops over the module list rather than using ./...
 
-VERSION := 0.41.0
+VERSION := 0.42.0
 BINARY  := openwebhands
 
 GO_BUILD_FLAGS := -ldflags "-X openwebhands/sdk.Version=$(VERSION) -s -w"
