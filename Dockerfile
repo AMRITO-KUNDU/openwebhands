@@ -36,10 +36,8 @@ WORKDIR /etc/openwebhands
 #   docker run -i --rm --network host openwebhands
 #
 # Configuration is environment-first, so nothing secret bakes into the image.
-ENV OPENWEBHANDS_ENV=LOCAL \
-    OPENWEBHANDS_MODE=attach \
-    OPENWEBHANDS_CDP_URL=ws://127.0.0.1:9222 \
-    OPENWEBHANDS_HEADLESS=true
+ENV OPENWEBHANDS_HEADLESS=true \
+    OPENWEBHANDS_ARGS=no-sandbox
 
 # No EXPOSE and no HEALTHCHECK: there is no port to publish and no HTTP endpoint
 # to probe. The process is healthy when it answers MCP on stdin.

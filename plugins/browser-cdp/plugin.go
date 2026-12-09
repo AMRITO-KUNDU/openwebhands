@@ -12,7 +12,6 @@ import (
 
 	"github.com/go-rod/rod/lib/launcher"
 	"github.com/go-rod/rod/lib/launcher/flags"
-	"github.com/go-rod/rod/lib/proto"
 	"openwebhands/contracts"
 )
 
@@ -207,83 +206,6 @@ func (t *CDPTab) WebMCPTools(ctx context.Context) ([]contracts.WebMCPTool, error
 	}
 	return out, nil
 }
-
-// WebMCPCall invokes one of the page's own tools.
-func (t *CDPTab) WebMCPCall(ctx context.Context, name string, args map[string]any) (string, error) {
-	if err := t.Ensure(ctx); err != nil {
-		return "", err
-	}
-	if name == "" {
-		return "", fmt.Errorf("a tool name is required")
-	}
-	payload, err := json.Marshal(args)
-	if err != nil {
-		return "", fmt.Errorf("arguments are not JSON: %w", err)
-	}
-	// The name and the arguments are embedded as JSON, so a quote or a newline in
-	// either cannot break out of the script.
-	script := fmt.Sprintf(`(async () => {
-  const mc = navigator.modelContext;
-  if (!mc) return "no navigator.modelContext on this page";
-  const name = %s;
-  const args = %s;
-  try {
-    let r;
-    if (typeof mc.callTool === "function") r = await mc.callTool({name: name, arguments: args});
-    else if (typeof mc.executeTool === "function") r = await mc.executeTool(name, args);
-    else if (typeof mc.invokeTool === "function") r = await mc.invokeTool({name: name, arguments: args});
-    else return "the page's modelContext cannot be called: no callTool, executeTool or invokeTool";
-    return typeof r === "string" ? r : JSON.stringify(r);
-  } catch (e) { return "the tool failed: " + String(e); }
-})()`, jsonLiteral(name), string(payload))
-	return t.Eval(ctx, script)
-}
-
-// BlockURLs blocks requests whose URL matches any of the given patterns.
-func (t *CDPTab) BlockURLs(ctx context.Context, patterns []string) error {
-	if err := t.Ensure(ctx); err != nil {
-		return err
-	}
-	return proto.NetworkSetBlockedURLs{Urls: patterns}.Call(t.Page)
-}
-
-// appendCappedNetwork appends and trims the buffer to max (0 = unbounded).
-
-const (
-	// defaultActionTimeout bounds every element/page wait. Eight seconds is
-	// already generous for a control that exists: the polling ladder below ticks
-	// in tens of milliseconds, so a real control settles in well under a second.
-	// The old 30 s bought nothing but silence, and a caller that got it back could
-	// not tell a slow page from a hang.
-	defaultActionTimeout = 8 * time.Second
-	// Keep the synchronous popup check short. A bounded background tail catches
-	// slower window.open calls without making an ordinary click wait for them.
-	popupDiscoveryTimeout  = 250 * time.Millisecond
-	latePopupWatchTimeout  = 1250 * time.Millisecond
-	latePopupAdoptionGrace = 250 * time.Millisecond
-	// How long a navigation may wait for the page to go quiet. The document is
-	// usually usable in a second or two; the rest is adverts and analytics, and an
-	// agent does not need them. Twelve seconds is the point past which waiting is
-	// no longer about the page and is just latency.
-	defaultNavTimeout = 12 * time.Second
-	// actionAttempts is how many times the driver tries one action.
-	//
-	// One. There used to be two retry layers stacked: the driver retried, and the
-	// dispatcher above it re-found the element by name and retried again. That is
-	// up to four attempts at a control that is not going to work, and no way to
-	// tell from a log which layer gave up. Recovery lives in the dispatcher, which
-	// is the layer that knows what a stale handle means.
-	actionAttempts = 1
-)
-
-// waitActionable applies the non-pointer preconditions shared by actions: the
-// element must be visible, enabled, and no longer moving. Hit-testing belongs in
-// ClickAt, after the click action has scrolled the element into view. Doing it
-// here incorrectly rejects fills and selects, and tests a stale off-screen point.
-// actionabilityError is a control that was found but could not be acted on yet.
-// A retry cannot fix it — a disabled button is still disabled 150 ms later — so
-// it is reported at once with the stage that failed, and the caller learns why
-// instead of paying for a second full wait.
 
 func (e *actionabilityError) Error() string {
 	if e.detail == "" {
@@ -549,50 +471,3 @@ const blockJS = `() => {
   }
   return JSON.stringify({ kind: '', detail: '', where: '', box: null });
 }`
-
-// FindBlock reports what, if anything, is stopping the flow.
-func (t *CDPTab) FindBlock(ctx context.Context) (contracts.Block, error) {
-	var b contracts.Block
-	res, err := t.Page.Context(ctx).Eval(blockJS)
-	if err != nil {
-		return b, err
-	}
-	if res == nil {
-		return b, nil
-	}
-	raw := res.Value.Str()
-	if raw == "" {
-		// An empty answer is not "nothing is blocking" — it is the probe failing,
-		// and reporting it as "nothing" would hide a mid-flow stop behind a
-		// cheerful silence.
-		return b, fmt.Errorf("the page probe returned nothing")
-	}
-	if err := json.Unmarshal([]byte(raw), &b); err != nil {
-		return b, err
-	}
-	return b, nil
-}
-
-// changeJS counts DOM mutations. It is how a caller can tell whether an action
-// changed anything without re-reading the page to find out.
-//
-// Re-reading the whole page after every action is the single most expensive
-// thing this framework did: a click that opened a menu and a click that did
-// nothing both cost a full snapshot and accessibility-tree pass, and the second
-// one learned nothing. A mutation counter makes "nothing happened" cost one
-// number instead of a page.
-const changeJS = `(function () {
-  if (window.__owh_watching) { return; }
-  window.__owh_watching = true;
-  window.__owh_gen = window.__owh_gen || 0;
-  try {
-    new MutationObserver(function () { window.__owh_gen++; })
-      .observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
-  } catch (e) {}
-})();`
-
-// PageChanged reports whether the page has moved since the last call: its
-// document URL (excluding an in-page fragment) changed, or the DOM mutated.
-// A hash-only anchor move does not change the document content and should not
-// trigger an expensive full-page accessibility remap. The first call always
-// says yes, because nothing has been observed yet.

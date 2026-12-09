@@ -1,47 +1,41 @@
-# Go
-/go/
-*.exe
-*.exe~
-*.so
-debug
 
 # Binary
-/openwebhands
-/cli
+# Go
+# Go work
+# IDE
+# Logs
+# OS
+# Python
+# Rod browser cache
+# Temporary files
+*.exe
+*.exe~
+*.log
+*.py[cod]
+*.so
+*.swo
+*.swp
+*.tmp
+.DS_Store
+.go.work
+.idea/
+.pytest_cache/
+.rod/
+.venv/
+.vscode/
 /apps/cli/cli
+/artifacts/
+/cli
+/demo
+/dist/
+/go/
+/openwebhands
 /openwebhands-linux-*
 /openwebhands-mac-*
-/dist/
-
-# IDE
-.idea/
-.vscode/
-*.swp
-*.swo
-
-# OS
-.DS_Store
 Thumbs.db
-
-# Logs
-*.log
-logs/
-
-# Temporary files
-tmp/
-temp/
-*.tmp
-/artifacts/
-
-# Rod browser cache
-.rod/
-
-# Python
 __pycache__/
-*.py[cod]
-.pytest_cache/
-.venv/
+debug
+logs/
+temp/
+tmp/
 venv/
-
-# Go work
-.go.work

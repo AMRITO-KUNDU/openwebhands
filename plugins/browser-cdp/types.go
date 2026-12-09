@@ -3,12 +3,47 @@ package browser
 import (
 	"context"
 	"sync"
+	"time"
 
 	"github.com/go-rod/rod"
 	"github.com/go-rod/rod/lib/launcher"
 	"github.com/go-rod/rod/lib/proto"
 	"openwebhands/contracts"
 )
+
+const (
+	// defaultActionTimeout bounds every element/page wait. Eight seconds is
+	// already generous for a control that exists: the polling ladder ticks in tens
+	// of milliseconds, so a real control settles well under a second. The old 30 s
+	// bought nothing but silence, and a caller that got it back could not tell a
+	// slow page from a hang.
+	defaultActionTimeout = 8 * time.Second
+	// Keep the synchronous popup check short. A bounded background tail catches
+	// slower window.open calls without making an ordinary click wait for them.
+	popupDiscoveryTimeout  = 250 * time.Millisecond
+	latePopupWatchTimeout  = 1250 * time.Millisecond
+	latePopupAdoptionGrace = 250 * time.Millisecond
+	// How long a navigation may wait for the page to go quiet. The document is
+	// usually usable in a second or two; the rest is adverts and analytics, and an
+	// agent does not need them. Twelve seconds is the point past which waiting is
+	// no longer about the page and is just latency.
+	defaultNavTimeout = 12 * time.Second
+	// actionAttempts is how many times the driver tries one action. One: the
+	// reason an action fails is the answer, not the attempt count.
+	actionAttempts = 1
+)
+
+// changeJS installs a mutation observer that counts DOM changes, so a caller can
+// ask "did anything move?" for the price of one small evaluation.
+const changeJS = `(function () {
+  if (window.__owh_watching) { return; }
+  window.__owh_watching = true;
+  window.__owh_gen = window.__owh_gen || 0;
+  try {
+    new MutationObserver(function () { window.__owh_gen++; })
+      .observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
+  } catch (e) {}
+})();`
 
 // The driver's types, in one place.
 //

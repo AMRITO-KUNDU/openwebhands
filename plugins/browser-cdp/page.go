@@ -184,25 +184,6 @@ func (t *CDPTab) CallCDP(ctx context.Context, method string, params map[string]a
 	return t.Page.Context(ctx).Call(ctx, string(t.Page.SessionID), method, params)
 }
 
-// NativeMarkdown asks the browser engine to render the page as Markdown (CDP's
-// LP domain). It lives on the driver because it is a driver capability, not
-// something every driver has; the mapper asks for it through an optional
-// interface and falls back to rendered text when it is absent.
-func (t *CDPTab) NativeMarkdown(ctx context.Context) (string, bool) {
-	if err := t.Ensure(ctx); err != nil {
-		return "", false
-	}
-	raw, err := t.Page.Context(ctx).Call(ctx, string(t.Page.SessionID), "LP.getMarkdown", map[string]any{})
-	if err != nil {
-		return "", false
-	}
-	var s string
-	if json.Unmarshal(raw, &s) == nil && s != "" {
-		return s, true
-	}
-	return "", false
-}
-
 // Title is the document title, from the page rod already holds.
 // Title is the document title, read from the document.
 //
