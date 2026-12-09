@@ -330,7 +330,7 @@ openwebhands is built in the open, and the fastest way to shape it is to show up
 
 - **[⭐ Star this repo](https://github.com/AMRITO-KUNDO/openwebhands)** — it is how most people find it
 - **[🐛 Open an issue](https://github.com/AMRITO-KUNDO/openwebhands/issues)** — bug reports are the most useful contribution
-- **[💬 Start a discussion](https://github.com/AMRITO-KUNDO/openwebhands/discussions)** — questions, and what to build next
+- **[💬 Ask in an issue](https://github.com/AMRITO-KUNDO/openwebhands/issues/new)** — questions are welcome there too, and they stay searchable
 
 ### Contributing
 
