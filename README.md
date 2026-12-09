@@ -1,103 +1,104 @@
-<div align="center">
-
-# openwebhands
-
-**A browser for agents, in one Go binary.**
-
-Open a page. Read it. Click what a person would click.
-
-No model, no API key, no Node, no extension.
-
+<div id="toc" align="center" style="margin-bottom: 0;">
+  <h1>openwebhands</h1>
 </div>
+
+<p align="center">
+  <strong>openwebhands is a browser for agents</strong><br>
+  One Go binary. Local Chrome. No model, no key, no extension.
+</p>
+
+<p align="center">
+  <a href="#install"><strong>Install</strong></a> ·
+  <a href="#local-mcp-browser-tools-with-nothing-to-install"><strong>Quickstart</strong></a> ·
+  <a href="https://github.com/AMRITO-KUNDO/openwebhands"><strong>⭐ Star this repo</strong></a>
+</p>
+
+<p align="center">
+  <a href="LICENSE"><strong>Apache 2.0</strong></a> ·
+  <a href="NOTICE"><strong>Notice</strong></a> ·
+  <a href="PARITY.md"><strong>Parity</strong></a>
+</p>
 
 ---
 
-## What it is
+## AI that uses the browser like humans.
 
-An agent that can use a browser is a different kind of tool from one that can only
-read text. It can check a price, fill a form, follow a login, and come back with
-what the page actually said — which is usually the thing nobody put in an API.
-
-openwebhands gives an agent that browser, on the machine it is already running on:
+Sign in once, keep the session, and pull structured data out the other side.
 
 ```go
-browser, _ := stagehand.LaunchLocalBrowser(ctx, &stagehand.LocalBrowserLaunchOptions{Headless: true})
-defer browser.Close(ctx)
+package main
 
-client, _ := stagehand.Create(ctx, stagehand.CreateOptions{Browser: browser})
-defer client.Close(ctx)
+import (
+	"context"
+	"fmt"
+	"os"
 
-context, _ := browser.Context()
-pages, _ := context.Pages(ctx)
-page := pages[0]
+	stagehand "openwebhands/sdk"
+)
 
-response, _ := page.Goto(ctx, "https://example.com", nil)   // real status and headers
-tree, _ := page.Snapshot(ctx, nil)
-// [0-1] heading: Your order
-// [0-2] textbox: you@example.com
-// [0-3] button: Add to cart
+type Invoice struct {
+	Number string  `json:"number"`
+	Amount float64 `json:"amount"`
+	Paid   bool    `json:"paid"`
+}
 
-page.Locator(tree.XPathMap["0-3"]).Click(ctx, nil)
+type Invoices struct {
+	Invoices []Invoice `json:"invoices"`
+}
 
-observed, _ := client.Observe(ctx, nil, nil)               // what can be done here
-result, _ := client.Act(ctx, stagehand.ActInstruction("fill the email with a@b.com"), nil)
+func main() {
+	ctx := context.Background()
+
+	// Cookies persist in ./browser-data, so the next run starts already signed in
+	browser, _ := stagehand.LaunchLocalBrowser(ctx, &stagehand.LocalBrowserLaunchOptions{
+		Headless:    true,
+		UserDataDir: "./browser-data",
+	})
+	defer browser.Close(ctx)
+
+	client, _ := stagehand.Create(ctx, stagehand.CreateOptions{Browser: browser})
+	defer client.Close(ctx)
+
+	context, _ := browser.Context()
+	pages, _ := context.Pages(ctx)
+	page := pages[0]
+	page.Goto(ctx, "https://app.example.com/login", nil)
+
+	// observe returns real selectors, so credentials never reach a model
+	findEmail := "find the email input"
+	findPassword := "find the password input"
+	email, _ := client.Observe(ctx, &findEmail, nil)
+	password, _ := client.Observe(ctx, &findPassword, nil)
+	page.Locator(email.Data[0].Selector).Fill(ctx, os.Getenv("APP_EMAIL"), nil)
+	page.Locator(password.Data[0].Selector).Fill(ctx, os.Getenv("APP_PASSWORD"), nil)
+
+	// act takes a sentence and answers from the page
+	client.Act(ctx, stagehand.ActInstruction("click the sign in button"), nil)
+	client.Act(ctx, stagehand.ActInstruction("open the billing page"), nil)
+
+	// extract fills a schema from what the page says
+	extracted, _ := stagehand.Extract[Invoices](ctx, client, "extract every invoice in the table", nil)
+	fmt.Println(extracted.Data.Invoices)
+}
 ```
 
-Every result is `{data, metadata}`. The API follows the Stagehand SDK, so a caller
-written against it compiles here unchanged and reads the same JSON — that is a
-compatibility promise, and [NOTICE](NOTICE) says exactly how far it goes.
+<details>
+<summary><b>From an agent (MCP)</b></summary>
 
-## The idea: the model stays with the agent
-
-The agent calling us is already a model. Putting a second one inside the browser
-buys nothing and costs a key, a bill, and a source of answers that cannot be
-checked.
-
-So there isn't one. Every answer comes from the page:
-
-- **No key, no per-action cost, no provider to be down.** Nothing to provision.
-- **The same call gives the same answer twice.** A demo you rehearse is the demo
-  that runs.
-- **An ambiguous instruction fails out loud.** `ErrNoMatch` names what it could not
-  find instead of guessing and clicking something.
-- **Selectors outlive the snapshot.** An id resolves to an absolute XPath, so a
-  workflow can be recorded once and replayed with nothing in the loop.
-
-## Install
+Three tools, over stdio. The instructions arrive in the handshake.
 
 ```bash
-git clone https://github.com/AMRITO-KUNDO/openwebhands.git
-cd openwebhands
-go build -o ~/bin/openwebhands ./apps/cli
-openwebhands doctor          # names the browser it found, and drives one page
+openwebhands mcp
 ```
 
-Requires Go 1.25 and Chrome or Chromium. Nothing else — no npm, no Python, no
-browser download.
-
-## Run it against an agent
-
-```bash
-openwebhands mcp             # MCP over stdio: run, snapshot, screenshot
+```json
+{ "code": "await page.goto('https://app.example.com/login'); return await page.title();" }
 ```
 
-Point Claude Code, Codex or Cursor at it; ready-made configs are in
-[integrations/](integrations/). The instructions travel in the MCP handshake, so
-there is no prompt to paste.
+</details>
 
-## The three tools
-
-| Tool | Does | Returns |
-|---|---|---|
-| `snapshot` | the page as a tree, one line per node | `[0-3] button: Sign in` |
-| `run` | acts on those ids, or executes a Playwright-shaped script | `{completed, url}`, or the script's value |
-| `screenshot` | the rendered page | a PNG |
-
-`run` takes exactly one of `actions` or `code`. Actions are the default and cannot
-do anything the page does not offer; code is the escape hatch for what a sequence
-of clicks cannot express.
-
-## Two ways to act: the small one by default, a script when the job needs it
+<details>
+<summary><b>Two ways to act: the small one by default, a script when the job needs it</b></summary>
 
 Clicking by id is the default because it is small, reviewable, and cannot do
 anything the page does not offer. `run` accepts `actions` with snapshot ids —
@@ -108,64 +109,84 @@ Some work is not that shape: total a column, page through results until a row
 appears, read the JSON out of a script tag. For that, `run` also accepts `code`:
 
 ```json
-{ "code": "const rows = await page.locator('tbody tr').count();
-let total = 0;
-for (let i = 0; i < rows; i++) total += Number(await page.locator('tbody tr').nth(i).locator('td').nth(1).textContent());
-return { rows, total };" }
+{ "code": "const rows = await page.locator('tbody tr').count();\nlet total = 0;\nfor (let i = 0; i < rows; i++) total += Number(await page.locator('tbody tr').nth(i).locator('td').nth(1).textContent());\nreturn { rows, total };" }
 ```
 
-The script runs with a Playwright-shaped `page` in scope — `locator().click()`,
-`.fill()`, `.textContent()`, `.count()`, `.nth()`, `.locator()` to go deeper,
-`waitForSelector`, `waitForTimeout`, `evaluate` — and returns a JSON value.
+The script runs with a Playwright-shaped `page` in scope and returns a JSON value.
+It runs inside the page, so its clicks are DOM events rather than trusted input,
+and a navigation ends it: `page.goto` works only as the script's first action.
 
-What it is not: **Playwright**. It runs inside the page, so:
+`allow_code` (or `OPENWEBHANDS_ALLOW_CODE=1`) turns it on and off.
 
-- its clicks are DOM events, not trusted input — a control that only listens for
-  real pointer events wants an `actions` op instead, which goes through the
-  browser's own input path;
-- a navigation ends the script. `page.goto` works, but only as the first thing the
-  script does: the driver navigates and re-runs it from the top, and a goto after
-  any other action is refused rather than risking a double click;
-- a script that never returns keeps the page busy; the call times out and the tab
-  may need a reload.
+</details>
 
-`allow_code` (or `OPENWEBHANDS_ALLOW_CODE=1`) turns it on and off. It is on in the
-shipped config, because an agent that gives up on a page it could have handled is
-worse than one that can write four lines of JavaScript. See
-[SECURITY.md](SECURITY.md) before you point it at a browser you are signed into.
+## Install
 
-## Behaving like a person
-
-An agent browsing the way a human does needs to scroll, look, navigate and click —
-and to see into the places a page hides its controls.
-
-```go
-page.GetByText("Sign in", nil).Click(ctx, nil)             // by the words on it
-page.GetByRole("button", &stagehand.GetByRoleOptions{Name: "Pay invoice"}).Click(ctx, nil)
-page.GetByRole("checkbox", &stagehand.GetByRoleOptions{Name: "I agree", Checked: ptr(true)}).Click(ctx, nil)
-
-// Narrow the way a person does: the button in the card that says Billing.
-page.Locator(".card").Filter(&stagehand.LocatorFilterOptions{HasText: "Billing"}).
-    Locator("button").First().Click(ctx, nil)
-
-page.Scroll(ctx, 0, 600)                                   // read further down
-page.SetViewportSize(ctx, stagehand.PageViewportSize{Width: 390, Height: 844}) // as a phone
-page.WaitForFunction(ctx, "document.querySelector('#rows').children.length > 20", nil)
-
-observed, _ := client.Observe(ctx, nil, nil)               // everything you can act on
-page.Locator(observed.Data[0].Selector).Highlight(ctx)     // show a person what is next
-page.Locator("#agree").ScrollTo(ctx, nil)
-page.DragAndDrop(ctx, "#card-3", "#done")                  // press, move, release
-
-pdf, _ := page.PDF(ctx, &stagehand.PagePDFOptions{Format: ptr("A4")})
+```bash
+git clone https://github.com/AMRITO-KUNDO/openwebhands.git
+cd openwebhands
+go build -o ~/bin/openwebhands ./apps/cli
 ```
 
-A snapshot includes controls inside iframes — cross-origin ones included — and
-open shadow roots, because that is where sign-in and payment forms live. Frame
-content is nested under its `iframe` line, and each control comes back with a
-`deep:` selector that `Locator` resolves like any other.
+<details>
+<summary><b>Verify it</b></summary>
 
-## How it works
+```bash
+openwebhands doctor          # names the browser it found, and drives one page
+openwebhands version
+```
+
+</details>
+
+<details>
+<summary><b>Using a coding agent? (Claude Code, Cursor, Codex)</b></summary>
+
+Register the MCP server instead of calling the SDK:
+
+```bash
+claude mcp add openwebhands -- openwebhands mcp
+```
+
+Ready-made configs for Claude Code, Codex and Cursor are in
+[integrations/](integrations/), and the [browse skill](skills/browse/SKILL.md)
+tells an agent *when* to reach for the browser.
+
+</details>
+
+Local runs need [Chrome](https://www.google.com/chrome/) or Chromium installed.
+Full walkthrough: [DEMO.md](DEMO.md).
+
+## Why openwebhands
+
+<table>
+  <tr>
+    <td><strong>No model inside</strong></td>
+    <td>The agent calling us is already a model. Nothing to provision, nothing to bill, and the same call gives the same answer twice.</td>
+  </tr>
+  <tr>
+    <td><strong>Familiar API</strong></td>
+    <td><code>goto</code>, <code>locator</code>, <code>snapshot</code>, <code>act</code>, <code>observe</code>, <code>extract</code>, <code>screenshot</code> — the Playwright-shaped methods a caller already knows, and the same response JSON.</td>
+  </tr>
+  <tr>
+    <td><strong>One binary</strong></td>
+    <td>No Node, no <code>node_modules</code>, no extension to load, no browser download. Go 1.25 and the Chrome you already have.</td>
+  </tr>
+  <tr>
+    <td><strong>Sees where forms live</strong></td>
+    <td>Controls inside iframes — cross-origin included — and open shadow roots appear in the snapshot, nested under the frame they belong to.</td>
+  </tr>
+  <tr>
+    <td><strong>Fails out loud</strong></td>
+    <td>An ambiguous instruction returns <code>ErrNoMatch</code> naming what it could not find, instead of guessing and clicking something.</td>
+  </tr>
+  <tr>
+    <td><strong>Replayable selectors</strong></td>
+    <td>An id resolves to an absolute XPath, so a workflow can be recorded once and replayed with no model in the loop.</td>
+  </tr>
+</table>
+
+<details>
+<summary><b>How the pieces fit</b></summary>
 
 ```
 contracts/            Action, Snapshot, Snapshotter, Runner, Browser, Tab
@@ -181,28 +202,134 @@ integrations/         configs for Claude Code, Codex, Cursor
 skills/browse/        a Claude skill: when to reach for the browser
 ```
 
+</details>
+
+<details>
+<summary><b>What is not here</b></summary>
+
+No cloud browser, no extension transport, no model provider, no worker batches,
+no TypeScript or Python SDK, no framework integrations beyond the MCP configs
+above. [PARITY.md](PARITY.md) lists each with an estimate.
+
+</details>
+
+## Run it in a container
+
+The image is a distroless build of the same binary, with no port to publish: the
+process is healthy when it answers MCP on stdin.
+
+```bash
+docker build -t openwebhands .
+docker run -i --rm --network host openwebhands
+```
+
+Chrome runs on the host or in a sidecar; point the container at it with
+`OPENWEBHANDS_ARGS` and a profile directory, or run it with `--network host` as
+above.
+
+## Local MCP: browser tools with nothing to install
+
+`openwebhands mcp` puts `run`, `snapshot` and `screenshot` in any MCP client, over
+stdio, against the Chrome on this machine. No account, no key, no network.
+
+```bash
+claude mcp add openwebhands -- openwebhands mcp
+```
+
+<details>
+<summary><b>Cursor, Codex, and other MCP clients</b></summary>
+
+```json
+{
+  "mcpServers": {
+    "openwebhands": {
+      "command": "openwebhands",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
+The server sends its instructions in the MCP handshake, so there is no prompt to
+paste. `openwebhands instructions` prints the same text for a `CLAUDE.md`.
+
+</details>
+
+## Behaving like a person
+
+An agent browsing the way a human does needs to scroll, look, navigate and click —
+and to see into the places a page hides its controls.
+
+```go
+page.GetByText("Sign in", nil).Click(ctx, nil)             // by the words on it
+page.GetByRole("button", &stagehand.GetByRoleOptions{Name: "Pay invoice"}).Click(ctx, nil)
+
+// Narrow the way a person does: the button in the card that says Billing.
+page.Locator(".card").Filter(&stagehand.LocatorFilterOptions{HasText: "Billing"}).
+    Locator("button").First().Click(ctx, nil)
+
+page.Scroll(ctx, 0, 600)                                   // read further down
+page.SetViewportSize(ctx, stagehand.PageViewportSize{Width: 390, Height: 844})
+page.DragAndDrop(ctx, "#card-3", "#done")                  // press, move, release
+format := "A4"
+pdf, _ := page.PDF(ctx, &stagehand.PagePDFOptions{Format: &format})
+```
+
+A snapshot includes controls inside iframes — cross-origin ones included — and
+open shadow roots, nested under the `iframe` line they came from.
+
 ## Docs and resources
 
-| | |
-|---|---|
-| [PARITY.md](PARITY.md) | the measured API diff, and what is deliberately out of scope |
-| [DEMO.md](DEMO.md) | the two-minute demo and what to say |
-| [AGENTS.md](AGENTS.md) | the rules for working on this repository |
-| [NOTICE](NOTICE) | where the API comes from, and what was written here |
-| [CONTRIBUTING.md](CONTRIBUTING.md) | how to add a capability |
-| [SECURITY.md](SECURITY.md) | the trust model, including what `allow_code` means |
+<table>
+  <tr>
+    <td><a href="DEMO.md">Demo</a></td>
+    <td>Two minutes, one command, and what to say while it runs</td>
+  </tr>
+  <tr>
+    <td><a href="PARITY.md">Parity</a></td>
+    <td>The measured API diff, and what is deliberately out of scope</td>
+  </tr>
+  <tr>
+    <td><a href="AGENTS.md">Agents</a></td>
+    <td>The rules for working on this repository</td>
+  </tr>
+  <tr>
+    <td><a href="CONTRIBUTING.md">Contributing</a></td>
+    <td>How to add a capability without breaking the surface</td>
+  </tr>
+  <tr>
+    <td><a href="SECURITY.md">Security</a></td>
+    <td>The trust model, including what <code>allow_code</code> means</td>
+  </tr>
+  <tr>
+    <td><a href="NOTICE">Notice</a></td>
+    <td>Where the API comes from, and what was written here</td>
+  </tr>
+</table>
 
-## What is not here
+## Join the community
 
-Named so nobody finds it by surprise: no cloud browser, no extension transport, no
-model provider, no worker batches, no TypeScript or Python SDK, no framework
-integrations beyond the MCP configs above. [PARITY.md](PARITY.md) lists each with
-an estimate.
+openwebhands is built in the open, and the fastest way to shape it is to show up.
 
-## Contributing
+- **[⭐ Star this repo](https://github.com/AMRITO-KUNDO/openwebhands)** — it is how most people find it
+- **[🐛 Open an issue](https://github.com/AMRITO-KUNDO/openwebhands/issues)** — bug reports are the most useful contribution
+- **[💬 Start a discussion](https://github.com/AMRITO-KUNDO/openwebhands/discussions)** — questions, and what to build next
 
-Issues and pull requests are welcome. Read [AGENTS.md](AGENTS.md) first — it is
-short, and it explains why the surface is not ours to change.
+### Contributing
+
+The surface is not ours to change: it follows a published API so that a caller
+ported to it compiles. Bug fixes, a better failure message, a page that breaks the
+mapper — those are the best way to start. For anything larger, open an issue first
+so the shape can be agreed before the code is written.
+
+```bash
+git clone https://github.com/AMRITO-KUNDO/openwebhands.git
+cd openwebhands
+go build all
+go run ./apps/demo
+```
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the full setup.
 
 ## Acknowledgements
 
@@ -214,4 +341,9 @@ shares no code with it.
 
 ## License
 
-Apache 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
+Licensed under the Apache License 2.0.
+
+Copyright 2026 Amrito Kundu.
+
+The API follows Stagehand, MIT licensed, copyright 2024 Browserbase Inc. See
+[NOTICE](NOTICE).

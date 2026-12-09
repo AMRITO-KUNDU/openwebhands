@@ -15,6 +15,16 @@ Acknowledgement and update timing depend on maintainer availability; no response
 time is guaranteed. If a report results in a fix, reporters may be credited in
 release notes unless they prefer not to.
 
+## Supported versions
+
+| Version | Supported |
+|---|---|
+| 0.4x (latest) | Yes |
+| Older | No — upgrade to the latest release |
+
+The project is pre-1.0: a fix lands on `main` and in the next release, and there
+are no long-lived branches to back-port to.
+
 ## How it is exposed
 
 There is no listener. The binary speaks MCP over **stdin/stdout only**: no port,
@@ -22,10 +32,10 @@ no socket, no HTTP transport, no bearer token. Whoever can run the process can
 drive the browser, and nobody else can. That is the whole trust model, and it is
 deliberately small.
 
-The browser it drives is a Chrome or Chromium the process launches, or one you
-started yourself and pointed it at with `attach`. A persistent profile
-(`profile:`) keeps your logins in that browser, which is the point — and means a
-page driven by a hostile instruction is a page driven inside your session.
+The browser it drives is a Chrome or Chromium the process launches. A persistent
+profile (`user_data_dir:`) keeps your logins in that browser, which is the point —
+and means a page driven by a hostile instruction is a page driven inside your
+session.
 
 ## What is in scope
 
@@ -34,9 +44,8 @@ page driven by a hostile instruction is a page driven inside your session.
   the machine, or being readable by a page that should not see them.
 - **Prompt injection that crosses a trust boundary** — a page causing the tool to
   act outside what the caller asked for, or to exfiltrate page content somewhere.
-- **Filesystem reach beyond the task** — `upload` writes nothing and reads only
-  the paths a caller names, but a path that escapes what the caller intended is
-  in scope.
+- **Filesystem reach beyond the task** — an upload reads only the path a caller
+  names, but a path that escapes what the caller intended is in scope.
 - **A crash reachable from a tool call** — the server must not die on a bad
   argument or a hostile page.
 

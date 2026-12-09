@@ -1,4 +1,4 @@
-# AGENTS.md
+# Product map for agents
 
 Instructions for AI coding agents (Codex, Cursor, Copilot, Claude Code, …) working
 **on** this repository. If you are an agent that wants to *use* openwebhands to
@@ -13,7 +13,24 @@ responses**, written in Go. The API is the one in
 `Extract`, `Close`, with the same structs and the same JSON. It is a Go library
 (`sdk/`) and an MCP server (`plugins/protocol-mcp/`), from one static binary.
 
-## Read these first, in this order
+## Using a coding agent?
+
+If you want your agent to browse rather than to change this code, you want the MCP
+server, not the repository:
+
+```bash
+claude mcp add openwebhands -- openwebhands mcp
+openwebhands instructions      # the same text the server sends in the handshake
+```
+
+Configs for Claude Code, Codex and Cursor are in [integrations/](integrations/),
+and [skills/browse/SKILL.md](skills/browse/SKILL.md) is the skill that says when to
+reach for a browser at all. That skill and the handshake text are the two places
+to change when the tool surface changes.
+
+## Key resources
+
+Read these first, in this order:
 
 1. `contracts/surface.go` — `Action`, `Snapshot`, `Snapshotter`, `Runner`. This is
    the product's shape; everything else implements one of them.
@@ -27,6 +44,8 @@ responses**, written in Go. The API is the one in
 6. `plugins/protocol-mcp/` — the three tools an agent actually sees (`plugin.go`),
    the tree and the id-based `run` (`snapshot.go`), and the instructions the server
    ships in the MCP handshake (`instructions.go`).
+
+# Contributor rules
 
 ## The one rule you must not break
 
