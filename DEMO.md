@@ -16,7 +16,7 @@ You should see, in this order:
 LAUNCH — one static binary, no Node, no extension
 GOTO — Page.Goto returns the real response
    status 200 OK · 4 headers · X-Demo: openwebhands
-SNAPSHOT — Page.SnapshotTree prints Stagehand's tree
+SNAPSHOT — Page.Snapshot prints Stagehand's tree
    [0-1] heading: Your order
    [0-2] textbox: you@example.com
    [0-3] button: Add to cart

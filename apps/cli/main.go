@@ -25,6 +25,9 @@ func main() {
 		case "doctor":
 			runDoctor(args[1:])
 			return
+		case "instructions", "prompt":
+			fmt.Println(mcp.AgentInstructions)
+			return
 		case "version", "--version", "-v":
 			fmt.Printf("%s %s\n", contracts.ProductName, stagehand.Version)
 			return

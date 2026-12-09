@@ -24,8 +24,9 @@ responses**, written in Go. The API is the one in
 4. `sdk/match.go` and `sdk/engine.go` — how an instruction becomes an element, and
    how its value is taken from the sentence, without a model.
 5. `plugins/mapper-dom/mapper.go` — how a page becomes a list of actions.
-6. `plugins/protocol-mcp/plugin.go` — the nine tools an agent actually sees, and
-   `snapshot.go` for the tree and the id-based `run`.
+6. `plugins/protocol-mcp/` — the three tools an agent actually sees (`plugin.go`),
+   the tree and the id-based `run` (`snapshot.go`), and the instructions the server
+   ships in the MCP handshake (`instructions.go`).
 
 ## The one rule you must not break
 
@@ -42,9 +43,10 @@ Related: **the response shapes are not ours to change.** `ActResult`,
 generated models. A field renamed here is a caller's code broken there. If a shape
 must change, change it because theirs did.
 
-And: **the agent surface is nine tools** — `snapshot`, `run`, `act`, `observe`,
-`extract`, `goto`, `locator`, `screenshot`, `page`. A tenth needs to be argued
-for, not added: every tool is prompt the caller pays for on every turn.
+And: **the agent surface is three tools** — `snapshot`, `run`, `screenshot`, which
+is Stagehand's facade exactly. A fourth needs to be argued for, not added: every tool
+is prompt the caller pays for on every turn, and `run` already covers both the small
+surface and the escape hatch.
 
 `run` has two modes: `actions` by snapshot id (always allowed) and `code`, a
 script behind the `allow_code` policy. Code mode runs inside the page — DOM events,
@@ -92,9 +94,11 @@ kernel/               the plugin interface, the registry, the event bus.
 plugins/browser-cdp/  the Chrome driver: launch, attach, tabs, input, frames.
 plugins/mapper-dom/   page → []Action, one script, absolute XPaths.
 plugins/actions/      one Action → done.
-plugins/protocol-mcp/ the seven tools, over stdio.
+plugins/protocol-mcp/ the three tools, and the instructions they ship with.
 sdk/                  the product: Stagehand's surface, in Go.
-apps/cli/             the binary: config, doctor, init, mcp.
+apps/cli/             the binary: mcp, doctor, instructions, version.
+apps/demo/            go run ./apps/demo, the two-minute demo.
+integrations/         configs for Claude Code, Codex, Cursor.
 fixtures/             one local page per hard case, driven by the tests.
 ```
 

@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "openwebhands": {
+      "command": "openwebhands",
+      "args": ["mcp"]
+    }
+  }
+}

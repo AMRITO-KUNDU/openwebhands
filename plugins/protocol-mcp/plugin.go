@@ -80,7 +80,12 @@ func (s *Server) Stop(ctx context.Context) error { return nil }
 func (s *Server) Build() *mcpsdk.Server { return s.build() }
 
 func (s *Server) build() *mcpsdk.Server {
-	srv := mcpsdk.NewServer(&mcpsdk.Implementation{Name: contracts.ProductName, Version: stagehand.Version}, nil)
+	srv := mcpsdk.NewServer(
+		&mcpsdk.Implementation{Name: contracts.ProductName, Version: stagehand.Version},
+		// The instructions travel in the handshake, so a local agent knows the
+		// order to call the three tools in without anyone pasting a prompt.
+		&mcpsdk.ServerOptions{Instructions: AgentInstructions},
+	)
 	srv.AddTool(snapshotTool(), s.handleSnapshot)
 	srv.AddTool(runTool(), s.handleRun)
 	srv.AddTool(screenshotTool(), s.handleScreenshot)

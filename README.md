@@ -1,174 +1,101 @@
+<div align="center">
+
 # openwebhands
 
-A browser for agents: **Stagehand's surface, Stagehand's responses, in Go.**
+**A browser for agents. Stagehand's surface, in Go.**
 
-Their project is MIT; [NOTICE](NOTICE) says exactly what was mirrored and what was
-not. The API is the one in [`browserbase/stagehand/packages/sdk-go`](https://github.com/browserbase/stagehand/blob/v4-go/packages/sdk-go/README.md):
-`LaunchLocalBrowser`, `Create`, `Browser.Context().Pages()`, `Page.Goto`,
-`Page.Locator`, `Act`, `Observe`, `Extract`, `Close`. The results are the same
-structs with the same JSON — `{data, metadata}`, `action_description`,
-`input_tokens`, `cache.status` and all.
+One static binary. No model, no key, no Node, no extension.
 
-One thing is not Stagehand's, and it is the reason this exists:
+</div>
 
-> **There is no model in this process.** Stagehand sends the page and the
-> instruction to an LLM. Here the caller already is one — Claude Code, opencode,
-> Cursor, a Go service with its own client — so `act` and `observe` match
-> deterministically against the words the page itself uses, and `extract` fills
-> what the page shows and omits the rest. `ModelConfig` is carried for
-> compatibility and never read.
+---
 
-One static binary. No Node, no npm, no Python. Chrome or Chromium is the only
-dependency.
+## AI that uses the browser the way a person does
 
-## Same surface, same output
+
+An agent should be able to open a page, read it, click what a person would click,
+and come back with an answer — without you standing up a cloud browser, a queue, or
+a model account for it.
+
+openwebhands is that browser, with **Stagehand's API and Stagehand's responses**:
 
 ```go
-browser, err := stagehand.LaunchLocalBrowser(ctx, &stagehand.LocalBrowserLaunchOptions{Headless: true})
-client, err := stagehand.Create(ctx, stagehand.CreateOptions{Browser: browser})
-
-bctx, _ := browser.Context()
-pages, _ := bctx.Pages(ctx)
+browser, _ := stagehand.LaunchLocalBrowser(ctx, &stagehand.LocalBrowserLaunchOptions{Headless: true})
+client, _ := stagehand.Create(ctx, stagehand.CreateOptions{Browser: browser})
+pages, _ := browser.Context().Pages(ctx)      // note: Context() returns (ctx, error)
 page := pages[0]
 
-page.Goto(ctx, "https://example.com/login", nil)
+page.Goto(ctx, "https://example.com", nil)     // (*Response, error) — real status and headers
 
-// Observe reports what is actionable, with real selectors.
-observed, _ := client.Observe(ctx, ptr("find the email input"), nil)
-page.Locator(observed.Data[0].Selector).Fill(ctx, "hi@example.com", nil)
+tree, _ := page.Snapshot(ctx, nil)             // their text format
+// [0-1] heading: Your order
+// [0-2] textbox: you@example.com
+// [0-3] button: Add to cart
 
-// Act takes an instruction, or an Action that Observe returned.
-client.Act(ctx, stagehand.ActInstruction("click the sign in button"), nil)
+page.Locator(tree.XPathMap["0-3"]).Click(ctx, nil)
 
-// Extract returns schema-validated data, or the same data decoded into a type.
-result, _ := stagehand.Extract[contact](ctx, client, "the account email", nil)
-fmt.Println(result.Data.Email)
+observed, _ := client.Observe(ctx, nil, nil)   // Action[] — what can be done here
+result, _ := client.Act(ctx, stagehand.ActInstruction("fill the email with a@b.com"), nil)
 ```
 
-`Act` returns exactly this JSON:
-
-```json
-{
-  "data": {
-    "action_description": "Clicked button \"Sign in\"",
-    "actions": [
-      { "description": "button \"Sign in\"", "method": "click", "selector": "/html[1]/body[1]/button[1]" }
-    ],
-    "message": "Successfully clicked button \"Sign in\"",
-    "success": true
-  },
-  "metadata": { "cache": { "status": "DISABLED" }, "usage": {} }
-}
-```
-
-`metadata.usage` is `{}` and `cache.status` is `DISABLED` for the same reason in
-both projects: no inference ran. `TestActResultMatchesStagehandShape` compares
-those bytes against the expected string, so the shape cannot drift quietly.
-
-## Use it from an agent (MCP)
-
-```json
-{
-  "mcpServers": {
-    "openwebhands": {
-      "command": "openwebhands",
-      "args": ["mcp"]
-    }
-  }
-}
-```
-
-Three tools, exactly Stagehand's agent surface:
-
-| Tool | Calls | Returns |
-|---|---|---|
-| `snapshot` | `Page.Snapshot` | the page as text: `[0-3] button: Sign in` |
-| `run` | `PageLocator.*` by snapshot id | `{completed, url}` |
-| `act` | `Stagehand.Act` | `ActResult` |
-| `observe` | `Stagehand.Observe` | `ObserveResult` |
-| `extract` | `Stagehand.Extract` | `ExtractResult` |
-| `goto` | `Page.Goto` | `{url, status, status_text}` |
-| `locator` | `PageLocator.*` | `{ok, result}` |
-| `screenshot` | `Page.Screenshot` | PNG |
-| `page` | `BrowserContext` / `Page` | `{url, title, page_id}` |
-
-Stagehand has no MCP server, so this adapter is ours — but it adds no vocabulary:
-the result bodies are the SDK's structs marshalled as they are.
-
-`snapshot` prints the tree in their format, and `run` acts on the ids it printed,
-so an agent written against their facade reads and drives ours without a
-translator:
-
-```
-[0-1] main: Checkout
-  [0-2] region: Payment
-    [0-3] textbox: Card number
-    [0-4] button: Pay now
-```
-
-`run {"actions":[{"op":"fill","id":"0-3","value":"4242…"}]}` returns
-`{"completed":1,"url":"…"}`. The recovery messages are theirs word for word —
-`No hydrated snapshot exists for the active page; call snapshot first.`,
-`The active page navigated after its snapshot; call snapshot again.`,
-`Snapshot ID "0-9" is stale or not actionable; call snapshot again.` — because an
-agent that learned to recover from one should not have to learn a second dialect.
-Code mode is refused by name: this build has no JavaScript execution surface.
+Every result is `{data, metadata}`, field for field what their SDK returns. A caller
+ported from Stagehand compiles and reads identical JSON.
 
 ## Install
 
+
 ```bash
-curl -fsSL https://raw.githubusercontent.com/AMRITO-KUNDU/openwebhands/main/install.sh | sh
-openwebhands init      # writes config.yaml
-openwebhands doctor    # launches the browser and drives a real page
+git clone https://github.com/AMRITO-KUNDO/openwebhands.git
+cd openwebhands
+go build -o ~/bin/openwebhands ./apps/cli
+openwebhands doctor          # names the browser it found, and drives one page
 ```
 
-## What is the same, and what is not
+Requires Go 1.25 and Chrome or Chromium. Nothing else — no npm, no Python, no
+browser download.
 
-| | Stagehand (Go SDK) | openwebhands |
+## Run it against an agent
+
+
+```bash
+openwebhands mcp             # MCP over stdio: run, snapshot, screenshot
+```
+
+Point Claude Code, Codex or Cursor at it; ready-made configs are in
+[integrations/](integrations/). The instructions travel in the MCP handshake, so
+there is no prompt to paste.
+
+## Why this instead of Stagehand
+
+
+**There is no model in the process.** Stagehand calls an LLM inside `act`,
+`observe` and `extract`. Here the agent that is already talking to you is the model,
+and every answer comes from the page:
+
+- no API key, no per-action cost, no provider to be down;
+- the same call gives the same answer twice, which is what makes a demo repeatable;
+- an ambiguous instruction fails with `ErrNoMatch` and says what it could not find,
+  instead of guessing and clicking something;
+- selectors outlive the snapshot: an id resolves to an absolute XPath, so a workflow
+  can be recorded once and replayed with no model in the loop.
+
+What that costs is on the table in [PARITY.md](PARITY.md), next to what is identical.
+
+## The three tools
+
+
+| Tool | Does | Returns |
 |---|---|---|
-| `LaunchLocalBrowser` / `Create` / `Close` | ✓ | same names, same option structs |
-| `Browser.Context().Pages()` | ✓ | same |
-| `Page.Goto/Reload/GoBack/GoForward` | ✓ | same, `(*Response, error)` with real status, headers and body |
-| `Page.Locator(sel)` | ✓ | same, CSS or absolute XPath |
-| `page.pdf`, `set_viewport_size`, `add_init_script`, `set_extra_http_headers` | ✓ | same |
-| `page.drag_and_drop`, `page.scroll`, `wait_for_function` | ✓ | same, with real mouse events for the drag |
-| cookies (`context.cookies/add/clear`) | ✓ | same |
-| locator `inner_html`, `text_content`, `is_checked`, `set_input_files`, `highlight`, `centroid`, `scroll_to` | ✓ | same |
-| `getByRole`, `getByText` | ✓ | same names; role+name from the browser's accessibility tree, text from the smallest matching element |
-| `getByRole` state filters (`checked`, `pressed`, `selected`, `expanded`, `disabled`, `level`) | ✓ | same, read from the accessibility tree |
-| locator chaining, `first()`, `nth()`, `filter({hasText, hasNotText})` | ✓ | same; a filter belongs to the step it was set on |
-| `sendClickEvent()` | ✓ | same: a DOM click with no pointer, for a control behind an overlay |
-| `onConsole`, `onResponse`, `on("console")` | ✓ | same, with a subscription handle |
-| `tools()`, `onToolsAdded`, `onToolsRemoved` | ✓ | same; the change events poll once a second, since this driver has no registration event |
-| `experimentalBatch()` | 🟡 | the callback and its page exist; the worker hop it optimises does not, because there is none here |
-| snapshot into iframes (cross-origin) and open shadow roots | ✓ | same, via the driver's deep scan |
-| `Act` / `Observe` / `Extract` / `Extract[T]` | ✓ | same signatures, same results |
-| `Action{selector, description, method, arguments}` | ✓ | same struct, same tags |
-| `{data, metadata}` envelopes | ✓ | same, byte for byte |
-| Model calls | inside the SDK | **none**; `ModelConfig` is inert |
-| `BROWSERBASE` factories, batches, WebMCP, clipboard, extension transport | ✓ | not implemented — refused or absent |
-| `LocalBrowserLaunchOptions` fields this build cannot honour | — | refused by name at launch |
-| Response headers and bodies | ✓ | same, from the browser's own network layer |
+| `snapshot` | the page as a tree, one line per node | `[0-3] button: Sign in` |
+| `run` | acts on those ids, or executes a Playwright-shaped script | `{completed, url}`, or the script's value |
+| `screenshot` | the rendered page | a PNG |
 
-Where a feature is missing it fails loudly: the cloud factories do not exist,
-`Cache.Enabled` is refused at `Create`, and `Devtools`, `HasTouch`,
-`DeviceScaleFactor`, `DownloadsPath`, `AcceptDownloads`, `IgnoreDefaultArgs` and
-`PreserveUserDataDir` are refused at launch with their names in the message.
-
-## See it run
-
-```bash
-go run ./apps/demo          # a real browser, a page it serves itself, every step printed
-```
-
-[PARITY.md](PARITY.md) is the measured diff against their Go SDK — 69 of 69 methods,
-and an honest list of what is not a clone.
-
-[DEMO.md](DEMO.md) has the two-minute version, the parity table and what to check
-before presenting. `./openwebhands mcp` presents exactly Stagehand's three tools (`run`, `snapshot`,
-`screenshot`) and nothing else.
+`run` takes exactly one of `actions` or `code`. Actions are the default and cannot
+do anything the page does not offer; code is the escape hatch for what a sequence of
+clicks cannot express. Both are documented in [README](README.md#two-ways-to-act-the-small-one-by-default-a-script-when-the-job-needs-it).
 
 ## Two ways to act: the small one by default, a script when the job needs it
+
 
 Clicking by id is the default because it is small, reviewable, and cannot do
 anything the page does not offer. `run` accepts `actions` with snapshot ids —
@@ -205,6 +132,7 @@ worse than one that can write four lines of JavaScript. See
 
 ## Behaving like a person
 
+
 An agent browsing the way a human does needs to scroll, look, navigate and click
 — and to see into the places a page hides its controls.
 
@@ -235,51 +163,58 @@ come back with a `deep:` selector that `Locator` resolves like any other.
 
 ## How it works
 
+
+
 ```
 contracts/            Action, Snapshot, Snapshotter, Runner, Browser, Tab
 kernel/               the plugin interface, the registry, the event bus
 plugins/browser-cdp/  the Chrome driver: launch, tabs, input, frames
 plugins/mapper-dom/   page → []Action in one script, absolute XPaths
 plugins/actions/      one Action → done
-plugins/protocol-mcp/ the seven tools, over stdio
+plugins/protocol-mcp/ the three tools, and the instructions they ship with
 sdk/                  the product: Stagehand's surface
+apps/cli/             one binary: mcp, doctor, instructions, version
+apps/demo/            go run ./apps/demo — the two-minute demo
+integrations/         configs for Claude Code, Codex, Cursor
+skills/browse/        a Claude skill: when to reach for the browser
 apps/cli/             the binary: config, doctor, init, mcp
 ```
 
-Adding a capability is adding a module behind a `contracts` interface and
-registering it in `sdk/browser.go`; see `AGENTS.md`.
+## Docs and resources
 
-## Status
 
-Verified against a real Chromium in CI and here: the snapshot finds controls and
-their XPaths, a `Locator` clicks and fills and the change is visible in the page,
-`select` works, `Observe` ranks by the page's own words, `Act` returns the exact
-`ActResult` above, `Extract[T]` decodes into a Go type, `Goto` returns a real
-status, pages open and close, and the MCP smoke test drives `fixtures/login.html`
-end to end.
+| | |
+|---|---|
+| [PARITY.md](PARITY.md) | the measured diff against their Go SDK: 69 of 69 methods, and what is not a clone |
+| [DEMO.md](DEMO.md) | the two-minute demo and what to say |
+| [AGENTS.md](AGENTS.md) | the rules for working on this repository |
+| [NOTICE](NOTICE) | what was mirrored from Stagehand (MIT) and what was not |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | how to add a capability |
+| [SECURITY.md](SECURITY.md) | the trust model, including what `allow_code` means |
 
-Known limits, stated rather than discovered later: no model, so an ambiguous
-instruction ("the one on the right") fails with `ErrNoMatch` instead of guessing;
-no cloud browser, clipboard, domain policy or extension transport. Locator
-chaining stays inside one document — to act inside an iframe, use the `deep:`
-selector that `observe` returns.
+## What is not here
 
-## Building
 
-```bash
-make check     # gofmt, vet, lint, tests — the gate CI runs
-make test      # unit and browser tests, per module (browser tests skip without Chrome)
-make smoke     # build, then drive fixtures/login.html over MCP
-```
+Named so nobody finds it by surprise: no Browserbase, no extension transport, no
+model provider, no worker batches, no TypeScript or Python SDK, no framework
+integrations beyond the MCP configs above. Those are a platform; this is a browser.
+[PARITY.md](PARITY.md) lists each with an estimate.
 
-The workspace root is a `go.work` over eight modules, so `go build ./...` and
-`go vet ./...` find nothing there; both are run per module.
+## Contributing
 
-## Licence and attribution
 
-Apache-2.0 for this code (see `LICENSE`). The API and the response models mirror
-[Stagehand](https://github.com/browserbase/stagehand), MIT, by Browserbase — the
-`Action`, `ActResult`, `ObserveResult`, `ExtractResult`, `StagehandResultMetadata`
-and `StagehandMetrics` shapes and their JSON field names come from their v4
-protocol schema. No Stagehand source is vendored: this is an independent Go
-implementation of a compatible surface, and the attribution stays.
+Issues and pull requests are welcome. Read [AGENTS.md](AGENTS.md) first — it is short,
+and it explains why the surface is not ours to change.
+
+## Acknowledgements
+
+
+The API, the response shapes, the snapshot format and the three-tool surface come
+from [Stagehand](https://github.com/browserbase/stagehand) by Browserbase, MIT
+licensed. [NOTICE](NOTICE) says exactly what was mirrored. The engine — CDP driver,
+mapper, action runner, code-mode shim — is written here and shares no code with it.
+
+## License
+
+
+Apache 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
