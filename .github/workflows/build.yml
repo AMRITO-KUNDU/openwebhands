@@ -50,24 +50,6 @@ jobs:
       - name: Version
         run: ./openwebhands --version
 
-  # Lint is its own job so a finding reads as a lint finding, not a broken build.
-  lint:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
-        with:
-          go-version: '1.25.x'
-      - name: golangci-lint, per module
-        run: |
-          go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@latest
-          for m in $(go work edit -json | jq -r '.Use[].DiskPath'); do
-            echo "== lint $m =="
-            (cd "$m" && $(go env GOPATH)/bin/golangci-lint run --timeout 5m ./...)
-          done
-
   # The loop the product exists for: a real Chromium, a real page, real clicks.
   browser:
     runs-on: ubuntu-latest

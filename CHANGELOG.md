@@ -9,6 +9,43 @@ versions until 1.0.
 
 ## [Unreleased]
 
+## [0.42.0] - 2026-12-09
+
+The last two capabilities of the reference surface that were missing.
+
+### Added
+
+- **Iframe content inside the snapshot tree.** Frame controls are nested under the
+  `iframe` line they came from, one level in, in document order. Nested frames hang
+  under the top frame rather than recursively.
+- **`Clipboard.Paste`.** Chrome refuses a synthetic Control+V, so this does what a
+  paste does: read the clipboard, insert at the caret of the focused input,
+  textarea or editable element, and dispatch the `input` event a framework listens
+  for. With nothing focused it refuses and says so.
+
+## [0.41.0] - 2026-12-09
+
+Removed everything the surface had that the reference does not.
+
+### Removed
+
+- **Six MCP tools** — `act`, `observe`, `extract`, `goto`, `locator`, `page`. The
+  server presents `run`, `snapshot` and `screenshot`, which is the reference's
+  facade exactly.
+- **The `-surface` flag**, the **`init` verb**, the **`Stagehand.Extract`** method
+  (the generic `Extract[T]` remains, as theirs is) and **`Page.SnapshotTree`**
+  (renamed `Page.Snapshot`, their name and their `{formattedTree, xpathMap,
+  urlMap}`).
+
+### Changed
+
+- **Code mode can navigate.** With three tools there is no `goto`, so `page.goto`
+  hands the URL back to the driver, which navigates and re-runs the script with the
+  goto already done. A goto after any other action is refused, because re-running a
+  script that already clicked would click twice.
+- The MCP handshake carries the agent instructions, so a client is told the order to
+  call the three tools in without anyone pasting a prompt.
+
 ## [0.40.0] - 2026-12-09
 
 The last eight methods of their Go surface, and an honest accounting of the rest.
