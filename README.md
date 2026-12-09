@@ -2,7 +2,8 @@
 
 A browser for agents: **Stagehand's surface, Stagehand's responses, in Go.**
 
-The API is the one in [`browserbase/stagehand/packages/sdk-go`](https://github.com/browserbase/stagehand/blob/v4-go/packages/sdk-go/README.md):
+Their project is MIT; [NOTICE](NOTICE) says exactly what was mirrored and what was
+not. The API is the one in [`browserbase/stagehand/packages/sdk-go`](https://github.com/browserbase/stagehand/blob/v4-go/packages/sdk-go/README.md):
 `LaunchLocalBrowser`, `Create`, `Browser.Context().Pages()`, `Page.Goto`,
 `Page.Locator`, `Act`, `Observe`, `Extract`, `Close`. The results are the same
 structs with the same JSON — `{data, metadata}`, `action_description`,
