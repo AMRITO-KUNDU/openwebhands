@@ -80,7 +80,22 @@ say "  ${tag}"
 base="https://github.com/${REPO}/releases/download/${tag}"
 
 say "downloading ${asset}..."
-fetch_to "${base}/${asset}" "${tmp}/${asset}" || die "could not download ${asset} for ${goos}/${goarch}"
+if ! fetch_to "${base}/${asset}" "${tmp}/${asset}"; then
+  cat >&2 <<EOF
+error: could not download ${asset} for ${goos}/${goarch}
+
+The release exists (${tag}) but its assets are not publicly downloadable, which is
+what a private repository looks like from the outside. Two ways forward:
+
+  # with the GitHub CLI, which knows how to authenticate
+  gh release download ${tag} --pattern "${asset}" --dir .
+
+  # or build it, which needs only Go and Chrome
+  git clone https://github.com/${REPO}.git && cd openwebhands
+  go build -o openwebhands ./apps/cli
+EOF
+  exit 1
+fi
 
 # ---- verify, when a checksum was published ----------------------------------
 sumfile="checksums-${goos}-${goarch}.txt"

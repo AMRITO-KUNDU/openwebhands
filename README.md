@@ -122,11 +122,28 @@ and a navigation ends it: `page.goto` works only as the script's first action.
 
 ## Install
 
+One line, no Go toolchain needed:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/AMRITO-KUNDO/openwebhands/main/install.sh | sh
+```
+
+It picks the build for your platform from the latest release, checks the published
+SHA-256, and puts the binary in `~/.local/bin` (`OPENWEBHANDS_BIN_DIR` to change
+that). Linux, macOS and Windows on amd64 and arm64 are published.
+
+<details>
+<summary><b>From source</b></summary>
+
 ```bash
 git clone https://github.com/AMRITO-KUNDO/openwebhands.git
 cd openwebhands
 go build -o ~/bin/openwebhands ./apps/cli
 ```
+
+Go 1.25 or newer. `go build all` builds every module in the workspace.
+
+</details>
 
 <details>
 <summary><b>Verify it</b></summary>
