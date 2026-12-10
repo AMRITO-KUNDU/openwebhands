@@ -310,6 +310,10 @@ open shadow roots, nested under the `iframe` line they came from.
     <td>How to add a capability without breaking the surface</td>
   </tr>
   <tr>
+    <td><a href="LOOKUP.md">Lookup</a></td>
+    <td>What the agent sees before it clicks, against Playwright's</td>
+  </tr>
+  <tr>
     <td><a href="BENCHMARK.md">Benchmark</a></td>
     <td>Measured against the other Go/Python/TS browser SDK on the same machine</td>
   </tr>
