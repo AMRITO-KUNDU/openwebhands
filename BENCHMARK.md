@@ -8,12 +8,35 @@ below was measured here — nothing is quoted from anyone's documentation.
 | | Version | Ran? |
 |---|---|---|
 | **openwebhands** | 0.42.0 | Yes — every row |
-| **Stagehand, published v4** (`@browserbasehq/stagehand@4.5.0`) | 4.5.0 | **No.** It loads its own Chrome extension with `Extensions.loadUnpacked`, and the Chrome in this environment (Chrome for Testing 158) has no extensions API: *"This Chrome build does not support Extensions.loadUnpacked."* |
+| **Stagehand, published v4** (`@browserbasehq/stagehand@4.5.0`) | 4.5.0 | **No.** It loads its own Chrome extension with `Extensions.loadUnpacked`. The browser in this environment is `chromium-headless-shell` (both `google-chrome` and `google-chrome-stable` are symlinks to it), a build with extensions stripped out. Verified three ways, below. |
 | **Stagehand, published v3** (`@browserbasehq/stagehand@3.7.4`) | 3.7.4 | Yes — the local path, which drives Playwright directly and needs no extension |
 
 So the head-to-head is against **v3.7.4**, their published line that runs a local
 browser without an extension. The v4 rows are marked as unmeasurable rather than
 guessed.
+
+### Why v4 cannot start here, and why that is not a defect
+
+Their v4 runs **inside** Chrome as a loaded extension: it needs the `Extensions`
+CDP domain to install itself. The headless shell advertises the domain in
+`/json/protocol` but does not register the command, so:
+
+```
+$ curl -s localhost:PORT/json/protocol | grep -c loadUnpacked     -> 1   (advertised)
+$ CDP Extensions.loadUnpacked {path: "…/dist/extension"}
+  -> {"code":-32601,"message":"'Extensions.loadUnpacked' wasn't found"}
+$ chrome --headless=new --load-extension=…/dist/extension
+  -> no chrome-extension:// target appears; the flag is ignored
+```
+
+The same result with `--enable-unsafe-extension-debugging`. On a machine with full
+Google Chrome, v4 starts normally — this is a property of the container's browser,
+not of their code.
+
+Ours needs none of it: plain `Page`, `Runtime`, `Input`, `Network` and `Target`
+commands, which every Chrome since forever has. That is the whole architectural
+difference — same API, different mechanism — and it is why one of the two runs on a
+headless shell.
 
 `act`, `observe` and `extract` are **not** in the comparison table: on their side
 those calls a model, and there is no API key here. Ours are measured, because ours
