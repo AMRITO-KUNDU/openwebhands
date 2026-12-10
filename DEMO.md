@@ -35,7 +35,7 @@ done — every step above ran against a real browser on this machine.
 
 ## The thirty-second version, for an agent
 
-The same thing over MCP, with Stagehand's three-tool surface:
+The same thing over MCP, with the three-tool surface:
 
 ```bash
 go build -o openwebhands ./apps/cli
@@ -62,14 +62,14 @@ Say this before anyone asks.
 | **Model** | — | **There is none.** The agent that calls us is the model; every answer comes from the page |
 
 The last row is the whole architecture, and it is worth one sentence on stage:
-*"The API is Stagehand-compatible; the model stayed where it belongs, in the agent
-that is already talking to us."*
+*"The API is a published schema, implemented here in Go; the model stayed where it
+belongs, in the agent that is already talking to us."*
 
 ## Three questions you will get
 
-**"Is it a fork of Stagehand?"** No. It is a Go implementation of their public
-surface, written against their published protocol schema and Go SDK — MIT, with
-attribution in the README.
+**"Did you write the browser engine?"** Yes — the CDP driver, the DOM mapper, the
+action runner and the code-mode shim are here, in Go. The API shape follows a
+published schema so a caller already familiar with it can pick this up.
 
 **"What happens when the instruction is ambiguous?"** It fails with `ErrNoMatch`
 and says what it could not find, rather than guessing and clicking something. That

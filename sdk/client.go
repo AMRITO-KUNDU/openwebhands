@@ -4,10 +4,10 @@
 // Create wraps it, and from there a page is read with Snapshot, acted on with a
 // locator or an id, and answered with Act, Observe and Extract.
 //
-// The API follows the Stagehand Go SDK — LaunchLocalBrowser, Create,
+// The surface is deliberately small and stable: LaunchLocalBrowser, Create,
 // Browser.Context().Pages(), Page.Goto, Page.Locator, Act, Observe, Extract,
-// Close — and the results are the same structs with the same JSON, {data,
-// metadata} included, so a caller ported from it reads identical output.
+// Close. Results are one shape throughout — {data, metadata} — so a caller writes
+// one decoder and reads every answer the same way.
 //
 // One thing is ours and it is the point: there is no model in this process. The
 // caller is already an agent, so Act and Observe match deterministically against

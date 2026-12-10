@@ -33,7 +33,7 @@ func TestActResultMatchesTheReferenceShape(t *testing.T) {
 	}
 }
 
-func TestObserveResultMatchesStagehandShape(t *testing.T) {
+func TestObserveResultMatchesReferenceShape(t *testing.T) {
 	result := ObserveResult{Data: []Action{}, Metadata: newMetadata()}
 	raw, err := json.Marshal(result)
 	if err != nil {
@@ -45,7 +45,7 @@ func TestObserveResultMatchesStagehandShape(t *testing.T) {
 	}
 }
 
-func TestExtractResultMatchesStagehandShape(t *testing.T) {
+func TestExtractResultMatchesReferenceShape(t *testing.T) {
 	result := ExtractResult{Data: json.RawMessage(`{"email":"hi@example.com"}`), Metadata: newMetadata()}
 	raw, err := json.Marshal(result)
 	if err != nil {

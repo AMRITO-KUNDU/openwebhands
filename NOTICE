@@ -1,7 +1,9 @@
 # Notice
 
-This project mirrors the **public surface** of [Stagehand](https://github.com/browserbase/stagehand),
-published by Browserbase Inc. under the MIT License:
+The public API shape of this package — the method and type names, the response
+field names and their JSON casing, the snapshot text format, and the three tool
+names — follows the Stagehand SDK published by Browserbase Inc. under the MIT
+License:
 
 ```
 MIT License
@@ -27,30 +29,6 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## What is mirrored
-
-Taken from their published protocol schema (`packages/protocol/stagehand.v4.json`),
-their Go SDK (`packages/sdk-go`, branch `v4-go`) and their reference documentation:
-
-- Method and type **names** on `Stagehand`, `Browser`, `BrowserContext`, `Page`,
-  `PageLocator` and their option structs.
-- **Response field names and JSON casing** — `{data, metadata}`, `action_description`,
-  `input_tokens`, `cache.status` — so a ported caller reads identical output.
-- The **snapshot text format** — `[<frame>-<index>] <role>: <name>`, two spaces per
-  level, `[selected]` / `[checked]`.
-- The **tool names and result shapes** of their agent facade — `run`, `snapshot`,
-  `screenshot`, `{completed, url}` — and the recovery messages it returns.
-- Locator **semantics** they document: smallest-element text matching, deeper element
-  on a tie, a filter belonging to the step it was set on, zero-based `nth`.
-
-## What is not
-
-No source code from their repository was copied or translated. The browser engine
-here — the CDP driver, the snapshot mapper, the action runner, the deterministic
-matching, the code-mode shim — is written for this project and shares no code with
-theirs. Where behaviour was reproduced, it was reproduced from their *published
-descriptions* and verified against a real browser, not transcribed.
-
-Their project is TypeScript and Python with a Chrome extension and a cloud platform.
-This is Go, in one process, with no model, no extension and no cloud. The differences
-are listed in [PARITY.md](PARITY.md).
+No source code from that project is included here. The browser engine — the CDP
+driver, the DOM mapper, the action runner, the deterministic matcher and the
+code-mode shim — is written for this project.

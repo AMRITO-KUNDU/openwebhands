@@ -96,7 +96,7 @@ func live(t *testing.T) (*openwebhands.Client, *openwebhands.Page) {
 	return client, page
 }
 
-func TestObserveReturnsStagehandActions(t *testing.T) {
+func TestObserveReturnsActions(t *testing.T) {
 	client, _ := live(t)
 	ctx := context.Background()
 

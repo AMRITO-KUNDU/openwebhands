@@ -16,7 +16,6 @@
 <p align="center">
   <a href="LICENSE"><strong>Apache 2.0</strong></a> ·
   <a href="NOTICE"><strong>Notice</strong></a> ·
-  <a href="PARITY.md"><strong>Parity</strong></a>
 </p>
 
 ---
@@ -226,7 +225,7 @@ skills/browse/        a Claude skill: when to reach for the browser
 
 No cloud browser, no extension transport, no model provider, no worker batches,
 no TypeScript or Python SDK, no framework integrations beyond the MCP configs
-above. [PARITY.md](PARITY.md) lists each with an estimate.
+above.
 
 </details>
 
@@ -303,10 +302,6 @@ open shadow roots, nested under the `iframe` line they came from.
     <td>Two minutes, one command, and what to say while it runs</td>
   </tr>
   <tr>
-    <td><a href="PARITY.md">Parity</a></td>
-    <td>The measured API diff, and what is deliberately out of scope</td>
-  </tr>
-  <tr>
     <td><a href="AGENTS.md">Agents</a></td>
     <td>The rules for working on this repository</td>
   </tr>
@@ -350,17 +345,13 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the full setup.
 
 ## Acknowledgements
 
-The API shape, the response fields, the snapshot format and the three-tool surface
-follow [Stagehand](https://github.com/browserbase/stagehand) by Browserbase, MIT
-licensed. [NOTICE](NOTICE) says exactly what was followed. The engine — the CDP
-driver, the mapper, the action runner, the code-mode shim — is written here and
-shares no code with it.
+Built on the work of others: [go-rod](https://github.com/go-rod/rod) for the Chrome
+DevTools Protocol, the [MCP Go SDK](https://github.com/modelcontextprotocol/go-sdk)
+for the server side, and Chrome itself for everything that actually renders.
 
 ## License
 
-Licensed under the Apache License 2.0.
+Licensed under the Apache License 2.0. Copyright 2026 Amrito Kundu.
 
-Copyright 2026 Amrito Kundu.
-
-The API follows Stagehand, MIT licensed, copyright 2024 Browserbase Inc. See
-[NOTICE](NOTICE).
+[NOTICE](NOTICE) carries the provenance of the API shape, as the licence it derives
+from requires.

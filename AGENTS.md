@@ -6,9 +6,7 @@ browse the web, read the tool list it serves (`tools/list`) instead.
 
 ## What this repository is
 
-`openwebhands` is a browser for agents, with **Stagehand's surface and Stagehand's
-responses**, written in Go. The API is the one in
-`browserbase/stagehand/packages/sdk-go`: `LaunchLocalBrowser`, `Create`,
+`openwebhands` is a browser for agents, in Go: `LaunchLocalBrowser`, `Create`,
 `Browser.Context().Pages()`, `Page.Goto`, `Page.Locator`, `Act`, `Observe`,
 `Extract`, `Close`, with the same structs and the same JSON. It is a Go library
 (`sdk/`) and an MCP server (`plugins/protocol-mcp/`), from one static binary.
@@ -35,7 +33,7 @@ Read these first, in this order:
 1. `contracts/surface.go` — `Action`, `Snapshot`, `Snapshotter`, `Runner`. This is
    the product's shape; everything else implements one of them.
 2. `sdk/models.go` — the response structs. Their field order and JSON tags are
-   Stagehand's generated models, and `models_test.go` compares the bytes.
+   the response models in `sdk/models.go`, and `models_test.go` compares the bytes.
 3. `sdk/client.go` — `Create`, `Act`, `Observe`, `Extract` and how a call
    becomes a snapshot, a match and a result.
 4. `sdk/match.go` and `sdk/engine.go` — how an instruction becomes an element, and
@@ -52,18 +50,18 @@ Read these first, in this order:
 **No model in the process.** This product is the hands; the calling agent is the
 brain. Nothing under `sdk/`, `plugins/` or `kernel/` may import a model provider,
 read an API key, or make a judgement call that only a model could make. Where
-Stagehand calls an LLM, this answers deterministically from the page, or returns
+A model-driven browser asks an LLM here; this answers deterministically from the page, or returns
 `ErrNoMatch` with a reason. `ModelConfig` exists in the option structs for
 compatibility and is never read — it stays inert, and it must not quietly start
 being used.
 
 Related: **the response shapes are not ours to change.** `ActResult`,
-`ObserveResult`, `ExtractResult`, `Action` and the metadata structs are Stagehand's
+`ObserveResult`, `ExtractResult`, `Action` and the metadata structs are fixed
 generated models. A field renamed here is a caller's code broken there. If a shape
 must change, change it because theirs did.
 
 And: **the agent surface is three tools** — `snapshot`, `run`, `screenshot`, which
-is Stagehand's facade exactly. A fourth needs to be argued for, not added: every tool
+is the whole agent surface. A fourth needs to be argued for, not added: every tool
 is prompt the caller pays for on every turn, and `run` already covers both the small
 surface and the escape hatch.
 
@@ -71,7 +69,7 @@ surface and the escape hatch.
 script behind the `allow_code` policy. Code mode runs inside the page — DOM events,
 no navigation — so it is an escape hatch, not a second driver.
 
-`snapshot` and `run` are Stagehand's own agent surface, and their output is
+`snapshot` and `run` are the agent surface, and their output is
 asserted as text (`sdk/snapshot_test.go`): the tree lines, the indentation,
 the bracketed ids, and the error strings an agent recovers from. Do not reformat
 that output.
@@ -96,7 +94,7 @@ make smoke                                     # the MCP loop against fixtures/
 The browser tests in `sdk/browser_test.go` drive a real Chrome and skip when
 none is on PATH, so `make test` is green on a laptop without one. They are the
 only proof that the surface works: a snapshot that produces XPaths, a `Locator`
-that clicks the element those XPaths name, and a result whose JSON is Stagehand's.
+that clicks the element those XPaths name, and a result whose JSON matches the schema.
 Run them after touching the mapper, the actions or the driver.
 
 If the module proxy is unreachable:
@@ -114,7 +112,7 @@ plugins/browser-cdp/  the Chrome driver: launch, attach, tabs, input, frames.
 plugins/mapper-dom/   page → []Action, one script, absolute XPaths.
 plugins/actions/      one Action → done.
 plugins/protocol-mcp/ the three tools, and the instructions they ship with.
-sdk/                  the product: Stagehand's surface, in Go.
+sdk/                  the product: the Go API a caller uses.
 apps/cli/             the binary: mcp, doctor, instructions, version.
 apps/demo/            go run ./apps/demo, the two-minute demo.
 integrations/         configs for Claude Code, Codex, Cursor.
@@ -139,7 +137,7 @@ fixtures/             one local page per hard case, driven by the tests.
 - ASCII filenames only.
 - An `Action` carries its own XPath; there is no handle registry, and there must
   not be one — a value a caller can store and replay is the whole point.
-- JSON is snake_case on the wire, as Stagehand's is (`action_description`,
+- JSON is snake_case on the wire (`action_description`,
   `input_tokens`, `wait_until`). Do not "fix" it to camelCase.
 - Waits are bounded; never add an unbounded `Wait`.
 - Comments explain *why*, in plain sentences. The one-line restatement of the
