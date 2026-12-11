@@ -94,6 +94,52 @@ func Markdown(tree string) string {
 	return tidy(out)
 }
 
+// CLITree draws the tree the way a terminal draws one — box characters, one node
+// per line — so a page reads like the output of `tree` rather than an indented
+// outline. The ids stay, because this is still a thing to act on.
+func CLITree(tree string) string {
+	nodes := parseTree(tree)
+	lastAt := map[int]bool{}
+	var b strings.Builder
+	for i, n := range nodes {
+		last := isLastChild(nodes, i)
+		lastAt[n.depth] = last
+		var prefix strings.Builder
+		for d := 0; d < n.depth; d++ {
+			if lastAt[d] {
+				prefix.WriteString("   ")
+			} else {
+				prefix.WriteString("│  ")
+			}
+		}
+		if last {
+			prefix.WriteString("└─ ")
+		} else {
+			prefix.WriteString("├─ ")
+		}
+		line := n.role
+		if n.name != "" {
+			line += ": " + n.name
+		}
+		fmt.Fprintf(&b, "%s[%s] %s\n", prefix.String(), n.id, line)
+	}
+	return strings.TrimRight(b.String(), "\n")
+}
+
+// isLastChild reports whether the next node at this depth comes after a shallower
+// one, which is what decides between └─ and ├─.
+func isLastChild(nodes []treeNode, i int) bool {
+	for j := i + 1; j < len(nodes); j++ {
+		if nodes[j].depth < nodes[i].depth {
+			return true
+		}
+		if nodes[j].depth == nodes[i].depth {
+			return false
+		}
+	}
+	return true
+}
+
 type treeNode struct {
 	id    string
 	role  string

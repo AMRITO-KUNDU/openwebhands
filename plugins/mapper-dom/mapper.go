@@ -59,6 +59,11 @@ func (m *Mapper) Snapshot(ctx context.Context, tab contracts.Tab, opts contracts
 	if max <= 0 {
 		max = DefaultMax
 	}
+	if opts.Full {
+		// A caller who asks for everything gets everything: the caps exist to keep a
+		// page affordable, and that is the caller's trade to make.
+		max = 1 << 30
+	}
 	ignore := opts.Ignore
 	if ignore == nil {
 		ignore = []string{}
@@ -68,6 +73,7 @@ func (m *Mapper) Snapshot(ctx context.Context, tab contracts.Tab, opts contracts
 		"root":   opts.Root,
 		"ignore": ignore,
 		"max":    max,
+		"full":   opts.Full,
 	})
 	if err != nil {
 		return contracts.Snapshot{}, fmt.Errorf("snapshot options: %w", err)
@@ -325,7 +331,11 @@ func describe(e contracts.SnapshotElement) string {
 // expression. __OPTS__ is replaced with the JSON options before it is sent.
 const snapshotJS = `function () {
   const opts = __OPTS__;
-  const MAX = opts.max > 0 ? opts.max : 400;
+  const FULL = !!opts.full;
+  const MAX = FULL ? 1e9 : (opts.max > 0 ? opts.max : 400);
+  // Nothing is cut when the caller asked for the whole page: no name sliced, no
+  // tree capped, no text shortened.
+  const cap = (t, n) => (FULL ? (t || "") : (t || "").length > n ? (t || "").slice(0, n) : (t || ""));
   const ignore = opts.ignore || [];
   const out = [];
   let truncated = false;
@@ -397,7 +407,7 @@ const snapshotJS = `function () {
     if (wrap && norm(wrap.innerText)) return norm(wrap.innerText);
     if (el.tagName === "INPUT" && el.value && /submit|button|reset/i.test(el.type || "")) return norm(el.value);
     const t = norm(el.innerText);
-    if (t) return t.length > 80 ? t.slice(0, 80) : t;
+    if (t) return cap(t, 80);
     if (typeof el.value === "string" && el.value) return norm(el.value);
     return "";
   };
@@ -448,7 +458,7 @@ const snapshotJS = `function () {
 
   // The tree: the page as a reader would hear it, one line per node, in
   // document order. Every line carries the id a caller acts with.
-  const TREE_MAX = 600;
+  const TREE_MAX = FULL ? 1e9 : 600;
   const tree = [];
   const landmarks = {
     nav: "navigation", main: "main", header: "banner", footer: "contentinfo",
@@ -458,7 +468,7 @@ const snapshotJS = `function () {
   const headingTags = { h1: 1, h2: 1, h3: 1, h4: 1, h5: 1, h6: 1 };
   const ownText = (el, max) => {
     const t = norm(el.textContent || "");
-    return t.length > max ? t.slice(0, max) : t;
+    return cap(t, max);
   };
   const treeRole = (el) => {
     const tag = el.tagName.toLowerCase();
@@ -484,8 +494,8 @@ const snapshotJS = `function () {
     const al = el.getAttribute && el.getAttribute("aria-label");
     if (al) return norm(al);
     if (role === "heading") return ownText(el, 80);
-    if (role === "img") return norm(el.getAttribute("alt") || "").slice(0, 80);
-    if (role === "iframe") return norm(el.getAttribute("title") || el.getAttribute("src") || "").slice(0, 120);
+    if (role === "img") return cap(norm(el.getAttribute("alt") || ""), 80);
+    if (role === "iframe") return cap(norm(el.getAttribute("title") || el.getAttribute("src") || ""), 120);
     if (role === "navigation" || role === "main" || role === "banner" || role === "contentinfo" ||
         role === "complementary" || role === "region" || role === "form" || role === "dialog" || role === "article") {
       const h = el.querySelector("h1,h2,h3,h4,h5,h6,legend,caption");
@@ -500,16 +510,16 @@ const snapshotJS = `function () {
       const text = cells.length
         ? cells.map((c) => ownText(c, 40)).filter(Boolean).join(" · ")
         : ownText(el, 90);
-      return norm(text).slice(0, 120);
+      return cap(norm(text), 120);
     }
-    if (role === "text") return norm(ownText(el, 120)).slice(0, 140);
+    if (role === "text") return cap(norm(FULL ? ownText(el, 1e9) : ownText(el, 120)), 140);
     if (role === "table") {
       // A table's name is its caption, never every cell it contains: the cells are
       // the page, not the label.
       const caption = el.querySelector("caption");
       return caption ? ownText(caption, 60) : "";
     }
-    return labelOf(el).slice(0, 120);
+    return cap(labelOf(el), 120);
   };
   const treeEls = [];
   if (scope && scope.querySelectorAll) {
@@ -550,7 +560,7 @@ const snapshotJS = `function () {
   }
 
   let text = "";
-  try { text = squeeze((document.body && document.body.innerText) || "").slice(0, 4000); } catch (e) {}
+  try { text = cap(squeeze((document.body && document.body.innerText) || ""), 4000); } catch (e) {}
 
   return JSON.stringify({
     url: location.href,

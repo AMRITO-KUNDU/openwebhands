@@ -106,6 +106,10 @@ func (s *Server) handleSnapshot(ctx context.Context, req *mcpsdk.CallToolRequest
 	if v, ok := m["includeIframes"].(bool); ok {
 		options.IncludeIframes = &v
 	}
+	// Nothing cut, when the caller asks for the whole page.
+	if v, ok := m["full"].(bool); ok && v {
+		options.Full = &v
+	}
 	tree, err := page.Snapshot(ctx, options)
 	if err != nil {
 		return nil, err
@@ -126,8 +130,11 @@ func (s *Server) handleSnapshot(ctx context.Context, req *mcpsdk.CallToolRequest
 	}
 	// The page as a document, when the caller asks for it. The tree stays the
 	// default: it is the format the reference prints, and the one ids come from.
-	if str(m, "format") == "markdown" {
+	switch str(m, "format") {
+	case "markdown":
 		formatted = openwebhands.Markdown(formatted)
+	case "cli":
+		formatted = openwebhands.CLITree(formatted)
 	}
 	return &mcpsdk.CallToolResult{Content: []mcpsdk.Content{&mcpsdk.TextContent{Text: formatted}}}, nil
 }

@@ -172,3 +172,45 @@ not the same shape as its own markdown.
 
 Ours keeps both halves in one output: the document reads like the page, and each
 control carries `(id:0-15)` so the next call acts on it directly.
+
+
+## Nothing cut
+
+Every cap above exists to keep a page affordable, and each one is a thing an agent
+cannot see. `snapshot {"full": true}` lifts all of them: no element cap, no tree
+cap, no name sliced at 80 characters, no text cut at 4,000.
+
+A 1,000-row table, measured:
+
+| format | capped | full |
+|---|---|---|
+| tree | 600 lines · 16,112 chars | **2,002 lines · 55,670 chars** |
+| cli | 600 lines · 18,809 chars | **2,002 lines · 64,676 chars** |
+| markdown | 303 lines · 10,464 chars | **1,004 lines · 36,202 chars** |
+
+The capped tree stops at the 600th node, which on that page is row 298 of 1,000.
+That is the trade in one line: 16k characters of a page, or all of it.
+
+## Three ways to print it
+
+```
+snapshot                          the indented tree, ids in brackets
+snapshot {"format": "cli"}        the same, drawn like the tree command
+snapshot {"format": "markdown"}   the page as a document
+snapshot {"full": true}           any of the above, with nothing cut
+```
+
+The CLI form, which is the one that reads like a terminal:
+
+```
+├─ [0-1] heading: Orders
+├─ [0-2] text: Three hundred rows.
+└─ [0-3] table: Orders
+   ├─ [0-4] row: Item 0 · 0
+   │  └─ [0-5] button: Buy
+   ├─ [0-6] row: Item 1 · 7
+   │  └─ [0-7] button: Buy
+```
+
+Every id still acts. The drawing is not decoration — it is the same tree, so
+`{"op":"click","id":"0-5"}` works on it exactly as before.

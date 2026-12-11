@@ -141,6 +141,12 @@ func (p *Page) elements(ctx context.Context) (Snapshot, error) {
 	return p.browser.snapshot.Snapshot(ctx, p.tab, contracts.SnapshotOptions{})
 }
 
+// elementsFull is elements with every cap lifted, for a caller that wants the whole
+// page rather than the part that fits.
+func (p *Page) elementsFull(ctx context.Context) (Snapshot, error) {
+	return p.browser.snapshot.Snapshot(ctx, p.tab, contracts.SnapshotOptions{Full: true})
+}
+
 // Locator returns a deterministic handle on one element, matched by CSS selector
 // or absolute XPath.
 func (p *Page) Locator(selector string) *PageLocator {

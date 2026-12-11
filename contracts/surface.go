@@ -92,6 +92,9 @@ type SnapshotOptions struct {
 	Ignore []string
 	// Max caps how many elements are kept. Zero means the driver's default.
 	Max int
+	// Full keeps everything: no element cap, no tree cap, no name truncation and
+	// no text cut. A caller asking for the whole page gets the whole page.
+	Full bool
 }
 
 // Snapshotter turns a tab into a Snapshot. It is the only place that knows how

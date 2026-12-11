@@ -43,6 +43,9 @@ type PageSnapshotOptions struct {
 	IncludeIframes *bool `json:"includeIframes,omitempty"`
 	// Timeout bounds the whole snapshot, in milliseconds. Zero means no bound.
 	Timeout *int `json:"timeout,omitempty"`
+	// Full keeps everything: no element cap, no tree cap, no name truncated and no
+	// text cut. Use it when the whole page matters more than its size.
+	Full *bool `json:"full,omitempty"`
 }
 
 // SnapshotFormatOptions filters a tree the way the CLI does.
@@ -62,7 +65,13 @@ func (p *Page) Snapshot(ctx context.Context, options *PageSnapshotOptions) (*Sna
 		ctx, cancel = context.WithTimeout(ctx, time.Duration(*options.Timeout)*time.Millisecond)
 		defer cancel()
 	}
-	snap, err := p.elements(ctx)
+	var snap Snapshot
+	var err error
+	if options != nil && options.Full != nil && *options.Full {
+		snap, err = p.elementsFull(ctx)
+	} else {
+		snap, err = p.elements(ctx)
+	}
 	if err != nil {
 		return nil, err
 	}
