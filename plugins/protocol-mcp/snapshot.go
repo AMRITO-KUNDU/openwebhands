@@ -144,6 +144,38 @@ type runAction struct {
 // how many landed, and where the page ended up.
 func (s *Server) handleRun(ctx context.Context, req *mcpsdk.CallToolRequest) (*mcpsdk.CallToolResult, error) {
 	m := args(req)
+
+	// Three ways in, easiest first. A sentence needs no lookup and no id — the
+	// deterministic matcher resolves it against the page, and fails loudly when it
+	// cannot. This is the shape other tools make you reach for a model to get.
+	if instruction := str(m, "instruction"); instruction != "" {
+		result, err := s.client.Act(ctx, openwebhands.ActInstruction(instruction), nil)
+		if err != nil {
+			return nil, err
+		}
+		url, _ := s.client.Browser().Context()
+		current := ""
+		if pages, err := url.Pages(ctx); err == nil && len(pages) > 0 {
+			current, _ = pages[0].URL(ctx)
+		}
+		completed := 0
+		if result.Data.Success {
+			completed = 1
+		}
+		return jsonResult(map[string]any{
+			"completed":          completed,
+			"url":                current,
+			"action_description": result.Data.ActionDescription,
+			"message":            result.Data.Message,
+		})
+	}
+
+	// A single action, flat: {"op":"click","id":"0-15"}. One handle, no array to
+	// wrap it in.
+	if op := str(m, "op"); op != "" {
+		m["actions"] = []any{map[string]any{"op": op, "id": str(m, "id"), "value": str(m, "value")}}
+	}
+
 	if code := str(m, "code"); code != "" {
 		if !s.allowCode {
 			return nil, fmt.Errorf("run: code mode is turned off for this server; set allow_code: true (OPENWEBHANDS_ALLOW_CODE=1) to enable it")

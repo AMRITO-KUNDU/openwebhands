@@ -177,6 +177,30 @@ def main():
         )
         check("the id landed in the field", value == "by-id@example.com", value)
 
+        # A sentence needs no snapshot and no id: the matcher resolves it against
+        # the page. This is the shape other tools make you reach for a model to get.
+        said = client.call("run", {"instruction": "click the sign in button"})
+        check(
+            "run takes a sentence and says what it did",
+            said.get("completed") == 1 and "Sign in" in said.get("action_description", ""),
+            said,
+        )
+
+        # A single action, flat, for a caller that has one thing to do.
+        flat = client.call("snapshot")
+        flat_id = None
+        for line in flat.splitlines():
+            if "button: Sign in" in line:
+                flat_id = line.strip().split("]")[0].lstrip("[")
+                break
+        check("the tree has a button to click flat", flat_id is not None, flat[:200])
+        clicked = client.call("run", {"op": "click", "id": flat_id})
+        check(
+            "run takes one flat action without an array",
+            clicked.get("completed") == 1,
+            clicked,
+        )
+
         stale = client.call_raw("run", {"actions": [{"op": "click", "id": "0-999"}]})
         check(
             "a stale id is refused in Stagehand's words",

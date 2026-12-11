@@ -105,3 +105,39 @@ cd /scratch/work/rivals && node_modules/@playwright/mcp/cli.js --headless --isol
 openwebhands mcp
 # both driven with the same MCP handshake; see LOOKUP.md for the library comparison
 ```
+
+
+## Acting: the click, in each one
+
+The lookup is half the loop. This is the call that actually clicks, as each tool
+takes it:
+
+| | The call | Required | Notes |
+|---|---|---|---|
+| **Firecrawl `interact`** | `{"url": "...", "prompt": "click Pay now on INV-002"}` | `prompt` | no handle at all — a cloud model decides what to click |
+| **openwebhands `run`** | `{"instruction": "click the pay now button"}` | — | no handle, no snapshot; the local matcher resolves it and says what it clicked |
+| | `{"op": "click", "id": "0-15"}` | — | one handle, flat, no array |
+| | `{"actions": [{"op": "click", "id": "0-15"}, …]}` | — | batch, for several steps in one call |
+| **playwright-mcp `browser_click`** | `{"target": "e36", "element": "Pay now"}` | `target` | one ref; `element` is a label for the model, not used to resolve |
+| **chrome-devtools-mcp `click`** | `{"pageId": 1, "uid": "1_36"}` | `pageId`, `uid` | two handles to keep in sync |
+| **Browserbase** | — | — | no click tool: it hands you a CDP endpoint and you bring a driver |
+
+So the ranking for an agent, easiest first:
+
+1. **A sentence** — Firecrawl's prompt, and now ours. Nothing to look up, nothing to
+   thread through; ours does it locally and deterministically instead of in a cloud
+   model, and returns the same `{completed, url}` as an id-based click.
+2. **One handle** — playwright-mcp's `target`, and our flat `{"op":"click","id":…}`.
+3. **Two handles** — chrome-devtools-mcp needs the page and the uid.
+4. **Bring your own everything** — Browserbase.
+
+What we copied, and what we did not: the sentence form is Firecrawl's idea, kept but
+resolved locally. The flat single-action call is Playwright's shape, kept. What we
+did not copy is a second tool for each verb — all three shapes arrive at the same
+`run`, so the schema the agent carries stays 2,056 characters.
+
+One behaviour worth knowing: an instruction that names something not on the page
+fails with *"nothing on the page matches … call Observe to see what is available"*,
+and an instruction that is merely vague — "click the button" — takes the first match,
+the same way `getByRole('button').first()` does. It guesses only when the page leaves
+nothing to choose between.
