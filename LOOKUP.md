@@ -214,3 +214,45 @@ The CLI form, which is the one that reads like a terminal:
 
 Every id still acts. The drawing is not decoration — it is the same tree, so
 `{"op":"click","id":"0-5"}` works on it exactly as before.
+## Why a screenshot stops being necessary
+
+A picture answers four questions an outline cannot: **where** is it, **how big**,
+**what state**, and **what is on top of it**. Those are the four reasons an agent
+takes a screenshot and then throws the tree away.
+
+So every actionable line now carries them:
+
+```
+[0-4] link: Home · 40×19@0,0 · covered by div.banner
+[0-13] button: Pay now · 67×21@187,255
+[0-15] textbox: Billing email [required] = billing@acme.test · 177×21@101,280
+[0-16] checkbox: Save this card [checked] · 13×13@285,282
+[0-21] button: Cancel [disabled] · 58×21@568,280
+```
+
+Read that as a person would look at the page: the nav is **under a cookie banner**
+and cannot be clicked until it is dismissed; *Cancel* is disabled; the email field
+already holds `billing@acme.test` and is required; *Pay now* sits at y=255, below
+*View* at y=230.
+
+Every fact a screenshot would have given, in 871 characters, and each id still
+clicks.
+
+### What it costs
+
+| | chars |
+|---|---|
+| the same page, tree without geometry | 905 |
+| **with geometry, state, value and coverage** | **871** |
+
+It is *smaller* than before: the flags were being printed twice, and a checkbox was
+printing the meaningless value `on`. Fixing that paid for the new columns.
+
+### What it still cannot say
+
+- **What an image looks like.** `[0-7] img: Chart of revenue` is the alt text; the
+  pixels are the pixels. A screenshot is still right for that, and for canvas.
+- **Colour and typography.** "Red" as an error cue is not in the tree; `[invalid]`
+  is.
+- **Anything behind a scroll** beyond what the page has rendered — the tree says
+  where a node is, not what a lazy list has not built yet.

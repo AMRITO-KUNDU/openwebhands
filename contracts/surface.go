@@ -82,6 +82,14 @@ type TreeNode struct {
 	Checked  bool   `json:"checked,omitempty"`
 	Selected bool   `json:"selected,omitempty"`
 	Disabled bool   `json:"disabled,omitempty"`
+	// Value is what the control currently holds.
+	Value string `json:"value,omitempty"`
+	// Box is where the node is on the page: x, y, width, height.
+	Box []int `json:"box,omitempty"`
+	// Covered names what is on top of the node, or "off-screen". Empty is clear.
+	Covered string `json:"covered,omitempty"`
+	// State is a short list: checked, expanded, required, readonly, invalid, focused.
+	State string `json:"state,omitempty"`
 }
 
 // SnapshotOptions narrows a look at a page.

@@ -97,11 +97,41 @@ func formatTree(nodes []contracts.TreeNode) (string, map[string]string) {
 		if name := cleanText(n.Name); name != "" {
 			b.WriteString(": " + name)
 		}
+		// Flags once each, in one place, so a checkbox does not say [checked] twice.
+		flags := make([]string, 0, 4)
 		if n.Selected {
-			b.WriteString(" [selected]")
+			flags = append(flags, "selected")
 		}
 		if n.Checked {
-			b.WriteString(" [checked]")
+			flags = append(flags, "checked")
+		}
+		if n.Disabled {
+			flags = append(flags, "disabled")
+		}
+		if n.State != "" {
+			for _, flag := range strings.Split(n.State, ",") {
+				if flag != "" && !contains(flags, flag) {
+					flags = append(flags, flag)
+				}
+			}
+		}
+		if len(flags) > 0 {
+			b.WriteString(" [" + strings.Join(flags, ",") + "]")
+		}
+		// What the control holds — not for an option, whose name already is its
+		// value, nor for a checkbox, whose value is always "on".
+		switch n.Role {
+		case "option", "checkbox", "radio":
+		default:
+			if v := cleanText(n.Value); v != "" {
+				b.WriteString(" = " + v)
+			}
+		}
+		if len(n.Box) == 4 && (n.Box[2] > 0 || n.Box[3] > 0) {
+			fmt.Fprintf(&b, " · %d×%d@%d,%d", n.Box[2], n.Box[3], n.Box[0], n.Box[1])
+		}
+		if n.Covered != "" {
+			b.WriteString(" · covered by " + n.Covered)
 		}
 		if n.Selector != "" {
 			xpaths[n.ID] = n.Selector
@@ -238,4 +268,14 @@ func maxInt(a, b int) int {
 		return a
 	}
 	return b
+}
+
+// contains reports whether a short flag list already has this flag.
+func contains(list []string, want string) bool {
+	for _, item := range list {
+		if item == want {
+			return true
+		}
+	}
+	return false
 }

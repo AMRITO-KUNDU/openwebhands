@@ -134,6 +134,10 @@ func (m *Mapper) Snapshot(ctx context.Context, tab contracts.Tab, opts contracts
 			Checked:  n.Checked,
 			Selected: n.Selected,
 			Disabled: n.Disabled,
+			Value:    n.Value,
+			Box:      n.Box,
+			Covered:  n.Covered,
+			State:    n.State,
 		})
 	}
 	m.deepMerge(ctx, tab, &snap, max)
@@ -231,6 +235,8 @@ func buried(p contracts.DeepPath) bool {
 type rawSnapshot struct {
 	URL       string       `json:"url"`
 	Title     string       `json:"title"`
+	Viewport  []int        `json:"viewport"`
+	Scroll    []int        `json:"scroll"`
 	Text      string       `json:"text"`
 	Elements  []rawElement `json:"elements"`
 	Truncated bool         `json:"truncated"`
@@ -249,6 +255,10 @@ type rawTreeNode struct {
 	Selector string `json:"selector"`
 	Checked  bool   `json:"checked"`
 	Selected bool   `json:"selected"`
+	Value    string `json:"value"`
+	Box      []int  `json:"box"`
+	Covered  string `json:"covered"`
+	State    string `json:"state"`
 	Disabled bool   `json:"disabled"`
 }
 
@@ -521,6 +531,40 @@ const snapshotJS = `function () {
     }
     return cap(labelOf(el), 120);
   };
+  // What a screenshot would have told you, without the screenshot: where the node
+  // is, how big it is, and whether something is sitting on top of it.
+  const boxOf = (el) => {
+    try {
+      const r = el.getBoundingClientRect();
+      if (!r || (!r.width && !r.height)) return null;
+      return [Math.round(r.x + scrollX), Math.round(r.y + scrollY), Math.round(r.width), Math.round(r.height)];
+    } catch (e) { return null; }
+  };
+  const coveredBy = (el) => {
+    try {
+      const r = el.getBoundingClientRect();
+      if (!r || !r.width || !r.height) return "";
+      const x = r.x + r.width / 2, y = r.y + r.height / 2;
+      if (y < 0 || y > innerHeight || x < 0 || x > innerWidth) return "off-screen";
+      const top = document.elementFromPoint(x, y);
+      if (!top || top === el || el.contains(top) || top.contains(el)) return "";
+      let label = top.tagName.toLowerCase();
+      if (top.id) label += "#" + top.id;
+      else if (typeof top.className === "string" && top.className.trim()) label += "." + top.className.trim().split(/\s+/)[0];
+      return label;
+    } catch (e) { return ""; }
+  };
+  const stateOf = (el) => {
+    const out = [];
+    if (el.checked) out.push("checked");
+    if (el.getAttribute && el.getAttribute("aria-expanded") === "true") out.push("expanded");
+    if (el.required || (el.getAttribute && el.getAttribute("aria-required") === "true")) out.push("required");
+    if (el.readOnly) out.push("readonly");
+    if (el.getAttribute && el.getAttribute("aria-invalid") === "true") out.push("invalid");
+    if (el === document.activeElement) out.push("focused");
+    return out.join(",");
+  };
+
   const treeEls = [];
   if (scope && scope.querySelectorAll) {
     for (const el of scope.querySelectorAll("*")) {
@@ -548,6 +592,7 @@ const snapshotJS = `function () {
     }
     node.depth = depth;
     const el = node.el;
+    const actionable = !!el.tagName && (interactive(el) || node.role === "button" || node.role === "link");
     tree.push({
       role: node.role,
       name: node.name,
@@ -555,7 +600,12 @@ const snapshotJS = `function () {
       selector: xpathOf(el),
       checked: !!el.checked,
       selected: (el.getAttribute && el.getAttribute("aria-selected") === "true") || !!(el.selected),
-      disabled: !!(el.disabled || (el.getAttribute && el.getAttribute("aria-disabled") === "true"))
+      disabled: !!(el.disabled || (el.getAttribute && el.getAttribute("aria-disabled") === "true")),
+      // Only for things a person can act on: geometry on every container is noise.
+      box: actionable ? boxOf(el) : null,
+      covered: actionable ? coveredBy(el) : "",
+      state: actionable ? stateOf(el) : "",
+      value: (typeof el.value === "string" && el.value && el.value.length < 120) ? el.value : ""
     });
   }
 
@@ -565,6 +615,8 @@ const snapshotJS = `function () {
   return JSON.stringify({
     url: location.href,
     title: document.title,
+    viewport: [innerWidth, innerHeight],
+    scroll: [Math.round(scrollX), Math.round(scrollY)],
     text: text,
     elements: out,
     truncated: truncated,
