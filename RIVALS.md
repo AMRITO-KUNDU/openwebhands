@@ -78,15 +78,21 @@ from their snapshot and cannot from ours — it has to call `Extract` or run cod
 
 That is the honest shape of the difference: we trade reading for clicking.
 
-## Tool count is also a cost
+## Tool count is also a cost, and it is the biggest one
 
-Every tool is a schema in the agent's prompt on every turn.
+Every tool is a schema in the agent's prompt on **every turn**, before it does
+anything. Measured from `tools/list`, serialised as JSON:
 
-| | Tools | What that is |
-|---|---|---|
-| openwebhands | 3 | run, snapshot, screenshot |
-| playwright-mcp | 25 | close, resize, console, dialogs, emulate, evaluate, upload, drop, find, fill_form, press, type, navigate, back, network×2, run_code, screenshot, snapshot, click, drag, hover, select, tabs, wait |
-| chrome-devtools-mcp | 37 | the same idea, plus performance traces and CPU/network emulation |
+| | Tools | Tool schemas | ≈ tokens per turn |
+|---|---|---|---|
+| **openwebhands** | 3 | **2,056 chars** | **~514** |
+| playwright-mcp | 25 | 22,913 chars | ~5,728 |
+| chrome-devtools-mcp | 37 | 38,233 chars | ~9,558 |
+
+An 11× difference against playwright-mcp, paid on every turn: a twenty-turn task
+carries roughly 114,000 extra tokens of tool descriptions before a single page is
+read. Their 25 tools are mostly things `run` code already does — resize, console,
+dialogs, emulate, upload, drag, hover, select, tabs, wait.
 
 ## Reproduce
 
