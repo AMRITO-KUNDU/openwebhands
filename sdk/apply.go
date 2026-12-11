@@ -1,14 +1,4 @@
-// Package actions performs one Action on a page.
-//
-// It is the second half of the surface: the snapshot says what can be done, this
-// does it. Every method resolves its selector through the tab's own action path,
-// which is what gives retries and actionability checks for free — a click on a
-// control that is still animating into place waits for it rather than missing.
-//
-// There is no handle registry here either. An Action carries its own XPath, so
-// an action that was observed ten minutes ago still runs if the page still has
-// that element.
-package actions
+package openwebhands
 
 import (
 	"context"
@@ -17,33 +7,13 @@ import (
 	"strings"
 
 	"openwebhands/contracts"
-	"openwebhands/kernel"
 )
 
-// Runner executes Actions.
-type Runner struct{}
+// Applying one action to one tab. This used to be a plugin behind a registry; it is
+// a function, because there is exactly one implementation and the registry was
+// ceremony around a two-field struct.
 
-// New returns the runner. It holds no state.
-func New() *Runner { return &Runner{} }
-
-func (r *Runner) Name() string { return "actions" }
-
-func (r *Runner) Manifest() contracts.Manifest {
-	return contracts.Manifest{
-		Name:     "actions",
-		Version:  "1.0.0",
-		Language: "go",
-		Entry:    "Runner",
-		Provides: []string{"click", "fill", "type", "select", "press", "hover", "drag", "check", "upload", "scroll", "goto", "eval"},
-	}
-}
-
-func (r *Runner) Init(ctx context.Context, deps kernel.Dependencies) error { return nil }
-func (r *Runner) Start(ctx context.Context) error                          { return nil }
-func (r *Runner) Stop(ctx context.Context) error                           { return nil }
-
-// Run implements contracts.Runner.
-func (r *Runner) Run(ctx context.Context, tab contracts.Tab, a contracts.Action) (string, error) {
+func applyAction(ctx context.Context, tab contracts.Tab, a contracts.Action) (string, error) {
 	if tab == nil {
 		return "", fmt.Errorf("no tab to act on")
 	}

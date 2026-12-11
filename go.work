@@ -5,8 +5,6 @@ use (
 	./apps/cli
 	./apps/demo
 	./contracts
-	./kernel
-	./plugins/actions
 	./plugins/browser-cdp
 	./plugins/mapper-dom
 	./plugins/protocol-mcp

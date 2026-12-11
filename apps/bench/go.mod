@@ -8,9 +8,7 @@ replace openwebhands/sdk => ../../sdk
 
 replace openwebhands/contracts => ../../contracts
 
-replace openwebhands/kernel => ../../kernel
 
-replace openwebhands/plugins/actions => ../../plugins/actions
 
 replace openwebhands/plugins/browser-cdp => ../../plugins/browser-cdp
 

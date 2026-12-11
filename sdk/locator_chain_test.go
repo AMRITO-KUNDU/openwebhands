@@ -4,7 +4,6 @@ import (
 	"context"
 	"strings"
 	"testing"
-	"time"
 
 	"openwebhands/sdk"
 )
@@ -97,63 +96,4 @@ func TestGetByRoleStateFilters(t *testing.T) {
 	if err := wrongLevel.Highlight(ctx); err == nil {
 		t.Fatal("level 3 matched an h2")
 	}
-}
-
-func TestToolsOnAPageWithoutWebMCP(t *testing.T) {
-	_, page := live(t)
-	ctx := context.Background()
-	setPage(t, page, `<p>no tools here</p>`)
-
-	tools, err := page.Tools(ctx)
-	if err != nil {
-		t.Fatalf("tools: %v", err)
-	}
-	if len(tools) != 0 {
-		t.Fatalf("tools = %+v; want none on a page that registers nothing", tools)
-	}
-}
-
-func TestExperimentalBatchRunsTheCallback(t *testing.T) {
-	client, page := live(t)
-	ctx := context.Background()
-	setPage(t, page, `<h1>Batch</h1><button onclick="window.__batched=true">Go</button>`)
-
-	out, err := client.ExperimentalBatch(ctx, map[string]any{"label": "Go"}, func(ctx context.Context, batch *openwebhands.BatchContext) (any, error) {
-		heading, err := batch.Page.Locator("h1").Text(ctx)
-		if err != nil {
-			return nil, err
-		}
-		if err := batch.Page.GetByText("Go", nil).Click(ctx, nil); err != nil {
-			return nil, err
-		}
-		return map[string]any{
-			"heading": heading,
-			"input":   batch.Input,
-			"clicked": true,
-		}, nil
-	})
-	if err != nil {
-		t.Fatalf("batch: %v", err)
-	}
-	result, ok := out.(map[string]any)
-	if !ok || result["heading"] != "Batch" || result["clicked"] != true {
-		t.Fatalf("batch result = %+v", out)
-	}
-	if got, _ := page.Evaluate(ctx, "window.__batched === true"); string(got) != "true" {
-		t.Fatal("the callback's click did not land")
-	}
-}
-
-func TestOnToolsAddedStopsAfterUnsubscribe(t *testing.T) {
-	_, page := live(t)
-	ctx := context.Background()
-	setPage(t, page, `<p>quiet</p>`)
-
-	sub, err := page.OnToolsAdded(ctx, func(tools []openwebhands.WebMCPTool) {})
-	if err != nil {
-		t.Fatalf("subscribe: %v", err)
-	}
-	sub.Unsubscribe()
-	sub.Unsubscribe() // idempotent: a second call must not panic
-	time.Sleep(50 * time.Millisecond)
 }

@@ -116,13 +116,22 @@ func TestSnapshotTreeIsTheReferenceTextFormat(t *testing.T) {
 		t.Fatalf("snapshot tree: %v", err)
 	}
 
-	want := strings.Join([]string{
+	// The reference shape is "[id] role: name", one node per line, in document
+	// order. A control adds what a screenshot would have shown — size and position —
+	// so the assertion is on the prefix of each line.
+	want := []string{
 		`[0-1] heading: Sign in`,
 		`[0-2] textbox: Email`,
 		`[0-3] button: Sign in`,
-	}, "\n")
-	if tree.FormattedTree != want {
-		t.Fatalf("tree\n got:\n%s\nwant:\n%s", tree.FormattedTree, want)
+	}
+	lines := strings.Split(tree.FormattedTree, "\n")
+	if len(lines) != len(want) {
+		t.Fatalf("tree has %d lines; want %d:\n%s", len(lines), len(want), tree.FormattedTree)
+	}
+	for i, prefix := range want {
+		if !strings.HasPrefix(lines[i], prefix) {
+			t.Fatalf("line %d = %q; want a prefix of %q", i, lines[i], prefix)
+		}
 	}
 	if len(tree.XPathMap) != 3 {
 		t.Fatalf("xpathMap has %d entries; want 3", len(tree.XPathMap))
@@ -141,9 +150,14 @@ func TestSnapshotTreeIndentsByDepth(t *testing.T) {
 	if err != nil {
 		t.Fatalf("snapshot tree: %v", err)
 	}
-	want := "[0-1] region: Payment\n  [0-2] button: Pay now"
-	if tree.FormattedTree != want {
-		t.Fatalf("tree\n got:\n%q\nwant:\n%q", tree.FormattedTree, want)
+	// The shape is role and name, indented by depth; a control then carries what a
+	// screenshot would have shown, which is checked on its own below.
+	wantPrefix := "[0-1] region: Payment\n  [0-2] button: Pay now"
+	if !strings.HasPrefix(tree.FormattedTree, wantPrefix) {
+		t.Fatalf("tree\n got:\n%q\nwant a prefix of:\n%q", tree.FormattedTree, wantPrefix)
+	}
+	if !strings.Contains(tree.FormattedTree, "×") {
+		t.Fatalf("the button carries no geometry: %q", tree.FormattedTree)
 	}
 }
 

@@ -116,7 +116,6 @@ func (s *Client) Act(ctx context.Context, instruction ActInstructionValue, optio
 	}
 
 	text, _ := instruction.Instruction()
-	text = expand(text, opts.Variables)
 	if strings.TrimSpace(text) == "" {
 		return nil, errors.New("act: an instruction is required")
 	}
@@ -164,7 +163,7 @@ func (s *Client) Observe(ctx context.Context, instruction *string, options *Obse
 	if instruction == nil || strings.TrimSpace(*instruction) == "" {
 		actions = snap.Actions
 	} else {
-		actions = rank(expand(*instruction, opts.Variables), snap, 0)
+		actions = rank(*instruction, snap, 0)
 	}
 	if actions == nil {
 		actions = []Action{}
@@ -272,7 +271,7 @@ func (s *Client) callContext(ctx context.Context, timeoutMS *float64) (context.C
 
 // perform runs one action and shapes the result the way Client does.
 func (s *Client) perform(ctx context.Context, page *Page, action Action) (*ActResult, error) {
-	msg, err := page.browser.runner.Run(ctx, page.tab, action)
+	msg, err := applyAction(ctx, page.tab, action)
 	if err != nil {
 		return nil, err
 	}

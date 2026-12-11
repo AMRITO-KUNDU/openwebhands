@@ -27,18 +27,10 @@ func (p *Page) PageID() string { return p.tab.ID() }
 // Goto navigates and returns the main-document response, or nil when the page
 // reported none.
 func (p *Page) Goto(ctx context.Context, url string, options *PageNavigationOptions) (*Response, error) {
-	// The policy is checked before the request leaves, which is the only moment a
-	// blocked domain can be stopped rather than reported.
-	if err := p.browser.checkDomain(url); err != nil {
-		return nil, fmt.Errorf("goto %s: %w", url, err)
-	}
 	if err := p.tab.Navigate(ctx, url); err != nil {
 		return nil, fmt.Errorf("goto %s: %w", url, err)
 	}
 	p.waitLoad(ctx, options)
-	if err := p.enforcePolicyAfterNavigation(ctx); err != nil {
-		return nil, err
-	}
 	return p.navigationResponse(ctx)
 }
 
@@ -48,9 +40,6 @@ func (p *Page) Reload(ctx context.Context, options *PageReloadOptions) (*Respons
 		return nil, fmt.Errorf("reload: %w", err)
 	}
 	p.waitLoad(ctx, &PageNavigationOptions{Timeout: optionsTimeout(options)})
-	if err := p.enforcePolicyAfterNavigation(ctx); err != nil {
-		return nil, err
-	}
 	return p.navigationResponse(ctx)
 }
 
@@ -60,9 +49,6 @@ func (p *Page) GoBack(ctx context.Context, options *PageNavigationOptions) (*Res
 		return nil, fmt.Errorf("go back: %w", err)
 	}
 	p.waitLoad(ctx, options)
-	if err := p.enforcePolicyAfterNavigation(ctx); err != nil {
-		return nil, err
-	}
 	return p.navigationResponse(ctx)
 }
 
@@ -72,9 +58,6 @@ func (p *Page) GoForward(ctx context.Context, options *PageNavigationOptions) (*
 		return nil, fmt.Errorf("go forward: %w", err)
 	}
 	p.waitLoad(ctx, options)
-	if err := p.enforcePolicyAfterNavigation(ctx); err != nil {
-		return nil, err
-	}
 	return p.navigationResponse(ctx)
 }
 
@@ -290,21 +273,6 @@ func selectorExistsJS(selector string) string {
 	return fmt.Sprintf(`!!document.querySelector(%s)`, q)
 }
 
-// enforcePolicyAfterNavigation catches the case the pre-check cannot: history
-// navigation and a server redirect both land on a URL nobody named in advance. A
-// blocked page is left rather than reported, because reporting it while it stays
-// loaded protects nobody.
-func (p *Page) enforcePolicyAfterNavigation(ctx context.Context) error {
-	u, err := p.URL(ctx)
-	if err != nil || u == "" {
-		return nil
-	}
-	if err := p.browser.checkDomain(u); err != nil {
-		_ = p.tab.Navigate(ctx, "about:blank")
-		return fmt.Errorf("%w (left the page)", err)
-	}
-	return nil
-}
 
 type PagePDFOptions struct {
 	Format              *string    `json:"format,omitempty"`

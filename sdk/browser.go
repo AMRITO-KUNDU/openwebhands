@@ -8,8 +8,6 @@ import (
 	"sync"
 
 	"openwebhands/contracts"
-	"openwebhands/kernel"
-	"openwebhands/plugins/actions"
 	cdp "openwebhands/plugins/browser-cdp"
 	dommapper "openwebhands/plugins/mapper-dom"
 )
@@ -21,10 +19,6 @@ import (
 type Browser struct {
 	inner    contracts.Browser
 	snapshot contracts.Snapshotter
-	runner   contracts.Runner
-	registry *kernel.Registry
-
-	policy policyHolder
 
 	mu     sync.Mutex
 	pages  map[string]*Page
@@ -74,21 +68,10 @@ func LaunchLocalBrowser(ctx context.Context, options *LocalBrowserLaunchOptions)
 		return nil, fmt.Errorf("launch browser: %w", err)
 	}
 
-	snapshotter := dommapper.New()
-	runner := actions.New()
-	registry := kernel.NewRegistry(snapshotter, runner)
-
 	b := &Browser{
 		inner:    inner,
-		snapshot: snapshotter,
-		runner:   runner,
-		registry: registry,
+		snapshot: dommapper.New(),
 		pages:    map[string]*Page{},
-	}
-	deps := kernel.Dependencies{Browser: inner, Snapshotter: snapshotter, Runner: runner, Bus: kernel.NewBus()}
-	if err := registry.Start(ctx, deps); err != nil {
-		_ = inner.Close(context.Background())
-		return nil, fmt.Errorf("start plugins: %w", err)
 	}
 
 	if _, err := b.newPage(ctx); err != nil {
@@ -151,9 +134,6 @@ func (b *Browser) Close(ctx context.Context) error {
 	b.closed = true
 	b.mu.Unlock()
 
-	if b.registry != nil {
-		b.registry.Stop(ctx)
-	}
 	return b.inner.Close(ctx)
 }
 

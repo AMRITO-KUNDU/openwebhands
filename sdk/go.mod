@@ -4,8 +4,6 @@ go 1.25.5
 
 require (
 	openwebhands/contracts v0.0.0
-	openwebhands/kernel v0.0.0
-	openwebhands/plugins/actions v0.0.0
 	openwebhands/plugins/browser-cdp v0.0.0
 	openwebhands/plugins/mapper-dom v0.0.0
 )
@@ -22,9 +20,7 @@ require (
 
 replace openwebhands/contracts => ../contracts
 
-replace openwebhands/kernel => ../kernel
 
-replace openwebhands/plugins/actions => ../plugins/actions
 
 replace openwebhands/plugins/browser-cdp => ../plugins/browser-cdp
 

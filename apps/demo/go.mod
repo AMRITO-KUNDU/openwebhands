@@ -13,17 +13,13 @@ require (
 	github.com/ysmood/gson v0.7.3 // indirect
 	github.com/ysmood/leakless v0.9.0 // indirect
 	openwebhands/contracts v0.0.0 // indirect
-	openwebhands/kernel v0.0.0 // indirect
-	openwebhands/plugins/actions v0.0.0 // indirect
 	openwebhands/plugins/browser-cdp v0.0.0 // indirect
 	openwebhands/plugins/mapper-dom v0.0.0 // indirect
 )
 
 replace openwebhands/contracts => ../../contracts
 
-replace openwebhands/kernel => ../../kernel
 
-replace openwebhands/plugins/actions => ../../plugins/actions
 
 replace openwebhands/plugins/browser-cdp => ../../plugins/browser-cdp
 

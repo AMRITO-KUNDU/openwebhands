@@ -21,7 +21,6 @@ import (
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	"openwebhands/contracts"
-	"openwebhands/kernel"
 	"openwebhands/sdk"
 )
 
@@ -54,19 +53,6 @@ func New(client *openwebhands.Client, options ...Option) *Server {
 }
 
 func (s *Server) Name() string { return "protocol-mcp" }
-
-func (s *Server) Manifest() contracts.Manifest {
-	return contracts.Manifest{
-		Name:     "protocol-mcp",
-		Version:  "1.0.0",
-		Language: "go",
-		Entry:    "stdio",
-		Provides: []string{"mcp"},
-		Requires: []string{"snapshot", "xpath"},
-	}
-}
-
-func (s *Server) Init(ctx context.Context, deps kernel.Dependencies) error { return nil }
 
 // Start serves MCP over stdio, which is how an agent runs this.
 func (s *Server) Start(ctx context.Context) error {

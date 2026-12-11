@@ -17,7 +17,6 @@ import (
 	"strings"
 
 	"openwebhands/contracts"
-	"openwebhands/kernel"
 )
 
 // Mapper is the snapshot strategy: the DOM, read once.
@@ -26,24 +25,11 @@ type Mapper struct{}
 // New returns the mapper. It holds no state, so one instance serves every tab.
 func New() *Mapper { return &Mapper{} }
 
-func (m *Mapper) Name() string { return "mapper-dom" }
-
-func (m *Mapper) Manifest() contracts.Manifest {
-	return contracts.Manifest{
-		Name:     "mapper-dom",
-		Version:  "1.0.0",
-		Language: "go",
-		Entry:    "Snapshotter",
-		Provides: []string{"snapshot", "xpath"},
-	}
-}
-
 // Init satisfies kernel.Plugin. The mapper needs nothing from the dependency set
 // — the tab arrives with each call — and saying so is cheaper than pretending it
 // has wiring.
-func (m *Mapper) Init(ctx context.Context, deps kernel.Dependencies) error { return nil }
-func (m *Mapper) Start(ctx context.Context) error                          { return nil }
-func (m *Mapper) Stop(ctx context.Context) error                           { return nil }
+func (m *Mapper) Start(ctx context.Context) error { return nil }
+func (m *Mapper) Stop(ctx context.Context) error  { return nil }
 
 // DefaultMax is how many elements one snapshot keeps. A page with more controls
 // than this is a page where a caller needs to scope the look, not read 2,000

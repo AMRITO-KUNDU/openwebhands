@@ -148,7 +148,7 @@ fixtures/             one local page per hard case, driven by the tests.
 ## Honest state of the project
 
 See the "Status" section of [`README.md`](README.md). The snapshot does not walk
-into iframes or shadow roots; the cloud factories, batches, WebMCP and the
+into iframes or shadow roots; the cloud factories, batches and the
 extension transport do not exist, and unsupported launch options are refused by
 name rather than ignored. Treat "it builds" as weaker evidence than usual: the
 browser tests are the evidence.
