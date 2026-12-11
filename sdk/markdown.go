@@ -121,6 +121,9 @@ func CLITree(tree string) string {
 		if n.name != "" {
 			line += ": " + n.name
 		}
+		if n.facts != "" {
+			line += " " + n.facts
+		}
 		fmt.Fprintf(&b, "%s[%s] %s\n", prefix.String(), n.id, line)
 	}
 	return strings.TrimRight(b.String(), "\n")
@@ -144,6 +147,7 @@ type treeNode struct {
 	id    string
 	role  string
 	name  string
+	facts string
 	depth int
 }
 
@@ -154,16 +158,68 @@ func parseTreeNode(line string) (treeNode, bool) {
 	if m == nil {
 		return treeNode{}, false
 	}
+	name, facts := splitFacts(strings.TrimSpace(m[4]))
 	return treeNode{
 		depth: len(m[1]) / 2,
 		id:    m[2],
 		role:  m[3],
-		name:  strings.TrimSpace(m[4]),
+		name:  name,
+		facts: facts,
 	}, true
 }
 
-// parseTree turns the formatted tree back into nodes, so the renderer works on any
-// tree, including one a caller stored yesterday.
+// splitFacts separates a node's name from what a screenshot would have said about
+// it: size and position, the value a field holds, its state, and anything covering
+// it. The document renders the name; the tree renders both.
+//
+// A row's own text is joined with " · " too, so " · " only counts as a fact when
+// what follows is geometry or a covering element.
+func splitFacts(name string) (string, string) {
+	cut := len(name)
+	if i := strings.Index(name, " = "); i >= 0 && i < cut {
+		cut = i
+	}
+	if i := strings.Index(name, " · "); i >= 0 && i < cut {
+		// " · " is four bytes: the dot is two. Slicing by three skipped the dot
+		// and made every geometry suffix look like a name.
+		rest := name[i+len(" · "):]
+		if strings.HasPrefix(rest, "covered by ") || isGeometry(rest) {
+			cut = i
+		}
+	}
+	if i := strings.Index(name, " ["); i >= 0 && i < cut && isFlagList(name[i+2:]) {
+		cut = i
+	}
+	return strings.TrimSpace(name[:cut]), strings.TrimSpace(name[cut:])
+}
+
+// isGeometry reports whether s starts with a size and position, as in "67×21@187,255".
+func isGeometry(s string) bool {
+	if s == "" || s[0] < '0' || s[0] > '9' {
+		return false
+	}
+	return strings.Contains(s, "×") && strings.Contains(s, "@")
+}
+
+// isFlagList reports whether s is a bracketed list of the states a control can be in.
+func isFlagList(s string) bool {
+	if !strings.HasPrefix(s, "[") {
+		return false
+	}
+	end := strings.Index(s, "]")
+	if end < 0 {
+		return false
+	}
+	for _, flag := range strings.Split(s[1:end], ",") {
+		switch flag {
+		case "disabled", "checked", "selected", "required", "readonly", "invalid", "focused", "expanded", "pressed":
+		default:
+			return false
+		}
+	}
+	return true
+}
+
 func parseTree(tree string) []treeNode {
 	var nodes []treeNode
 	for _, line := range strings.Split(tree, "\n") {

@@ -64,19 +64,25 @@ func (s *snapshots) drop(pageID string) {
 
 func snapshotTool() *mcpsdk.Tool {
 	return tool("snapshot",
-		"The page as a tree, one line per node, each with a bracketed id — the format Client's agents read. Act on those ids with run, or read the tree and decide. Call it after every navigation or page change.",
+		"The page, one line per node, each with a bracketed id. Every actionable line also carries what a screenshot would show: size and position (67×21@187,255), state ([disabled], [checked], [required]), the value a field holds (= billing@acme.test), and anything covering it (covered by div.banner). Act on those ids with run. Call it after every navigation or page change.",
 		map[string]any{
-			"includeIframes": prop("boolean", "Accepted for compatibility; this build renders the top document, and observe returns controls inside frames."),
+			"format":         prop("string", "tree (default, one line per node), cli (the same drawn with box characters), or markdown (the page as a document, ids kept)."),
+			"full":           prop("boolean", "Keep everything: no element cap, no tree cap, no name truncated, no text cut. A big page becomes a big answer."),
 			"filter":         prop("string", "Keep only lines matching a substring, or a /regexp/."),
 			"maxDepth":       prop("integer", "Keep lines at this depth or shallower."),
 			"compact":        prop("boolean", "Drop the lines that carry nothing an action can use."),
+			"includeIframes": prop("boolean", "Accepted for compatibility; frame controls are already nested under their iframe line."),
 		})
 }
 
 func runTool() *mcpsdk.Tool {
 	return tool("run",
-		"Act on the ids a snapshot printed: pass actions, one object each with op (click, fill, type, select, press, hover, check, uncheck, scroll_to), id, and value or values. Returns {completed, url}. Code mode is not available in this build.",
+		"Act on the page. Four shapes, easiest first: a sentence ({\"instruction\": \"click the pay now button\"}), one action ({\"op\": \"click\", \"id\": \"0-15\"}), several actions ({\"actions\": [...]}), or a script ({\"code\": \"...\"}) that runs with a Playwright-shaped page in scope. An id-based action returns {completed, url}; a sentence returns the same plus action_description; a script returns its own value.",
 		map[string]any{
+			"instruction": prop("string", "A sentence to carry out against the page, e.g. \"fill the email with a@b.com\". Needs no snapshot and no id. Fails with what it could not find when nothing matches."),
+			"op":          prop("string", "One action without the array: click, fill, type, select, press, hover, check, uncheck or scroll_to. Use with id and value."),
+			"id":          prop("string", "The bracketed id from the latest snapshot, for a flat action."),
+			"value":       prop("string", "The text for fill and type, the key for press, or the option for select, for a flat action."),
 			"actions": map[string]any{
 				"type":        "array",
 				"description": "Actions to run, in order.",
@@ -91,7 +97,7 @@ func runTool() *mcpsdk.Tool {
 					"required": []string{"op", "id"},
 				},
 			},
-			"code": prop("string", "Accepted for compatibility; refused, because this build has no JavaScript execution surface."),
+			"code": prop("string", "A script body with page, context and browser in scope. Runs inside the page: clicks are DOM events, and page.goto works only as the script's first action. Returns whatever it returns, as JSON. Turn off with allow_code: false."),
 		})
 }
 
@@ -278,7 +284,16 @@ func applyByID(ctx context.Context, page *openwebhands.Page, selector string, a 
 	case "scroll_to":
 		return loc.ScrollTo(ctx, nil)
 	case "select":
-		return loc.SelectOption(ctx, optionValues(a.Values), nil)
+		// One option or several, and either spelling of the field: an agent that
+		// writes {"value": "Starter"} should not have to know about "values".
+		options := optionValues(a.Values)
+		if len(options) == 0 && a.Value != "" {
+			options = []string{a.Value}
+		}
+		if len(options) == 0 {
+			return fmt.Errorf("select: an option value is required (pass value, or values for several)")
+		}
+		return loc.SelectOption(ctx, options, nil)
 	}
 	return fmt.Errorf("run: unsupported op %q (click, fill, type, select, press, hover, check, uncheck, scroll_to)", a.Op)
 }

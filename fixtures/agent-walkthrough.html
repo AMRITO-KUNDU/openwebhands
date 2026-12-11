@@ -1,0 +1,20 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Acme Billing</title></head><body>
+<header><nav><a href="/">Home</a> <a href="/invoices">Invoices</a> <a href="/settings">Settings</a></nav></header>
+<main>
+  <h1>Invoices</h1>
+  <p>Showing 2 invoices for <strong>Acme Corp</strong>.</p>
+  <table><caption>Recent invoices</caption><tbody>
+    <tr><td>INV-001</td><td>1 Nov 2026</td><td>₹12,000</td><td>Paid</td><td><button>View</button></td></tr>
+    <tr><td>INV-002</td><td>1 Dec 2026</td><td>₹8,500</td><td>Unpaid</td><td><button>Pay now</button></td></tr>
+  </tbody></table>
+  <form onsubmit="window.__submitted=1;return false">
+    <label for="email">Billing email</label><input id="email" type="email" value="billing@acme.test">
+    <label for="plan">Plan</label><select id="plan"><option>Starter</option><option selected>Growth</option></select>
+    <label><input type="checkbox" id="save"> Save this card</label>
+    <label><input type="radio" name="tier" id="basic"> Basic</label>
+    <label><input type="radio" name="tier" id="pro"> Pro</label>
+    <button type="submit">Save changes</button>
+    <button type="button" disabled>Cancel</button>
+  </form>
+</main>
+</body></html>

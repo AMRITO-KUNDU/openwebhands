@@ -310,6 +310,10 @@ open shadow roots, nested under the `iframe` line they came from.
     <td>How to add a capability without breaking the surface</td>
   </tr>
   <tr>
+    <td><a href="AGENT.md">Agent walkthrough</a></td>
+    <td>Every input and output an agent sees, from a real run</td>
+  </tr>
+  <tr>
     <td><a href="RIVALS.md">Rivals</a></td>
     <td>What five browser tools hand an agent before it clicks</td>
   </tr>
