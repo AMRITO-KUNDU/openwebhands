@@ -18,15 +18,16 @@ and openwebhands 0.42.0. Nothing is quoted from a README.
 
 | Tool | Tools exposed | `realistic` | `big` | Handles it gives | Page text? |
 |---|---|---|---|---|---|
-| **openwebhands** | **3** | **654** | **2137** | `[0-12]` → click by id | no |
+| **openwebhands** | **3** | **972** | **5310** | `[0-12]` → click by id | **yes** |
 | chrome-devtools-mcp | 37 | 1779 | 6506 | `uid=1_36` | **yes**, every text node |
 | playwright (library, `ariaSnapshot`) | — | 1730 | 11426 | none — role + name | **yes** |
 | playwright-mcp | 25 | 2537 | **15608** | `[ref=e36]` | **yes** |
 | stagehand v3 | — | no page-level snapshot | — | — | — |
 | stagehand v4 | 3 (run/snapshot/screenshot) | could not run here — see BENCHMARK.md | | | |
 
-At 100 rows: ours is **7.3× smaller than playwright-mcp**, 3.0× smaller than
-chrome-devtools-mcp, and 5.3× smaller than the Playwright library's aria snapshot.
+At 100 rows: ours is **2.9× smaller than playwright-mcp**, 1.2× smaller than
+chrome-devtools-mcp, and 2.2× smaller than the Playwright library's aria snapshot —
+while carrying the same information they do, text included.
 
 ## What each actually hands over
 
@@ -70,13 +71,13 @@ the agent writes `getByRole('button', { name: 'Pay now' })` and hopes it resolve
 
 ## The trade, stated plainly
 
-**Ours is 2.7–3.9× smaller on a normal page and up to 7.3× on a long table, and it
-is the only one that returns a handle you can act on directly.** It is also the only
-one that hides the page's text: `₹8,500` and `Unpaid` are in all three rivals'
-output and in none of ours. An agent asked *"which invoice is unpaid?"* can answer
-from their snapshot and cannot from ours — it has to call `Extract` or run code.
+**Ours is 1.8–2.9× smaller than the other two snapshots, carries the same text they
+do, and is the only one whose handle is the id you click.** The tree reads like the
+page: rows with their cells, prose as `text:` lines, and the control nested under
+the row it belongs to.
 
-That is the honest shape of the difference: we trade reading for clicking.
+It was not always so — until now the tree listed controls and no text, which is why
+this file used to say we traded reading for clicking. That trade is gone.
 
 ## Tool count is also a cost, and it is the biggest one
 

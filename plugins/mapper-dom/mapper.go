@@ -470,6 +470,13 @@ const snapshotJS = `function () {
     }
     if (tag === "img") return el.getAttribute("alt") ? "img" : "";
     if (tag === "iframe" || tag === "frame") return "iframe";
+    // A row or a list item is the unit a person reads: the cells belong to it, and
+    // the button in it only means something next to the text it sits with.
+    if (tag === "tr") return "row";
+    if (tag === "li") return "listitem";
+    // Prose. Without this a page reads as buttons floating in a void, and an agent
+    // has to screenshot to find out what the buttons are for.
+    if (tag === "p" || tag === "blockquote" || tag === "figcaption" || tag === "dd" || tag === "pre") return "text";
     if (interactive(el)) return roleOf(el) || tag;
     return "";
   };
@@ -484,6 +491,18 @@ const snapshotJS = `function () {
       const h = el.querySelector("h1,h2,h3,h4,h5,h6,legend,caption");
       return h ? ownText(h, 60) : "";
     }
+    if (role === "row" || role === "listitem") {
+      // Cells joined, so one line says what the row is: "INV-002 · ₹8,500 · Unpaid".
+      // Cells that hold a control are left out: the control is the next line, and
+      // repeating its label in the row would say the same thing twice.
+      const cells = Array.from(el.querySelectorAll(":scope > td, :scope > th"))
+        .filter((c) => !c.querySelector("button,a,input,select,textarea"));
+      const text = cells.length
+        ? cells.map((c) => ownText(c, 40)).filter(Boolean).join(" · ")
+        : ownText(el, 90);
+      return norm(text).slice(0, 120);
+    }
+    if (role === "text") return norm(ownText(el, 120)).slice(0, 140);
     if (role === "table") {
       // A table's name is its caption, never every cell it contains: the cells are
       // the page, not the label.
@@ -498,7 +517,11 @@ const snapshotJS = `function () {
       if (treeEls.length >= TREE_MAX) break;
       const role = treeRole(el);
       if (!role) continue;
-      treeEls.push({ el: el, role: role, name: treeName(el, role) });
+      const name = treeName(el, role);
+      // A row or a paragraph with no text is structure without meaning; the line
+      // would cost tokens and say nothing.
+      if ((role === "row" || role === "listitem" || role === "text") && !name) continue;
+      treeEls.push({ el: el, role: role, name: name });
     }
   }
   // Indent by the tree's own nesting, not the DOM's: a page wrapped in six divs

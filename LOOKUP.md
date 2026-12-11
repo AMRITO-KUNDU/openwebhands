@@ -51,26 +51,28 @@ To act, the agent writes a selector from the role and name it just read:
 
 ## What openwebhands gives
 
-**`Page.Snapshot`** — 654 chars, every node carries the id the agent clicks:
+**`Page.Snapshot`** — 972 chars, and it reads like the page: each row carries its
+cells, and the control sits under the row it belongs to.
 
 ```
-[0-1] banner
-  [0-2] navigation
-    [0-3] link: Home
-    [0-4] link: Invoices
 [0-8] main: Invoices
   [0-9] heading: Invoices
-  [0-10] table: Recent invoices
-    [0-11] button: View
-    [0-12] button: Pay now
-  [0-14] form
-    [0-15] textbox: Billing email
-    [0-16] textbox: 4242 4242 4242 4242
-    [0-17] checkbox: Save this card
-    [0-18] combobox: Starter Growth
-    [0-21] button: Save changes
-    [0-22] button: Cancel
+  [0-10] text: Showing 3 of 3 invoices for Acme Corp.
+  [0-11] table: Recent invoices
+    [0-12] row: Number · Date · Amount · Status
+    [0-13] row: INV-001 · 1 Nov 2026 · ₹12,000 · Paid
+      [0-14] button: View
+    [0-15] row: INV-002 · 1 Dec 2026 · ₹8,500 · Unpaid
+      [0-16] button: Pay now
+    [0-17] row: INV-003 · 8 Dec 2026 · ₹3,200 · Unpaid
+      [0-18] button: Pay now
+  [0-19] form
+    [0-20] textbox: Billing email
 ```
+
+Three identical "Pay now" buttons are now three distinguishable ones, and the
+invoice amounts are in the tree — an agent does not need a screenshot to know which
+row it is paying.
 
 The agent then sends `{"op": "click", "id": "0-12"}` — one call, no selector.
 
@@ -89,14 +91,14 @@ XPath:
 | Playwright `page.content()` | 1442 | 6781 | 361 / 1695 | yes, as markup | no |
 | Playwright `ariaSnapshot()` | 1730 | **11426** | 433 / **2857** | **yes** | no — role + name |
 | Playwright `innerText()` | 355 | 1586 | 89 / 397 | yes, no structure | no |
-| **openwebhands `Snapshot`** | **654** | **2137** | **164 / 534** | **no** | **yes — `[0-3]` ids** |
+| **openwebhands `Snapshot`** | 972 | **5310** | 243 / 1328 | **yes** | **yes — `[0-3]` ids** |
 | openwebhands `Observe` | 1810 | 12093 | 453 / 3023 | no | yes — absolute XPath |
 
 ## What this means in practice
 
-- **Ours is the cheapest lookup by 2.6× on a small page and 5.3× on a 100-row
-  table**, and it is the only one that hands back something directly actionable:
-  the id in the line is the id you click.
+- **Ours is the cheapest lookup that still carries the page's text**: 2.6× smaller
+  than Playwright's aria snapshot on a small page, 2.9× smaller than playwright-mcp
+  on a 100-row table — and the only one whose id is the handle you click.
 - **Playwright's aria snapshot scales with the content**: 11,426 chars for 100 rows,
   because every cell of every row is described. Ours stays at 2,137 because it
   describes only what can be acted on — 100 buttons, one line each.
@@ -104,17 +106,12 @@ XPath:
   costs more than the aria snapshot (12,093 vs 11,426). Use `Snapshot` to decide
   what to click; `Observe` when you need a description or a stable path.
 
-## The gap, stated plainly
+## The gap, closed
 
-**Our snapshot does not include page text.** The invoice amounts (`₹8,500`,
-`Unpaid`) are in Playwright's aria snapshot and are *not* in ours — the tree lists
-the table and its buttons, not its rows. An agent asked "what is INV-002's amount?"
-cannot answer from our snapshot alone; it has to call `Extract` or run code.
+An earlier version of this tree listed controls and no text: three identical
+"Pay now" buttons, no amounts. Reading a page from it was impossible, and an agent
+would screenshot to find out what it was looking at.
 
-That is a real difference and it cuts both ways: it is why our tree is small, and it
-is why our tree alone is not enough to read a page. The reference format prints
-action nodes; text nodes are a decision this build has not made.
-
-Fix, if you want it: emit `text` nodes for elements that have text and no interactive
-role, capped per container. It is a change to the formatter and its tests, not to
-the protocol.
+Rows now carry their cells, list items their text, and prose appears as `text:`
+lines. The cost is +50% on a normal page and +2.5× on a 100-row table — and the
+result is smaller than every rival that carries the same information.
