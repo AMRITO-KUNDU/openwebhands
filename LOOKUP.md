@@ -115,3 +115,60 @@ would screenshot to find out what it was looking at.
 Rows now carry their cells, list items their text, and prose appears as `text:`
 lines. The cost is +50% on a normal page and +2.5× on a 100-row table — and the
 result is smaller than every rival that carries the same information.
+
+
+## The same page as a document
+
+`Page.Snapshot` prints an outline; `Markdown(tree)` prints the page. Same ids, so it
+can be read *and* acted on — 552 chars against 905 for the tree:
+
+```markdown
+[Home](id:0-3) · [Invoices](id:0-4) · [Settings](id:0-5) · [Help](id:0-6) · [Sign out](id:0-7)
+
+## Invoices
+
+Showing 3 of 3 invoices for Acme Corp.
+
+**Recent invoices**
+
+- INV-001 · 1 Nov 2026 · ₹12,000 · Paid — [View](id:0-13)
+- INV-002 · 1 Dec 2026 · ₹8,500 · Unpaid — [Pay now](id:0-15)
+- INV-003 · 8 Dec 2026 · ₹3,200 · Unpaid — [Pay now](id:0-17)
+
+`textbox` Billing email
+`textbox` 4242 4242 4242 4242
+`checkbox` Save this card
+`combobox` Starter Growth
+[Save changes](id:0-25) [Cancel](id:0-26)
+```
+
+Ask for it with `snapshot {"format": "markdown"}`; the tree stays the default.
+
+## Against Firecrawl
+
+Firecrawl's `scrape` returns markdown too, and it is genuinely clean — but it is a
+*reading* format. The same selenium form page, scraped:
+
+```
+# Web form
+
+Text input
+Password
+Textarea
+Disabled input
+Readonly input
+
+Dropdown (select)
+Open this select menuOneTwoThreeDropdown (datalist)
+File input
+
+Checked checkbox
+```
+
+Every label is there and nothing can be clicked: no ids, no roles, and the select's
+options are run together. Its `interact` path does act — but its lookup is a
+Playwright ARIA snapshot with `[ref=e3]`, which is the same family as playwright-mcp,
+not the same shape as its own markdown.
+
+Ours keeps both halves in one output: the document reads like the page, and each
+control carries `(id:0-15)` so the next call acts on it directly.

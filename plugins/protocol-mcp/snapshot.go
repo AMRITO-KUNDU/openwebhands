@@ -124,6 +124,11 @@ func (s *Server) handleSnapshot(ctx context.Context, req *mcpsdk.CallToolRequest
 	if format.MaxDepth >= 0 || format.Filter != "" || format.Compact {
 		formatted = openwebhands.FormatSnapshotTree(formatted, format)
 	}
+	// The page as a document, when the caller asks for it. The tree stays the
+	// default: it is the format the reference prints, and the one ids come from.
+	if str(m, "format") == "markdown" {
+		formatted = openwebhands.Markdown(formatted)
+	}
 	return &mcpsdk.CallToolResult{Content: []mcpsdk.Content{&mcpsdk.TextContent{Text: formatted}}}, nil
 }
 
