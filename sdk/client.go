@@ -52,9 +52,6 @@ func Create(ctx context.Context, options CreateOptions) (*Client, error) {
 	if options.Browser == nil {
 		return nil, errors.New("CreateOptions.Browser is required: call LaunchLocalBrowser first")
 	}
-	if options.Cache != nil && options.Cache.Enabled != nil && *options.Cache.Enabled {
-		return nil, errors.New("Cache.Enabled is not supported: this build never consults a cache, and reporting every call as a MISS would be a lie")
-	}
 	timeout := 45 * time.Second
 	if options.DOMSettleTimeoutMs != nil && *options.DOMSettleTimeoutMs > 0 {
 		timeout = time.Duration(*options.DOMSettleTimeoutMs) * time.Millisecond
@@ -64,13 +61,6 @@ func Create(ctx context.Context, options CreateOptions) (*Client, error) {
 
 // Browser is the browser this client drives.
 func (s *Client) Browser() *Browser { return s.browser }
-
-// Initialized reports whether the client is usable.
-func (s *Client) Initialized() bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.browser != nil && !s.closed
-}
 
 // Metrics is the session's token accounting, in Client's field names.
 //
@@ -230,21 +220,6 @@ func Extract[T any](ctx context.Context, s *Client, instruction string, options 
 		return nil, fmt.Errorf("extract: decode into %T: %w", data, err)
 	}
 	return &ExtractResultOf[T]{Data: data, Metadata: result.Metadata}, nil
-}
-
-// ExtractFields is Extract for a schema that is only known at runtime.
-//
-// A caller with a Go type calls Extract[T] and gets T back. A transport that
-// received the field names as JSON — the HTTP server, the Python and TypeScript
-// clients — has no type to reflect over, so it names the fields and gets the same
-// map Extract would have produced. The matching is identical: every field is
-// looked up on the page, and a field the page does not answer is omitted rather
-// than invented.
-func (s *Client) ExtractFields(ctx context.Context, instruction string, fields []string, options *ExtractOptions) (*ExtractResult, error) {
-	if len(fields) == 0 {
-		return nil, errors.New("extract: at least one field name is required")
-	}
-	return s.extract(ctx, instruction, fields, options)
 }
 
 // ---- internals -------------------------------------------------------------

@@ -119,51 +119,19 @@ and a navigation ends it: `page.goto` works only as the script's first action.
 
 </details>
 
-## Three ways in
+## One way in
 
-The same browser, reached three ways. Pick the one your code already speaks.
-
-**HTTP, from any language.** One process, one warm browser, JSON in and out:
-
-```bash
-openwebhands serve &                                        # 127.0.0.1:7373
-curl -s localhost:7373/v1/goto -d '{"url":"https://example.com"}'
-curl -s localhost:7373/v1/snapshot
-curl -s localhost:7373/v1/run  -d '{"instruction":"click the more information link"}'
-```
-
-**An SDK, if you would rather not write curl.** Dependency-free clients that start
-the daemon for you:
-
-```bash
-pip install openwebhands
-npm install openwebhands
-```
-
-```python
-import openwebhands
-browser = openwebhands.Browser()
-browser.goto("https://example.com")
-print(browser.snapshot())
-```
-
-```javascript
-import { Browser } from "openwebhands";
-const browser = new Browser();
-await browser.goto("https://example.com");
-console.log(await browser.snapshot());
-```
-
-**MCP, if the caller is an agent:**
+The binary speaks MCP over stdio, so any MCP client gets the browser:
 
 ```bash
 claude mcp add openwebhands -- openwebhands mcp
 ```
 
-All three are the same engine and the same results. Full docs:
-[quickstart](docs/quickstart.md) · [HTTP API](docs/http-api.md) ·
-[MCP](docs/mcp.md) · [Python](docs/sdk-python.md) ·
-[JavaScript](docs/sdk-typescript.md).
+Three tools — `run`, `snapshot`, `screenshot` — and nothing else to learn. In Go
+the same engine is a library: the example above is the whole API.
+
+Full docs: [quickstart](docs/quickstart.md) · [MCP](docs/mcp.md) ·
+[Publishing](docs/publishing.md).
 
 ## Install
 
@@ -186,7 +154,7 @@ cd openwebhands
 go build -o ~/bin/openwebhands ./apps/cli
 ```
 
-Go 1.25 or newer. `go build all` builds every module in the workspace.
+Go 1.25 or newer. `go build ./...` builds the whole tree.
 
 </details>
 
@@ -251,15 +219,12 @@ Full walkthrough: [DEMO.md](DEMO.md).
 <summary><b>How the pieces fit</b></summary>
 
 ```
-contracts/               Action, Snapshot, Snapshotter, Runner, Browser, Tab
+contracts/               Action, Snapshot, Snapshotter, Browser, Tab. No logic
 plugins/browser-cdp/     the Chrome driver: launch, tabs, input, frames
 plugins/mapper-dom/      page → []Action in one script, absolute XPaths
 plugins/protocol-mcp/    the three tools, and the instructions they ship with
-plugins/protocol-http/   the daemon: sessions, routes, the JSON any language reads
 sdk/                     the product: the API a caller uses
-sdks/python/             the Python client, no dependencies
-sdks/typescript/         the JavaScript client, no dependencies
-apps/cli/                one binary: serve, mcp, doctor, init, version
+apps/cli/                one binary: mcp, doctor, init, version
 apps/demo/               go run ./apps/demo — the two-minute demo
 integrations/            configs for Claude Code, Codex, Cursor
 skills/browse/           a Claude skill: when to reach for the browser
@@ -270,10 +235,10 @@ skills/browse/           a Claude skill: when to reach for the browser
 <details>
 <summary><b>What is not here</b></summary>
 
-No cloud browser, no extension transport, no model provider, no worker batches,
-no framework integrations beyond the MCP configs above. The Python and JavaScript
-clients are thin: they speak the HTTP API and nothing else, so there is no second
-implementation of the browser to drift.
+No cloud browser, no extension transport, no model provider, no HTTP daemon, no
+worker batches, no framework integrations beyond the MCP configs above. There is
+one transport and one engine, so there is no second implementation of the browser
+to drift.
 
 </details>
 
@@ -401,7 +366,7 @@ so the shape can be agreed before the code is written.
 ```bash
 git clone https://github.com/AMRITO-KUNDO/openwebhands.git
 cd openwebhands
-go build all
+go build ./...
 go run ./apps/demo
 ```
 

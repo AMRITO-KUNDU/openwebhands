@@ -18,7 +18,7 @@ makes. If your idea picks the next action, it is out of order (Article XIII).
 
 ## Which contract would it sit behind?
 
-<!-- Browser, Tab, PageMapper, ActionDispatcher, Observer, SessionStore, or a new one. -->
+<!-- Browser, Tab, Snapshotter, Actable, or a new one. -->
 
 ## How would we know it works?
 

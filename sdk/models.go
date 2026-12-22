@@ -102,20 +102,6 @@ const (
 	CacheStatusMISS     CacheStatus = "MISS"
 )
 
-// ModelConfig names the model to use for a call.
-//
-// It is carried for compatibility and passed through untouched: this build ships
-// no model provider, so nothing reads it. The field exists so a caller ported
-// from Client compiles and so a wrapper can inspect it.
-type ModelConfig struct {
-	APIKey    *string           `json:"api_key,omitempty"`
-	Headers   map[string]string `json:"headers,omitempty"`
-	ModelName ModelName         `json:"model_name"`
-}
-
-// ModelName is a provider-qualified model name, e.g. "openai/gpt-5.4-mini".
-type ModelName string
-
 // VariableValue is one substitution value: a primitive, or an object with a
 // description.
 type VariableValue = any
@@ -123,11 +109,6 @@ type VariableValue = any
 // Variables are substituted into an instruction in %name% form. A value may be a
 // primitive or an object with a description.
 type Variables map[string]any
-
-// Caching is the per-call cache setting.
-type Caching struct {
-	Enabled *bool `json:"enabled,omitempty"`
-}
 
 // Metrics is the token accounting for the whole session, in Client's
 // field names. Everything here is zero for the same reason Usage is: no

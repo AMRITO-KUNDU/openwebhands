@@ -6,9 +6,7 @@ ARG VERSION=docker
 WORKDIR /src
 
 # The module cache is a mount rather than a layer, so it survives across builds
-# and a source-only change never re-downloads a dependency. The earlier attempt
-# to warm it with `go work sync` before the sources were copied did nothing: the
-# workspace lists module directories that did not exist yet, and `|| true` hid it.
+# and a source-only change never re-downloads a dependency.
 COPY . .
 
 RUN --mount=type=cache,target=/root/.cache/go-build \

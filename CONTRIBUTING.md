@@ -21,36 +21,34 @@ Security problems go through [`SECURITY.md`](SECURITY.md), never a public issue.
 ## How the repository fits together
 
 ```
-contracts/            Action, Snapshot, Snapshotter, Runner, Browser, Tab
-kernel/               the plugin interface, the registry, the event bus
+contracts/            Action, Snapshot, Snapshotter, Browser, Tab
 plugins/browser-cdp/  the Chrome driver: launch, tabs, input, frames
 plugins/mapper-dom/   page → []Action in one script, absolute XPaths
-plugins/actions/      one Action → done
 plugins/protocol-mcp/ the three tools, and the instructions they ship with
 sdk/                  the product: the API a caller uses
 apps/cli/             one binary: mcp, doctor, instructions, version
 ```
 
-The repository is a `go.work` workspace with nine modules. `go build ./...` and
-`go vet all` do not mean what they mean in a single-module project — use the
-per-module loop in [Set up your environment](#set-up-your-environment).
+The repository is two Go modules: the root (sdk, plugins, apps) and `contracts/`,
+which has no dependencies. `go build ./...`, `go vet ./...` and `go test ./...`
+mean what they mean everywhere else.
 
 ## Set up your environment
 
 ```bash
 git clone https://github.com/AMRITO-KUNDO/openwebhands.git
 cd openwebhands
-go build all
+go build ./...
 go build -o openwebhands ./apps/cli
 ./openwebhands version
 ./openwebhands doctor      # launches Chrome and reads a real page
 ```
 
-Per module:
+The whole tree:
 
 ```bash
-for m in $(go work edit -json | jq -r '.Use[].DiskPath'); do (cd "$m" && go vet ./...); done
-for m in $(go work edit -json | jq -r '.Use[].DiskPath'); do (cd "$m" && go test ./...); done
+go vet ./...
+go test ./...
 ```
 
 The unit tests need no browser. The tests in `sdk/browser_test.go` drive a real
@@ -61,7 +59,7 @@ the actions or the driver. In a container, set
 ## Before you open a pull request
 
 - `gofmt -s`, `go vet` per module, and the tests for the module you touched.
-- **"How I verified it"** in the pull request body, and be specific. `go build all`
+- **"How I verified it"** in the pull request body, and be specific. `go build ./...`
   is not verification of browser behaviour: say what you ran, what you saw, and
   what you could not check. "I could not test this against a live page" is far more
   useful than an implied "it works".
@@ -90,7 +88,7 @@ a renamed field is someone's build breaking.
 
 Three rules that are easy to get wrong:
 
-- **No model in the process.** Nothing in `sdk/`, `plugins/` or `kernel/` may import
+- **No model in the process.** Nothing in `sdk/` or `plugins/` may import
   a model provider, read an API key, or make a judgement only a model could make.
   `observe`, `act` and `extract` answer from the page or return `ErrNoMatch` with
   the reason.

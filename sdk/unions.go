@@ -27,11 +27,6 @@ func ActInstruction(value string) ActInstructionValue {
 	return ActInstructionValue{value: actInstruction(value)}
 }
 
-// ObservedAction constructs an act instruction from an action returned by Observe.
-func ObservedAction(value Action) ActInstructionValue {
-	return ActInstructionValue{value: observedAction{action: value}}
-}
-
 // Instruction returns the natural-language instruction, if this is one.
 func (v ActInstructionValue) Instruction() (string, bool) {
 	s, ok := v.value.(actInstruction)

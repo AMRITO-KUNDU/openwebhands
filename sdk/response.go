@@ -56,11 +56,6 @@ func (r *Response) MimeType() string { return r.info.MimeType }
 // Headers is a copy of the response headers.
 func (r *Response) Headers() map[string]string { return copyHeaders(r.info.Headers) }
 
-// AllHeaders is Headers, named the way Client names it.
-func (r *Response) AllHeaders(ctx context.Context) (map[string]string, error) {
-	return copyHeaders(r.info.Headers), nil
-}
-
 // Body fetches the response body from the browser.
 //
 // It is only available while the page that made the request is still open: the
@@ -101,10 +96,6 @@ func (r *Response) JSON(ctx context.Context, destination any) error {
 	}
 	return nil
 }
-
-// Finished reports whether the response finished loading. The navigation this
-// wraps has already finished, so it is always nil.
-func (r *Response) Finished(ctx context.Context) error { return nil }
 
 func copyHeaders(in map[string]string) map[string]string {
 	if in == nil {

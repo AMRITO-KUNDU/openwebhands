@@ -1,11 +1,10 @@
 package openwebhands
 
-import "context"
-
-// The option structs are Client's, field for field. Fields this build cannot
-// honour are still declared, so ported code compiles, and LaunchLocalBrowser
-// returns an error naming the ones it cannot implement rather than silently
-// ignoring them.
+// The option structs are Client's, field for field, minus the ones this build
+// cannot honour. LaunchLocalBrowser still returns an error naming a launch option
+// it cannot implement, because those are cheap to accept and reject; the model
+// fields are gone outright, because a field nothing reads is a lie about what the
+// process can do.
 
 // IgnoreDefaultArgs selects which of Client's default Chrome arguments to omit.
 type IgnoreDefaultArgs struct {
@@ -49,33 +48,22 @@ type LocalBrowserLaunchOptions struct {
 	KeepAlive           bool
 }
 
-// LLMGenerateFunc lets a caller supply generation. Accepted for compatibility;
-// nothing in this build calls it, because nothing here runs inference.
-type LLMGenerateFunc func(context.Context, any) (any, error)
-
-// CreateOptions configures Client over a factory-created Browser handle.
+// CreateOptions configures Client over a launched Browser.
+//
+// There is no APIKey, Model or Generate field, and there will not be: this
+// process has no model provider, and act/observe/extract answer deterministically
+// from the page. A field that a caller sets and nothing reads is worse than no
+// field, because it reads as a capability.
 type CreateOptions struct {
 	Browser *Browser
 
-	// APIKey, APIURL and Model are Client's model wiring. They are carried
-	// through untouched and never read: this process has no model provider, and
-	// act/observe/extract answer deterministically from the page.
-	APIKey *string
-	APIURL *string
-	Model  *ModelConfig
-
-	Cache              *Caching
+	// DOMSettleTimeoutMs bounds one act/observe/extract call. Zero means 45s.
 	DOMSettleTimeoutMs *int
-	Generate           LLMGenerateFunc
-	SelfHeal           *bool
-	SystemPrompt       *string
 }
 
 // ActOptions configures one Act call.
 type ActOptions struct {
 	Page           *Page
-	Cache          *Caching
-	Model          *ModelConfig
 	Timeout        *float64
 	Variables      Variables
 	Locator        *PageLocator
@@ -85,8 +73,6 @@ type ActOptions struct {
 // ObserveOptions configures one Observe call.
 type ObserveOptions struct {
 	Page           *Page
-	Cache          *Caching
-	Model          *ModelConfig
 	Timeout        *float64
 	Variables      Variables
 	Locator        *PageLocator
@@ -96,8 +82,6 @@ type ObserveOptions struct {
 // ExtractOptions configures one Extract call.
 type ExtractOptions struct {
 	Page           *Page
-	Cache          *Caching
-	Model          *ModelConfig
 	Screenshot     *bool
 	Timeout        *float64
 	Locator        *PageLocator
@@ -114,11 +98,6 @@ type PageNavigationOptions struct {
 type PageReloadOptions struct {
 	Timeout   *int       `json:"timeout,omitempty"`
 	WaitUntil *LoadState `json:"wait_until,omitempty"`
-}
-
-// PageWaitForLoadStateOptions configures a load-state wait.
-type PageWaitForLoadStateOptions struct {
-	Timeout *int `json:"timeout,omitempty"`
 }
 
 // PageWaitForSelectorOptions configures a selector wait.

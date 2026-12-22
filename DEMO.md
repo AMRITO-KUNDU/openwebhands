@@ -6,7 +6,7 @@ no network: the demo serves its own page and drives the Chrome already installed
 ```bash
 git clone https://github.com/AMRITO-KUNDU/openwebhands.git
 cd openwebhands
-go build all
+go build ./...
 go run ./apps/demo          # add -show to watch the window
 ```
 
