@@ -48,7 +48,7 @@ Read these first, in this order:
 ## The one rule you must not break
 
 **No model in the process.** This product is the hands; the calling agent is the
-brain. Nothing under `sdk/`, `plugins/` or `kernel/` may import a model provider,
+brain. Nothing under `sdk/` or `plugins/` may import a model provider,
 read an API key, or make a judgement call that only a model could make. Where
 A model-driven browser asks an LLM here; this answers deterministically from the page, or returns
 `ErrNoMatch` with a reason. `ModelConfig` exists in the option structs for
@@ -79,14 +79,13 @@ re-resolution are in scope; evasion is not.
 
 ## Build, test, vet
 
-The workspace root is a `go.work` over eight modules, and the root has no
-package. `go build all` works; `go build ./...` and `go vet ./...` find nothing
-there.
+Two modules — this one and `contracts/` — so `./...` means every package and the
+usual Go commands work unchanged.
 
 ```bash
-go build all                                   # every module
-for m in $(go work edit -json | jq -r '.Use[].DiskPath'); do (cd "$m" && go vet ./...); done
-make test                                      # per-module tests
+go build ./...                                 # everything
+go vet ./...                                   # everything
+make test                                      # unit and browser tests
 make check                                     # fmt-check + vet + lint + test
 make smoke                                     # the MCP loop against fixtures/
 ```
@@ -107,10 +106,8 @@ export GOPROXY=direct GOSUMDB=off GOTOOLCHAIN=local
 
 ```
 contracts/            interfaces and the Action/Snapshot vocabulary. No logic.
-kernel/               the plugin interface, the registry, the event bus.
 plugins/browser-cdp/  the Chrome driver: launch, attach, tabs, input, frames.
 plugins/mapper-dom/   page → []Action, one script, absolute XPaths.
-plugins/actions/      one Action → done.
 plugins/protocol-mcp/ the three tools, and the instructions they ship with.
 sdk/                  the product: the Go API a caller uses.
 apps/cli/             the binary: mcp, doctor, instructions, version.
@@ -122,10 +119,11 @@ fixtures/             one local page per hard case, driven by the tests.
 ## Adding a capability
 
 1. **Contract first.** Add or extend the interface in `contracts/`. Keep it small.
-2. **A plugin module.** New directory under `plugins/` with its own `go.mod`, a
-   `replace` in `go.work` and in `sdk/go.mod`. Implement `kernel.Plugin`:
-   `Name`, `Manifest`, `Init`, `Start`, `Stop`.
-3. **Wire it** in `sdk/browser.go`, where the registry is built.
+2. **A package under `plugins/`.** It lives in the one Go module, so there is no
+   `go.mod` and no `replace` to add. Implement the contract you extended
+   (`contracts.Snapshotter`, `contracts.Browser`, …).
+3. **Wire it** in `sdk/browser.go`, which is the one place that names a concrete
+   implementation.
 4. **Expose it** as an MCP tool only if it belongs on the agent surface — see the
    six-tool rule above.
 5. **Test it.** Prefer a test that runs without a browser; use `fixtures/` when

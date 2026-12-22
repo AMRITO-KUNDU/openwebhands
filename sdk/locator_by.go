@@ -23,12 +23,6 @@ func (p *Page) GetByRole(role string, options *GetByRoleOptions) *PageLocator {
 	return p.Locator(contracts.EncodeAXQuery(query))
 }
 
-// GetByText finds the smallest element whose words are these words.
-func (p *Page) GetByText(text string, options *GetByTextOptions) *PageLocator {
-	exact := options != nil && options.Exact
-	return p.Locator(contracts.EncodeText(contracts.TextQuery{Text: text, Exact: exact}))
-}
-
 // GetByRoleOptions narrows a role match.
 type GetByRoleOptions struct {
 	// Name is the accessible name to match. Omit to match by role alone.

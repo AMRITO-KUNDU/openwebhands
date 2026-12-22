@@ -21,7 +21,7 @@
 ## How I verified it
 
 <!--
-Be specific and be honest. "go build all" is not verification of browser
+Be specific and be honest. "go build ./..." is not verification of browser
 behaviour. Say what you ran, what you saw, and what you could not check.
 -->
 

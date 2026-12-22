@@ -107,11 +107,6 @@ func (l *PageLocator) Press(ctx context.Context, key string, options *LocatorPre
 	return nil
 }
 
-// Clear empties the element.
-func (l *PageLocator) Clear(ctx context.Context, options *LocatorFillOptions) error {
-	return l.Fill(ctx, "", options)
-}
-
 // Text is the element's visible text.
 func (l *PageLocator) Text(ctx context.Context) (string, error) {
 	sel, err := l.resolved(ctx)
@@ -125,9 +120,6 @@ func (l *PageLocator) Text(ctx context.Context) (string, error) {
 	}
 	return out, nil
 }
-
-// InnerText is an alias for Text, kept because both names are in the wild.
-func (l *PageLocator) InnerText(ctx context.Context) (string, error) { return l.Text(ctx) }
 
 // InputValue is the value a form control holds.
 func (l *PageLocator) InputValue(ctx context.Context) (string, error) {

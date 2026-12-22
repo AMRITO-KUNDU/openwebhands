@@ -43,24 +43,6 @@ func (p *Page) Reload(ctx context.Context, options *PageReloadOptions) (*Respons
 	return p.navigationResponse(ctx)
 }
 
-// GoBack goes one entry back in history.
-func (p *Page) GoBack(ctx context.Context, options *PageNavigationOptions) (*Response, error) {
-	if err := p.tab.Back(ctx); err != nil {
-		return nil, fmt.Errorf("go back: %w", err)
-	}
-	p.waitLoad(ctx, options)
-	return p.navigationResponse(ctx)
-}
-
-// GoForward goes one entry forward in history.
-func (p *Page) GoForward(ctx context.Context, options *PageNavigationOptions) (*Response, error) {
-	if err := p.tab.Forward(ctx); err != nil {
-		return nil, fmt.Errorf("go forward: %w", err)
-	}
-	p.waitLoad(ctx, options)
-	return p.navigationResponse(ctx)
-}
-
 func optionsTimeout(o *PageReloadOptions) *int {
 	if o == nil {
 		return nil
@@ -80,12 +62,23 @@ func (p *Page) waitLoad(ctx context.Context, options *PageNavigationOptions) {
 			timeout = time.Duration(*options.Timeout) * time.Millisecond
 		}
 	}
-	_ = p.WaitForLoadState(ctx, state, &PageWaitForLoadStateOptions{Timeout: optionsInt(timeout)})
+	_ = p.waitForLoadState(ctx, state, timeout)
 }
 
-func optionsInt(d time.Duration) *int {
-	ms := int(d / time.Millisecond)
-	return &ms
+// waitForLoadState waits for the document to reach state. Every navigation in this
+// file goes through it, and nothing outside does, so it is not exported.
+func (p *Page) waitForLoadState(ctx context.Context, state LoadState, timeout time.Duration) error {
+	cond := "document.readyState === 'complete'"
+	switch state {
+	case LoadStateDOMContentLoaded:
+		cond = "document.readyState !== 'loading'"
+	case LoadStateNetworkIdle:
+		cond = "document.readyState === 'complete'"
+	}
+	if err := p.tab.WaitFor(ctx, cond, timeout); err != nil {
+		return fmt.Errorf("wait for %s: %w", state, err)
+	}
+	return nil
 }
 
 // navigationResponse is the main-document response of the navigation just
@@ -164,14 +157,6 @@ type PageKeyPressOptions struct {
 	Delay *float64 `json:"delay,omitempty"`
 }
 
-// KeyPress sends one key or chord, such as "Enter" or "Control+A".
-func (p *Page) KeyPress(ctx context.Context, key string, options *PageKeyPressOptions) error {
-	if err := p.tab.Keys(ctx, key); err != nil {
-		return fmt.Errorf("press %s: %w", key, err)
-	}
-	return nil
-}
-
 // Evaluate runs a JavaScript expression and returns its value as JSON.
 func (p *Page) Evaluate(ctx context.Context, expression string) (json.RawMessage, error) {
 	out, err := p.tab.Eval(ctx, expression)
@@ -212,40 +197,6 @@ func (p *Page) WaitForSelector(ctx context.Context, selector string, options *Pa
 		return fmt.Errorf("wait for %s: %w", selector, err)
 	}
 	return nil
-}
-
-// WaitForLoadState blocks until the document reaches a load state.
-func (p *Page) WaitForLoadState(ctx context.Context, state LoadState, options *PageWaitForLoadStateOptions) error {
-	timeout := 30 * time.Second
-	if options != nil && options.Timeout != nil && *options.Timeout > 0 {
-		timeout = time.Duration(*options.Timeout) * time.Millisecond
-	}
-	cond := "document.readyState === 'complete'"
-	switch state {
-	case LoadStateDOMContentLoaded:
-		cond = "document.readyState !== 'loading'"
-	case LoadStateNetworkIdle:
-		cond = "document.readyState === 'complete'"
-	}
-	if err := p.tab.WaitFor(ctx, cond, timeout); err != nil {
-		return fmt.Errorf("wait for %s: %w", state, err)
-	}
-	return nil
-}
-
-// WaitForTimeout sleeps, for the cases where a page offers no better signal.
-func (p *Page) WaitForTimeout(ctx context.Context, ms int) error {
-	if ms <= 0 {
-		return nil
-	}
-	timer := time.NewTimer(time.Duration(ms) * time.Millisecond)
-	defer timer.Stop()
-	select {
-	case <-ctx.Done():
-		return ctx.Err()
-	case <-timer.C:
-		return nil
-	}
 }
 
 // Close closes this page.
@@ -433,14 +384,3 @@ func (p *Page) WaitForFunction(ctx context.Context, expression string, options *
 }
 
 // EvaluateJSON runs an expression and decodes it into destination.
-
-func (p *Page) EvaluateJSON(ctx context.Context, expression string, destination any) error {
-	raw, err := p.Evaluate(ctx, expression)
-	if err != nil {
-		return err
-	}
-	if err := json.Unmarshal(raw, destination); err != nil {
-		return fmt.Errorf("evaluate: decode result: %w", err)
-	}
-	return nil
-}

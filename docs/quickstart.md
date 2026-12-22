@@ -27,74 +27,29 @@ openwebhands version
 openwebhands doctor
 ```
 
-## 2. Pick one of three ways in
-
-### A. HTTP, from any language
-
-```bash
-openwebhands serve            # 127.0.0.1:7373, stays up, keeps the browser warm
-```
-
-```bash
-curl -s localhost:7373/v1/goto -d '{"url":"https://example.com"}'
-curl -s localhost:7373/v1/snapshot
-```
-
-The snapshot is the page as a tree, one line per node, and the bracketed id on a
-line is what you act on:
-
-```
-[0-1] heading "Example Domain"
-[0-2] link "More information..." 
-```
-
-```bash
-curl -s localhost:7373/v1/run -d '{"op":"click","id":"0-2"}'
-curl -s localhost:7373/v1/run -d '{"instruction":"click the more information link"}'
-```
-
-Full reference: [HTTP API](http-api.md).
-
-### B. MCP, from an agent
+## 2. Give it to an agent
 
 ```bash
 claude mcp add openwebhands -- openwebhands mcp
 ```
 
 Three tools — `run`, `snapshot`, `screenshot` — over stdio, against the Chrome on
-this machine. See [MCP](mcp.md).
+this machine. No port, no daemon, no key. See [MCP](mcp.md).
 
-### C. An SDK
+In Go, the same engine is a library:
 
-```bash
-pip install openwebhands
-npm install openwebhands
+```go
+browser, _ := openwebhands.LaunchLocalBrowser(ctx, nil)
+client, _ := openwebhands.Create(ctx, openwebhands.CreateOptions{Browser: browser})
+pages, _ := browser.Context().Pages(ctx)
+pages[0].Goto(ctx, "https://example.com", nil)
+snapshot, _ := pages[0].Snapshot(ctx, nil)
+fmt.Println(snapshot.FormattedTree)
 ```
-
-```python
-import openwebhands
-
-browser = openwebhands.Browser()        # starts the daemon if it is not running
-browser.goto("https://example.com")
-print(browser.snapshot())
-browser.act("click the more information link")
-```
-
-```javascript
-import { Browser } from "openwebhands";
-
-const browser = new Browser();
-await browser.goto("https://example.com");
-console.log(await browser.snapshot());
-await browser.act("click the more information link");
-```
-
-Both clients are dependency-free and start the daemon for you when the binary is
-on `PATH`. Details: [Python](sdk-python.md), [JavaScript](sdk-typescript.md).
 
 ## 3. The loop
 
-Every way in follows the same three steps, because that is what the browser
+Every call follows the same three steps, because that is what the browser
 actually gives you:
 
 1. **Navigate** — `goto`.
@@ -110,9 +65,10 @@ under it.
 
 Set a profile directory and the cookies survive restarts:
 
-```bash
-openwebhands serve --user-data-dir ~/.openwebhands/profile
+```yaml
+# config.yaml
+user_data_dir: ~/.openwebhands/profile
+headless: false   # sign in once with a window, then set this back to true
 ```
 
-Sign in once in a headed browser (`--headed`), then run headless against the same
-profile.
+Sign in once with a headed browser, then run headless against the same profile.

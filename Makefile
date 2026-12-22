@@ -1,7 +1,7 @@
 # Makefile for openwebhands
 #
-# The workspace root is a go.work over eight modules, so anything that has to
-# touch every package loops over the module list rather than using ./...
+# Two modules: this one and contracts/. Everything else is a package in this one,
+# so ./... means every package and there is no module list to loop over.
 
 VERSION := 0.43.0
 BINARY  := openwebhands
@@ -9,51 +9,39 @@ BINARY  := openwebhands
 GO_BUILD_FLAGS := -ldflags "-X github.com/AMRITO-KUNDU/openwebhands/sdk.Version=$(VERSION) -s -w"
 DOCKER_IMAGE   := ghcr.io/amrito-kundu/openwebhands
 
-MODULES := $(shell go work edit -json 2>/dev/null | jq -r '.Use[].DiskPath')
 GOFILES := $(shell find . -name '*.go' -not -path './.git/*')
 
-.PHONY: help check build build-all test test-browser test-http test-sdks smoke vet fmt fmt-check lint tidy deps docker docker-run install uninstall clean version
+.PHONY: help check build build-all test test-browser smoke vet fmt fmt-check lint tidy deps docker docker-run install uninstall clean version
 
 help:
 	@echo "openwebhands $(VERSION)"
 	@echo ""
 	@echo "  make build        build ./openwebhands"
 	@echo "  make check        fmt-check + vet + lint + test (the gate CI runs)"
-	@echo "  make test         unit and browser tests, per module"
+	@echo "  make test         unit and browser tests"
 	@echo "  make test-browser the browser tests alone, verbose (needs Chrome)"
-	@echo "  make test-http    the HTTP daemon end to end (needs Chrome)"
-	@echo "  make test-sdks    the Python and JavaScript clients"
 	@echo "  make smoke        build, then drive the login fixture over MCP"
 	@echo "  make fmt          gofmt -s -w"
-	@echo "  make lint         golangci-lint, per module"
+	@echo "  make lint         golangci-lint"
 	@echo "  make docker       build the image"
 
 build:
 	go build $(GO_BUILD_FLAGS) -o $(BINARY) ./apps/cli
 
 build-all:
-	go build all
+	go build ./...
 
 test:
-	@set -e; for m in $(MODULES); do echo "== test $$m =="; (cd $$m && go test ./...); done
+	go test ./...
 
 test-browser:
-	cd sdk && go test -v -count=1 -run "TestSnapshot|TestObserve|TestAct|TestExtract|TestAgent|TestCoordinate" ./...
-
-test-http:
-	OPENWEBHANDS_LIVE=1 go test -count=1 -v ./plugins/protocol-http/...
-
-# The clients are proved against a real daemon when one can be built, and against
-# nothing but their own shapes when one cannot. Neither test needs a network.
-test-sdks: build
-	cd sdks/python && python3 -c "import openwebhands; print('python client', openwebhands.__version__)"
-	cd sdks/typescript && node test.mjs
+	go test -v -count=1 -run "TestSnapshot|TestObserve|TestAct|TestExtract|TestAgent|TestCoordinate" ./sdk/
 
 smoke: build
 	python3 scripts/mcp-smoke.py ./$(BINARY)
 
 vet:
-	@for m in $(MODULES); do (cd $$m && go vet ./...) || exit 1; done
+	go vet ./...
 
 fmt:
 	gofmt -s -w $(GOFILES)
@@ -62,15 +50,14 @@ fmt-check:
 	@out="$$(gofmt -s -l $(GOFILES))"; if [ -n "$$out" ]; then echo "not gofmt'd:"; echo "$$out"; exit 1; fi
 
 lint:
-	@for m in $(MODULES); do echo "== lint $$m =="; (cd $$m && golangci-lint run --timeout 5m ./...) || exit 1; done
+	golangci-lint run --timeout 5m ./...
 
 tidy:
-	go work sync
-	@for m in $(MODULES); do (cd $$m && go mod tidy); done
+	go mod tidy
+	cd contracts && go mod tidy
 
 deps:
 	go mod download
-	go work sync
 
 check: fmt-check vet lint test
 	@echo "all checks passed"

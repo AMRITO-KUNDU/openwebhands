@@ -25,9 +25,8 @@ type Mapper struct{}
 // New returns the mapper. It holds no state, so one instance serves every tab.
 func New() *Mapper { return &Mapper{} }
 
-// Init satisfies kernel.Plugin. The mapper needs nothing from the dependency set
-// — the tab arrives with each call — and saying so is cheaper than pretending it
-// has wiring.
+// Start and Stop are the plugin lifecycle, and the mapper needs neither: it holds
+// no state, and the tab arrives with each call.
 func (m *Mapper) Start(ctx context.Context) error { return nil }
 func (m *Mapper) Stop(ctx context.Context) error  { return nil }
 

@@ -3,7 +3,6 @@ package openwebhands
 import (
 	"context"
 	"errors"
-	"fmt"
 )
 
 // BrowserContext is the browser's one context: the pages, and which of them is
@@ -45,20 +44,6 @@ func (c *BrowserContext) ActivePage(ctx context.Context) (*Page, error) {
 		return nil, errors.New("nil browser context")
 	}
 	return c.browser.activePage(ctx)
-}
-
-// SetActivePage changes which page is active.
-func (c *BrowserContext) SetActivePage(ctx context.Context, page *Page) error {
-	if c == nil || c.browser == nil {
-		return errors.New("nil browser context")
-	}
-	if page == nil {
-		return fmt.Errorf("set active page: nil page")
-	}
-	c.browser.mu.Lock()
-	c.browser.active = page
-	c.browser.mu.Unlock()
-	return nil
 }
 
 // Close closes every page in the context.

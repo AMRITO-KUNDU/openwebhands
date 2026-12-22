@@ -9,6 +9,44 @@ versions until 1.0.
 
 ## [Unreleased]
 
+The simplification pass: one transport, two modules, and no surface that promises
+something the process cannot do.
+
+### Removed
+
+- **The HTTP daemon, and the clients that spoke to it.** `plugins/protocol-http`,
+  the `serve` verb, `docs/http-api.md`, and the Python and JavaScript clients in
+  `sdks/` are gone. The binary speaks MCP over stdio and nothing else, so there is
+  one transport to keep honest instead of two that had to agree. If you called the
+  daemon with curl, `openwebhands mcp` is the replacement, and the tools are the
+  same three.
+- **The dead plugin scaffolding.** `contracts` no longer declares `EventBus`,
+  `Event`, `Manifest`, `SessionStore` or `Runner`: none had an implementation or a
+  caller. `AGENTS.md` and `CONTRIBUTING.md` no longer document a `kernel/` directory
+  that was deleted, and no longer tell a contributor to implement `kernel.Plugin`.
+- **The model-shaped option fields.** `CreateOptions` loses `APIKey`, `APIURL`,
+  `Model`, `Generate`, `SelfHeal`, `SystemPrompt` and `Cache`; `ActOptions`,
+  `ObserveOptions` and `ExtractOptions` lose `Cache` and `Model`. Nothing read any
+  of them, so setting one was a silent no-op that read as a capability. `ModelConfig`,
+  `ModelName` and `Caching` go with them.
+- **Fifteen exported methods nothing called**, among them `Page.GoBack`,
+  `Page.GoForward`, `Page.KeyPress`, `Page.WaitForTimeout`, `Page.EvaluateJSON`,
+  `Locator.Clear`, `Locator.InnerText`, `Client.Initialized` and
+  `Client.ExtractFields`. `Page.WaitForLoadState` stays, unexported, because every
+  navigation goes through it.
+
+### Changed
+
+- **Two Go modules, not nine.** `sdk/`, `plugins/` and `apps/` are packages of the
+  root module; `contracts/` remains its own module with no dependencies. `go.work`,
+  its fourteen mirror `replace`s and the eight per-module `go.mod` files are gone —
+  the four mirror replaces the build actually needs live in the root `go.mod`.
+- `go build ./...`, `go vet ./...` and `go test ./...` now mean what they mean in
+  any other Go project. The Makefile and CI stop looping over a module list, and
+  `make test` is one command.
+- The root module requires `contracts` at a real version, so `go get
+  github.com/AMRITO-KUNDU/openwebhands/sdk` resolves once both tags are pushed.
+
 ## [0.43.0] - 2026-12-21
 
 The integration layer: the same browser, reachable from any language, without a

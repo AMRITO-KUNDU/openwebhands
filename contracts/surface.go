@@ -111,9 +111,3 @@ type SnapshotOptions struct {
 type Snapshotter interface {
 	Snapshot(ctx context.Context, tab Tab, opts SnapshotOptions) (Snapshot, error)
 }
-
-// Runner performs one Action. It returns a one-line account of what happened,
-// which is what a caller sees in ActResult.Message.
-type Runner interface {
-	Run(ctx context.Context, tab Tab, a Action) (string, error)
-}

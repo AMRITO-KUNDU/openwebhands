@@ -1,9 +1,6 @@
 package contracts
 
-import (
-	"context"
-	"time"
-)
+import "time"
 
 // Cookie is a transport-agnostic cookie, decoupled from any driver's types.
 type Cookie struct {
@@ -24,13 +21,4 @@ type StorageState struct {
 	Cookies      []Cookie          `json:"cookies"`
 	LocalStorage map[string]string `json:"localStorage,omitempty"`
 	SavedAt      time.Time         `json:"savedAt"`
-}
-
-// SessionStore captures and restores browser sessions. It is implemented by a
-// plugin, so the browser backend stays free of file-format concerns.
-type SessionStore interface {
-	// Save captures the current session and writes it to path.
-	Save(ctx context.Context, path string) (StorageState, error)
-	// Load reads a session from path and applies it to the browser.
-	Load(ctx context.Context, path string) error
 }
