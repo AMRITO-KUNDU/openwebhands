@@ -14,7 +14,7 @@ COPY . .
 RUN --mount=type=cache,target=/root/.cache/go-build \
     --mount=type=cache,target=/go/pkg/mod \
     CGO_ENABLED=0 go build -trimpath \
-      -ldflags "-s -w -X openwebhands/sdk.Version=${VERSION}" \
+      -ldflags "-s -w -X github.com/AMRITO-KUNDU/openwebhands/sdk.Version=${VERSION}" \
       -o /out/openwebhands ./apps/cli
 
 # ---- runtime ----

@@ -1,6 +1,6 @@
 package openwebhands
 
-import "openwebhands/contracts"
+import "github.com/AMRITO-KUNDU/openwebhands/contracts"
 
 // The two ways a person names a control: by the role and name the browser computed,
 // and by the words on it. Everything else is a selector, which is what you use when

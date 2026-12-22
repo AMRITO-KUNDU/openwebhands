@@ -45,7 +45,7 @@ jobs:
         run: make test
 
       - name: Build the binary
-        run: go build -ldflags "-X openwebhands/sdk.Version=ci" -o openwebhands ./apps/cli
+        run: go build -ldflags "-X github.com/AMRITO-KUNDU/openwebhands/sdk.Version=ci" -o openwebhands ./apps/cli
 
       - name: Version
         run: ./openwebhands --version
@@ -80,3 +80,12 @@ jobs:
 
       - name: MCP stdio smoke test against the login fixture
         run: make smoke
+
+      # The transport any language uses: the daemon, a real page, a real click.
+      - name: HTTP daemon end to end
+        run: make test-http
+
+      - name: Python and JavaScript clients
+        run: |
+          export PATH="$PWD:$PATH"
+          make test-sdks

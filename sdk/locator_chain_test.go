@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"openwebhands/sdk"
+	"github.com/AMRITO-KUNDU/openwebhands/sdk"
 )
 
 // Narrowing a locator, and the two things a person can do that a pointer cannot:

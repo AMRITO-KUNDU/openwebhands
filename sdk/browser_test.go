@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"openwebhands/sdk"
+	"github.com/AMRITO-KUNDU/openwebhands/sdk"
 )
 
 // These tests drive a real Chrome or Chromium. They are the only proof that the

@@ -4,8 +4,8 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/AMRITO-KUNDU/openwebhands/contracts"
 	"github.com/go-rod/rod"
-	"openwebhands/contracts"
 )
 
 // Stepped locators: "the button inside the Billing card".

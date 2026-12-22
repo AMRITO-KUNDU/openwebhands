@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"openwebhands/contracts"
+	"github.com/AMRITO-KUNDU/openwebhands/contracts"
 	"strings"
 )
 

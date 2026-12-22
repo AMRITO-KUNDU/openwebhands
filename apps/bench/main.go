@@ -8,7 +8,7 @@ import (
 	"os"
 	"time"
 
-	"openwebhands/sdk"
+	"github.com/AMRITO-KUNDU/openwebhands/sdk"
 )
 
 type contact struct {

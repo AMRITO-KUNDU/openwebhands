@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"openwebhands/contracts"
+	"github.com/AMRITO-KUNDU/openwebhands/contracts"
 )
 
 // Narrowing a locator: "the button inside the Billing card", "the second one".

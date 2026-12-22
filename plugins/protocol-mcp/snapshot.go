@@ -7,8 +7,8 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/AMRITO-KUNDU/openwebhands/sdk"
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
-	"openwebhands/sdk"
 )
 
 // The snapshot surface, in Client's own shape.

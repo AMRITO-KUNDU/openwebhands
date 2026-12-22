@@ -4,7 +4,7 @@ import (
 	"reflect"
 	"testing"
 
-	"openwebhands/contracts"
+	"github.com/AMRITO-KUNDU/openwebhands/contracts"
 )
 
 func TestMethodsFor(t *testing.T) {

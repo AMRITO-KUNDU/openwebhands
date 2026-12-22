@@ -5,10 +5,10 @@ import (
 	"sync"
 	"time"
 
+	"github.com/AMRITO-KUNDU/openwebhands/contracts"
 	"github.com/go-rod/rod"
 	"github.com/go-rod/rod/lib/launcher"
 	"github.com/go-rod/rod/lib/proto"
-	"openwebhands/contracts"
 )
 
 const (

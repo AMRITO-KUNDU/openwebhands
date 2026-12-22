@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"os"
 
-	"openwebhands/sdk"
+	"github.com/AMRITO-KUNDU/openwebhands/sdk"
 )
 
 func main() {

@@ -19,9 +19,9 @@ import (
 	"encoding/json"
 	"fmt"
 
+	"github.com/AMRITO-KUNDU/openwebhands/contracts"
+	"github.com/AMRITO-KUNDU/openwebhands/sdk"
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
-	"openwebhands/contracts"
-	"openwebhands/sdk"
 )
 
 // Server is the MCP transport plugin.

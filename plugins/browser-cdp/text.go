@@ -4,8 +4,8 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/AMRITO-KUNDU/openwebhands/contracts"
 	"github.com/go-rod/rod"
-	"openwebhands/contracts"
 )
 
 // Text locators: the element a person would point at when they say "click Sign

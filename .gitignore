@@ -40,3 +40,6 @@ logs/
 temp/
 tmp/
 venv/
+
+# Build output, not source: `make bench` writes it here.
+/bench

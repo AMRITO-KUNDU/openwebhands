@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"openwebhands/contracts"
+	"github.com/AMRITO-KUNDU/openwebhands/contracts"
 )
 
 // ResolveSelector collapses any locator identifier into a plain CSS selector or

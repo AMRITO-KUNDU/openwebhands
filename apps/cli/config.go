@@ -9,8 +9,8 @@ import (
 
 	yaml "github.com/goccy/go-yaml"
 
-	"openwebhands/contracts"
-	"openwebhands/sdk"
+	"github.com/AMRITO-KUNDU/openwebhands/contracts"
+	"github.com/AMRITO-KUNDU/openwebhands/sdk"
 )
 
 // Config is the handful of things a person can change, in Client's names.

@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"openwebhands/contracts"
+	"github.com/AMRITO-KUNDU/openwebhands/contracts"
 )
 
 func element(role, name string, methods ...string) contracts.SnapshotElement {

@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"os/exec"
 
-	"openwebhands/contracts"
-	"openwebhands/sdk"
+	"github.com/AMRITO-KUNDU/openwebhands/contracts"
+	"github.com/AMRITO-KUNDU/openwebhands/sdk"
 )
 
 // runDoctor answers one question: will this work on this machine?

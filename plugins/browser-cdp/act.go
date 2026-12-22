@@ -9,9 +9,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/AMRITO-KUNDU/openwebhands/contracts"
 	"github.com/cenkalti/backoff/v7"
 	"github.com/go-rod/rod"
-	"openwebhands/contracts"
 )
 
 // Resolving a handle and acting on it.

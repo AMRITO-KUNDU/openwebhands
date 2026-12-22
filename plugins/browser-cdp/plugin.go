@@ -10,9 +10,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/AMRITO-KUNDU/openwebhands/contracts"
 	"github.com/go-rod/rod/lib/launcher"
 	"github.com/go-rod/rod/lib/launcher/flags"
-	"openwebhands/contracts"
 )
 
 var tabCounter int64

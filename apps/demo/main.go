@@ -19,7 +19,7 @@ import (
 	"strings"
 	"time"
 
-	"openwebhands/sdk"
+	"github.com/AMRITO-KUNDU/openwebhands/sdk"
 )
 
 func main() {

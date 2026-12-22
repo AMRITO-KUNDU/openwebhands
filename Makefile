@@ -3,16 +3,16 @@
 # The workspace root is a go.work over eight modules, so anything that has to
 # touch every package loops over the module list rather than using ./...
 
-VERSION := 0.42.0
+VERSION := 0.43.0
 BINARY  := openwebhands
 
-GO_BUILD_FLAGS := -ldflags "-X openwebhands/sdk.Version=$(VERSION) -s -w"
+GO_BUILD_FLAGS := -ldflags "-X github.com/AMRITO-KUNDU/openwebhands/sdk.Version=$(VERSION) -s -w"
 DOCKER_IMAGE   := ghcr.io/amrito-kundu/openwebhands
 
 MODULES := $(shell go work edit -json 2>/dev/null | jq -r '.Use[].DiskPath')
 GOFILES := $(shell find . -name '*.go' -not -path './.git/*')
 
-.PHONY: help check build build-all test test-browser smoke vet fmt fmt-check lint tidy deps docker docker-run install uninstall clean version
+.PHONY: help check build build-all test test-browser test-http test-sdks smoke vet fmt fmt-check lint tidy deps docker docker-run install uninstall clean version
 
 help:
 	@echo "openwebhands $(VERSION)"
@@ -21,6 +21,8 @@ help:
 	@echo "  make check        fmt-check + vet + lint + test (the gate CI runs)"
 	@echo "  make test         unit and browser tests, per module"
 	@echo "  make test-browser the browser tests alone, verbose (needs Chrome)"
+	@echo "  make test-http    the HTTP daemon end to end (needs Chrome)"
+	@echo "  make test-sdks    the Python and JavaScript clients"
 	@echo "  make smoke        build, then drive the login fixture over MCP"
 	@echo "  make fmt          gofmt -s -w"
 	@echo "  make lint         golangci-lint, per module"
@@ -37,6 +39,15 @@ test:
 
 test-browser:
 	cd sdk && go test -v -count=1 -run "TestSnapshot|TestObserve|TestAct|TestExtract|TestAgent|TestCoordinate" ./...
+
+test-http:
+	OPENWEBHANDS_LIVE=1 go test -count=1 -v ./plugins/protocol-http/...
+
+# The clients are proved against a real daemon when one can be built, and against
+# nothing but their own shapes when one cannot. Neither test needs a network.
+test-sdks: build
+	cd sdks/python && python3 -c "import openwebhands; print('python client', openwebhands.__version__)"
+	cd sdks/typescript && node test.mjs
 
 smoke: build
 	python3 scripts/mcp-smoke.py ./$(BINARY)

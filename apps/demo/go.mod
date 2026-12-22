@@ -1,8 +1,8 @@
-module openwebhands/apps/demo
+module github.com/AMRITO-KUNDU/openwebhands/apps/demo
 
 go 1.25.5
 
-require openwebhands/sdk v0.0.0
+require github.com/AMRITO-KUNDU/openwebhands/sdk v0.0.0
 
 require (
 	github.com/cenkalti/backoff/v7 v7.0.1 // indirect
@@ -12,17 +12,17 @@ require (
 	github.com/ysmood/got v0.40.0 // indirect
 	github.com/ysmood/gson v0.7.3 // indirect
 	github.com/ysmood/leakless v0.9.0 // indirect
-	openwebhands/contracts v0.0.0 // indirect
-	openwebhands/plugins/browser-cdp v0.0.0 // indirect
-	openwebhands/plugins/mapper-dom v0.0.0 // indirect
+	github.com/AMRITO-KUNDU/openwebhands/contracts v0.0.0 // indirect
+	github.com/AMRITO-KUNDU/openwebhands/plugins/browser-cdp v0.0.0 // indirect
+	github.com/AMRITO-KUNDU/openwebhands/plugins/mapper-dom v0.0.0 // indirect
 )
 
-replace openwebhands/contracts => ../../contracts
+replace github.com/AMRITO-KUNDU/openwebhands/contracts => ../../contracts
 
 
 
-replace openwebhands/plugins/browser-cdp => ../../plugins/browser-cdp
+replace github.com/AMRITO-KUNDU/openwebhands/plugins/browser-cdp => ../../plugins/browser-cdp
 
-replace openwebhands/plugins/mapper-dom => ../../plugins/mapper-dom
+replace github.com/AMRITO-KUNDU/openwebhands/plugins/mapper-dom => ../../plugins/mapper-dom
 
-replace openwebhands/sdk => ../../sdk
+replace github.com/AMRITO-KUNDU/openwebhands/sdk => ../../sdk

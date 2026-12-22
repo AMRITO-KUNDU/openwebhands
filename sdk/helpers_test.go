@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"testing"
 
-	"openwebhands/sdk"
+	"github.com/AMRITO-KUNDU/openwebhands/sdk"
 )
 
 // The helpers every browser test shares. They live in one place so a test file

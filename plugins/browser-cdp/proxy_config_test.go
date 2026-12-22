@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"openwebhands/contracts"
+	"github.com/AMRITO-KUNDU/openwebhands/contracts"
 )
 
 func TestLaunchRejectsProxyPools(t *testing.T) {

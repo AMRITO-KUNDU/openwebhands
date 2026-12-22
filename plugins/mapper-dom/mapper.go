@@ -16,7 +16,7 @@ import (
 	"fmt"
 	"strings"
 
-	"openwebhands/contracts"
+	"github.com/AMRITO-KUNDU/openwebhands/contracts"
 )
 
 // Mapper is the snapshot strategy: the DOM, read once.

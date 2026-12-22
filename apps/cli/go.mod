@@ -1,16 +1,19 @@
-module openwebhands/apps/cli
+module github.com/AMRITO-KUNDU/openwebhands/apps/cli
 
 go 1.25.5
 
 require (
 	github.com/goccy/go-yaml v1.19.2
-	openwebhands/contracts v0.0.0
-	openwebhands/plugins/protocol-mcp v0.0.0
-	openwebhands/sdk v0.0.0
+	github.com/AMRITO-KUNDU/openwebhands/contracts v0.0.0
+	github.com/AMRITO-KUNDU/openwebhands/plugins/protocol-http v0.0.0
+	github.com/AMRITO-KUNDU/openwebhands/plugins/protocol-mcp v0.0.0
+	github.com/AMRITO-KUNDU/openwebhands/sdk v0.0.0
 )
 
-replace openwebhands/contracts => ../../contracts
+replace github.com/AMRITO-KUNDU/openwebhands/contracts => ../../contracts
 
-replace openwebhands/plugins/protocol-mcp => ../../plugins/protocol-mcp
+replace github.com/AMRITO-KUNDU/openwebhands/plugins/protocol-http => ../../plugins/protocol-http
 
-replace openwebhands/sdk => ../../sdk
+replace github.com/AMRITO-KUNDU/openwebhands/plugins/protocol-mcp => ../../plugins/protocol-mcp
+
+replace github.com/AMRITO-KUNDU/openwebhands/sdk => ../../sdk

@@ -7,9 +7,9 @@ import (
 	"strings"
 	"sync"
 
-	"openwebhands/contracts"
-	cdp "openwebhands/plugins/browser-cdp"
-	dommapper "openwebhands/plugins/mapper-dom"
+	"github.com/AMRITO-KUNDU/openwebhands/contracts"
+	cdp "github.com/AMRITO-KUNDU/openwebhands/plugins/browser-cdp"
+	dommapper "github.com/AMRITO-KUNDU/openwebhands/plugins/mapper-dom"
 )
 
 // Browser is one Chrome or Chromium process, and the pages in it.

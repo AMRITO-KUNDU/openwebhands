@@ -8,9 +8,9 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/AMRITO-KUNDU/openwebhands/contracts"
 	"github.com/go-rod/rod"
 	"github.com/go-rod/rod/lib/proto"
-	"openwebhands/contracts"
 )
 
 // The Actable surface: what an action plugin may do to one element.

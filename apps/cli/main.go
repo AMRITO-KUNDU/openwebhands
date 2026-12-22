@@ -6,21 +6,34 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"os/signal"
+	"syscall"
 
-	"openwebhands/contracts"
-	mcp "openwebhands/plugins/protocol-mcp"
-	"openwebhands/sdk"
+	"github.com/AMRITO-KUNDU/openwebhands/contracts"
+	httpapi "github.com/AMRITO-KUNDU/openwebhands/plugins/protocol-http"
+	mcp "github.com/AMRITO-KUNDU/openwebhands/plugins/protocol-mcp"
+	"github.com/AMRITO-KUNDU/openwebhands/sdk"
 )
 
-// The binary does four things: serve MCP, write a config, diagnose a machine,
-// and say what version it is.
+// The binary does five things: serve HTTP, serve MCP, write a config, diagnose a
+// machine, and say what version it is.
+//
+// Two transports, one engine. `serve` is the daemon any language can call with
+// curl; `mcp` is the same browser spoken as MCP for an agent that already speaks
+// it. Neither needs a key, an account or a model.
 
 func main() {
 	args := os.Args[1:]
 	if len(args) > 0 {
 		switch args[0] {
-		case "mcp", "serve":
+		case "mcp":
 			runMCP(args[1:])
+			return
+		case "serve":
+			runServe(args[1:])
+			return
+		case "init":
+			runInit(args[1:])
 			return
 		case "doctor":
 			runDoctor(args[1:])
@@ -117,17 +130,82 @@ allow_code: true
 	fmt.Println("  openwebhands             serve MCP over stdio (what an agent runs)")
 }
 
+// runServe is the daemon: one browser, kept alive, reachable over HTTP from any
+// language.
+//
+// It is the answer to "how do I use this from Python" that does not involve a
+// second SDK to install or a protocol to learn. `--stdio` keeps the old meaning of
+// this verb, which was MCP, so a script written against it still runs.
+func runServe(args []string) {
+	fs := flag.NewFlagSet("serve", flag.ExitOnError)
+	configPath := fs.String("config", "", "path to config file (default config.yaml if present)")
+	addr := fs.String("addr", httpapi.DefaultAddr, "address to listen on")
+	stdio := fs.Bool("stdio", false, "serve MCP over stdio instead of HTTP")
+	headed := fs.Bool("headed", false, "show the browser window")
+	profile := fs.String("user-data-dir", "", "Chrome profile directory; keeps logins across restarts")
+	allowCode := fs.Bool("allow-code", true, "let /v1/run execute a script")
+	_ = fs.Parse(args)
+
+	if *stdio {
+		forwarded := []string{}
+		if *configPath != "" {
+			forwarded = append(forwarded, "-config", *configPath)
+		}
+		runMCP(forwarded)
+		return
+	}
+
+	cfg := mustLoadConfig(*configPath)
+	if *profile != "" {
+		cfg.UserDataDir = *profile
+	}
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	server := httpapi.New(httpapi.Options{
+		Addr:           *addr,
+		Headless:       cfg.Headless && !*headed,
+		UserDataDir:    cfg.UserDataDir,
+		ExecutablePath: cfg.ExecutablePath,
+		Args:           cfg.Args,
+		AllowCode:      cfg.AllowCode && *allowCode,
+	})
+
+	fmt.Fprintf(os.Stderr, "%s %s — http on http://%s\n", contracts.ProductName, openwebhands.Version, *addr)
+	fmt.Fprintf(os.Stderr, "try: curl -s localhost:%s/v1/goto -d '{\"url\":\"https://example.com\"}'\n", port(*addr))
+	fmt.Fprintf(os.Stderr, "then: curl -s localhost:%s/v1/snapshot\n", port(*addr))
+
+	if err := server.Start(ctx); err != nil {
+		log.Fatalf("serve: %v", err)
+	}
+}
+
+// port is the port of a listen address, for the two lines of help above.
+func port(addr string) string {
+	for i := len(addr) - 1; i >= 0; i-- {
+		if addr[i] == ':' {
+			return addr[i+1:]
+		}
+	}
+	return "7373"
+}
+
 func printHelp() {
 	fmt.Print(contracts.ProductName + ` — a browser for agents
 
-  openwebhands                    serve MCP over stdio (the default)
-  openwebhands mcp [--config F]   the same, named explicitly
+  openwebhands serve              serve HTTP on 127.0.0.1:7373 (what any language calls)
+  openwebhands mcp                serve MCP over stdio (what an agent runs)
   openwebhands doctor             check the browser and the tools on this machine
   openwebhands init [--force]     write a starter config.yaml
   openwebhands version            print the version
 
-Tools served: act, observe, extract, goto, locator, screenshot, page.
+  serve flags: --addr, --headed, --user-data-dir, --allow-code, --stdio, --config
 
-There is no command per action: an agent drives this over MCP.
+MCP tools served: run, snapshot, screenshot.
+HTTP endpoints: /health, /v1/goto, /v1/snapshot, /v1/run, /v1/extract,
+/v1/evaluate, /v1/text, /v1/screenshot, /v1/pdf, /v1/sessions.
+
+No key, no account, no model: the caller is the model.
 `)
 }

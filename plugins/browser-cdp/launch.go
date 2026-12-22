@@ -10,10 +10,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/AMRITO-KUNDU/openwebhands/contracts"
 	"github.com/go-rod/rod"
 	"github.com/go-rod/rod/lib/cdp"
 	"github.com/go-rod/rod/lib/proto"
-	"openwebhands/contracts"
 )
 
 // Launching or attaching: how this driver finds a browser at all.

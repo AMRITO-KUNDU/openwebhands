@@ -2,9 +2,9 @@ package openwebhands_test
 
 import (
 	"context"
+	"github.com/AMRITO-KUNDU/openwebhands/sdk"
 	"net/http"
 	"net/http/httptest"
-	"openwebhands/sdk"
 	"strings"
 	"testing"
 )

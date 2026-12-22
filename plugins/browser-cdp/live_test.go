@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/AMRITO-KUNDU/openwebhands/contracts"
 	"github.com/go-rod/rod"
 	"github.com/go-rod/rod/lib/proto"
-	"openwebhands/contracts"
 )
 
 // These tests run against a real browser and are skipped unless

@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"strings"
 
-	"openwebhands/contracts"
+	"github.com/AMRITO-KUNDU/openwebhands/contracts"
 )
 
 // Applying one action to one tab. This used to be a plugin behind a registry; it is

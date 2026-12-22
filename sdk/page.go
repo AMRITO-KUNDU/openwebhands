@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"openwebhands/contracts"
+	"github.com/AMRITO-KUNDU/openwebhands/contracts"
 	"strings"
 	"sync"
 	"time"
@@ -272,7 +272,6 @@ func selectorExistsJS(selector string) string {
 	}
 	return fmt.Sprintf(`!!document.querySelector(%s)`, q)
 }
-
 
 type PagePDFOptions struct {
 	Format              *string    `json:"format,omitempty"`

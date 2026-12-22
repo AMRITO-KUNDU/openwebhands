@@ -1,11 +1,11 @@
-module openwebhands/plugins/browser-cdp
+module github.com/AMRITO-KUNDU/openwebhands/plugins/browser-cdp
 
 go 1.25.5
 
 require (
 	github.com/cenkalti/backoff/v7 v7.0.1
 	github.com/go-rod/rod v0.116.2
-	openwebhands/contracts v0.0.0
+	github.com/AMRITO-KUNDU/openwebhands/contracts v0.0.0
 )
 
 require (
@@ -16,6 +16,6 @@ require (
 	github.com/ysmood/leakless v0.9.0 // indirect
 )
 
-replace openwebhands/contracts => ../../contracts
+replace github.com/AMRITO-KUNDU/openwebhands/contracts => ../../contracts
 
 replace golang.org/x/text => github.com/golang/text v0.19.0

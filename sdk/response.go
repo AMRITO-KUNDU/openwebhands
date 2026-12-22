@@ -8,7 +8,7 @@ import (
 	"net/http"
 	"time"
 
-	"openwebhands/contracts"
+	"github.com/AMRITO-KUNDU/openwebhands/contracts"
 )
 
 // Response is the main-document network response of a navigation.

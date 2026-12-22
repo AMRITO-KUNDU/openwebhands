@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"openwebhands/sdk"
+	"github.com/AMRITO-KUNDU/openwebhands/sdk"
 )
 
 // "Nothing cut" has to mean nothing: no element cap, no tree cap, no name sliced.

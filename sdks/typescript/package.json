@@ -1,0 +1,46 @@
+{
+  "name": "openwebhands",
+  "version": "0.43.0",
+  "description": "A browser for agents: one binary, no model, no key. JavaScript client for the openwebhands daemon.",
+  "type": "module",
+  "main": "./index.js",
+  "types": "./index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "default": "./index.js"
+    }
+  },
+  "files": [
+    "index.js",
+    "index.d.ts",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "keywords": [
+    "browser",
+    "automation",
+    "agents",
+    "mcp",
+    "llm",
+    "scraping",
+    "playwright"
+  ],
+  "license": "Apache-2.0",
+  "author": "Amrito Kundu",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/AMRITO-KUNDU/openwebhands.git",
+    "directory": "sdks/typescript"
+  },
+  "homepage": "https://github.com/AMRITO-KUNDU/openwebhands#readme",
+  "bugs": {
+    "url": "https://github.com/AMRITO-KUNDU/openwebhands/issues"
+  },
+  "dependencies": {},
+  "scripts": {
+    "test": "node test.mjs"
+  }
+}

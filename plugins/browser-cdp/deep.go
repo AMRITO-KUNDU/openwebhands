@@ -6,9 +6,9 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/AMRITO-KUNDU/openwebhands/contracts"
 	"github.com/go-rod/rod"
 	"github.com/go-rod/rod/lib/proto"
-	"openwebhands/contracts"
 )
 
 // Reaching the controls a top-level query cannot: iframes, cross-origin frames

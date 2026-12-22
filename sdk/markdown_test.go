@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"openwebhands/sdk"
+	"github.com/AMRITO-KUNDU/openwebhands/sdk"
 )
 
 // The markdown is the page as a document: headings, a nav line, a list of rows,

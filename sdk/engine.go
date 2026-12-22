@@ -5,7 +5,7 @@ import (
 	"sort"
 	"strings"
 
-	"openwebhands/contracts"
+	"github.com/AMRITO-KUNDU/openwebhands/contracts"
 )
 
 // The deterministic engine behind Act, Observe and Extract.

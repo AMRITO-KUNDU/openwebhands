@@ -6,7 +6,7 @@ package openwebhands
 import (
 	"context"
 	"fmt"
-	"openwebhands/contracts"
+	"github.com/AMRITO-KUNDU/openwebhands/contracts"
 )
 
 type Cookie = contracts.Cookie

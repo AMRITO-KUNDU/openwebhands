@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"openwebhands/contracts"
+	"github.com/AMRITO-KUNDU/openwebhands/contracts"
 )
 
 // The page as text, in Client's snapshot format.

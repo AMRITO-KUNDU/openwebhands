@@ -32,7 +32,7 @@ import (
 	"fmt"
 	"os"
 
-	"openwebhands/sdk"
+	"github.com/AMRITO-KUNDU/openwebhands/sdk"
 )
 
 type Invoice struct {
@@ -118,6 +118,52 @@ and a navigation ends it: `page.goto` works only as the script's first action.
 `allow_code` (or `OPENWEBHANDS_ALLOW_CODE=1`) turns it on and off.
 
 </details>
+
+## Three ways in
+
+The same browser, reached three ways. Pick the one your code already speaks.
+
+**HTTP, from any language.** One process, one warm browser, JSON in and out:
+
+```bash
+openwebhands serve &                                        # 127.0.0.1:7373
+curl -s localhost:7373/v1/goto -d '{"url":"https://example.com"}'
+curl -s localhost:7373/v1/snapshot
+curl -s localhost:7373/v1/run  -d '{"instruction":"click the more information link"}'
+```
+
+**An SDK, if you would rather not write curl.** Dependency-free clients that start
+the daemon for you:
+
+```bash
+pip install openwebhands
+npm install openwebhands
+```
+
+```python
+import openwebhands
+browser = openwebhands.Browser()
+browser.goto("https://example.com")
+print(browser.snapshot())
+```
+
+```javascript
+import { Browser } from "openwebhands";
+const browser = new Browser();
+await browser.goto("https://example.com");
+console.log(await browser.snapshot());
+```
+
+**MCP, if the caller is an agent:**
+
+```bash
+claude mcp add openwebhands -- openwebhands mcp
+```
+
+All three are the same engine and the same results. Full docs:
+[quickstart](docs/quickstart.md) · [HTTP API](docs/http-api.md) ·
+[MCP](docs/mcp.md) · [Python](docs/sdk-python.md) ·
+[JavaScript](docs/sdk-typescript.md).
 
 ## Install
 
@@ -205,17 +251,18 @@ Full walkthrough: [DEMO.md](DEMO.md).
 <summary><b>How the pieces fit</b></summary>
 
 ```
-contracts/            Action, Snapshot, Snapshotter, Runner, Browser, Tab
-kernel/               the plugin interface, the registry, the event bus
-plugins/browser-cdp/  the Chrome driver: launch, tabs, input, frames
-plugins/mapper-dom/   page → []Action in one script, absolute XPaths
-plugins/actions/      one Action → done
-plugins/protocol-mcp/ the three tools, and the instructions they ship with
-sdk/                  the product: the API a caller uses
-apps/cli/             one binary: mcp, doctor, instructions, version
-apps/demo/            go run ./apps/demo — the two-minute demo
-integrations/         configs for Claude Code, Codex, Cursor
-skills/browse/        a Claude skill: when to reach for the browser
+contracts/               Action, Snapshot, Snapshotter, Runner, Browser, Tab
+plugins/browser-cdp/     the Chrome driver: launch, tabs, input, frames
+plugins/mapper-dom/      page → []Action in one script, absolute XPaths
+plugins/protocol-mcp/    the three tools, and the instructions they ship with
+plugins/protocol-http/   the daemon: sessions, routes, the JSON any language reads
+sdk/                     the product: the API a caller uses
+sdks/python/             the Python client, no dependencies
+sdks/typescript/         the JavaScript client, no dependencies
+apps/cli/                one binary: serve, mcp, doctor, init, version
+apps/demo/               go run ./apps/demo — the two-minute demo
+integrations/            configs for Claude Code, Codex, Cursor
+skills/browse/           a Claude skill: when to reach for the browser
 ```
 
 </details>
@@ -224,8 +271,9 @@ skills/browse/        a Claude skill: when to reach for the browser
 <summary><b>What is not here</b></summary>
 
 No cloud browser, no extension transport, no model provider, no worker batches,
-no TypeScript or Python SDK, no framework integrations beyond the MCP configs
-above.
+no framework integrations beyond the MCP configs above. The Python and JavaScript
+clients are thin: they speak the HTTP API and nothing else, so there is no second
+implementation of the browser to drift.
 
 </details>
 

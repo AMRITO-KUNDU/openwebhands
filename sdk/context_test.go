@@ -2,7 +2,7 @@ package openwebhands_test
 
 import (
 	"context"
-	"openwebhands/sdk"
+	"github.com/AMRITO-KUNDU/openwebhands/sdk"
 	"testing"
 )
 

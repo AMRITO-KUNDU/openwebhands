@@ -1,11 +1,11 @@
-module openwebhands/sdk
+module github.com/AMRITO-KUNDU/openwebhands/sdk
 
 go 1.25.5
 
 require (
-	openwebhands/contracts v0.0.0
-	openwebhands/plugins/browser-cdp v0.0.0
-	openwebhands/plugins/mapper-dom v0.0.0
+	github.com/AMRITO-KUNDU/openwebhands/contracts v0.0.0
+	github.com/AMRITO-KUNDU/openwebhands/plugins/browser-cdp v0.0.0
+	github.com/AMRITO-KUNDU/openwebhands/plugins/mapper-dom v0.0.0
 )
 
 require (
@@ -18,10 +18,10 @@ require (
 	github.com/ysmood/leakless v0.9.0 // indirect
 )
 
-replace openwebhands/contracts => ../contracts
+replace github.com/AMRITO-KUNDU/openwebhands/contracts => ../contracts
 
 
 
-replace openwebhands/plugins/browser-cdp => ../plugins/browser-cdp
+replace github.com/AMRITO-KUNDU/openwebhands/plugins/browser-cdp => ../plugins/browser-cdp
 
-replace openwebhands/plugins/mapper-dom => ../plugins/mapper-dom
+replace github.com/AMRITO-KUNDU/openwebhands/plugins/mapper-dom => ../plugins/mapper-dom

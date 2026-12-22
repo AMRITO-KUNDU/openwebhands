@@ -5,7 +5,7 @@ import (
 	"strings"
 	"unicode"
 
-	"openwebhands/contracts"
+	"github.com/AMRITO-KUNDU/openwebhands/contracts"
 )
 
 // Choosing an element without a model.

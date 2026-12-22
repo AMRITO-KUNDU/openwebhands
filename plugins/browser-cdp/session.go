@@ -3,7 +3,7 @@ package browser
 import (
 	"context"
 	"fmt"
-	"openwebhands/contracts"
+	"github.com/AMRITO-KUNDU/openwebhands/contracts"
 
 	"github.com/go-rod/rod/lib/proto"
 )

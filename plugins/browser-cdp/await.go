@@ -4,9 +4,9 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/AMRITO-KUNDU/openwebhands/contracts"
 	"github.com/go-rod/rod"
 	"github.com/go-rod/rod/lib/proto"
-	"openwebhands/contracts"
 )
 
 // EvalAwait evaluates an expression and waits for it if it returns a promise.

@@ -3,7 +3,7 @@ package openwebhands
 import (
 	"encoding/json"
 
-	"openwebhands/contracts"
+	"github.com/AMRITO-KUNDU/openwebhands/contracts"
 )
 
 // The response models, field for field and tag for tag, are Client's.

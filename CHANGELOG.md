@@ -9,6 +9,49 @@ versions until 1.0.
 
 ## [Unreleased]
 
+## [0.43.0] - 2026-12-21
+
+The integration layer: the same browser, reachable from any language, without a
+model or a second implementation to keep in sync.
+
+### Added
+
+- **`openwebhands serve` — an HTTP daemon.** One process, one warm browser,
+  JSON in and out: `/v1/goto`, `/v1/snapshot`, `/v1/run`, `/v1/extract`,
+  `/v1/evaluate`, `/v1/text`, `/v1/screenshot`, `/v1/pdf`, and `/v1/sessions` for
+  running several browsers side by side. A call that names no session uses
+  `default`, launched on the first request, so the first thing a new user types is
+  a curl that works rather than a setup step. `GET /` lists every endpoint, so the
+  documentation is one request away.
+- **Python client** (`sdks/python`, `pip install openwebhands`). No dependencies —
+  urllib only — and it starts the daemon itself when the binary is on `PATH`.
+- **JavaScript client** (`sdks/typescript`, `npm install openwebhands`). No
+  dependencies, Node 18+, TypeScript types shipped with it and no build step.
+- **`Client.ExtractFields`** — extract against a schema known only at runtime,
+  which is what a transport that receives field names as JSON needs. `Extract[T]`
+  is unchanged.
+- **Docs** — `docs/quickstart.md`, `docs/http-api.md`, `docs/mcp.md`, both SDK
+  guides, and `docs/publishing.md` (the module tagging scheme, written down).
+- **CI** — the daemon's end-to-end test and both clients now run in the browser
+  job; `make test-http` and `make test-sdks` run them locally.
+
+### Changed
+
+- **Module paths are real import paths.** Every module is now
+  `github.com/AMRITO-KUNDU/openwebhands/...` instead of `openwebhands/...`, which
+  is what `go get` needs. The workspace and the `replace` directives are unchanged,
+  so a clone still builds offline.
+- **`serve` means HTTP.** It used to be a second name for `mcp`; `serve --stdio`
+  keeps that behaviour for anything already scripted against it.
+- **The `init` verb is reachable.** `runInit` existed and nothing called it.
+- **The help text names the surface that exists.** It still listed the seven MCP
+  tools that 0.41.0 removed.
+
+### Removed
+
+- **The 15 MB `bench` binary** is no longer tracked; `make bench` writes it, and
+  `.gitignore` now says so.
+
 ## [0.42.0] - 2026-12-09
 
 The last two capabilities of the reference surface that were missing.

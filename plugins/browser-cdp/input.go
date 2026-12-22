@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/AMRITO-KUNDU/openwebhands/contracts"
 	"github.com/go-rod/rod/lib/proto"
-	"openwebhands/contracts"
 )
 
 // Input: the primitives that move a pointer and press a key.

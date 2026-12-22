@@ -6,9 +6,9 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/AMRITO-KUNDU/openwebhands/contracts"
 	"github.com/go-rod/rod"
 	"github.com/go-rod/rod/lib/proto"
-	"openwebhands/contracts"
 )
 
 // Accessibility queries: role and name, and the state the browser reports.

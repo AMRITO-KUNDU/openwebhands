@@ -1,7 +1,7 @@
-module openwebhands/plugins/mapper-dom
+module github.com/AMRITO-KUNDU/openwebhands/plugins/mapper-dom
 
 go 1.25.5
 
-require openwebhands/contracts v0.0.0
+require github.com/AMRITO-KUNDU/openwebhands/contracts v0.0.0
 
-replace openwebhands/contracts => ../../contracts
+replace github.com/AMRITO-KUNDU/openwebhands/contracts => ../../contracts

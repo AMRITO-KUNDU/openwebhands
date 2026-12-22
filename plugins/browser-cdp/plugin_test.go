@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"openwebhands/contracts"
+	"github.com/AMRITO-KUNDU/openwebhands/contracts"
 )
 
 // TestAsJSFunc locks in the fix for the `wait`/`eval` bug: the CDP evaluate path

@@ -22,7 +22,7 @@ import (
 	"testing"
 	"time"
 
-	"openwebhands/contracts"
+	"github.com/AMRITO-KUNDU/openwebhands/contracts"
 )
 
 // fixtureServer serves ../../fixtures so the browser sees real http:// URLs.

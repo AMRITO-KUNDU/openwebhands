@@ -26,12 +26,12 @@ import (
 	"sync"
 	"time"
 
-	"openwebhands/contracts"
+	"github.com/AMRITO-KUNDU/openwebhands/contracts"
 )
 
 // Version is the product version. It is overridden at build time with
-// -ldflags "-X openwebhands/sdk.Version=...".
-var Version = "0.42.0"
+// -ldflags "-X github.com/AMRITO-KUNDU/openwebhands/sdk.Version=...".
+var Version = "0.43.0"
 
 // ErrNoMatch is returned when an instruction names something the page does not
 // offer. It is a sentinel so a caller can tell "the page changed" from "the
@@ -230,6 +230,21 @@ func Extract[T any](ctx context.Context, s *Client, instruction string, options 
 		return nil, fmt.Errorf("extract: decode into %T: %w", data, err)
 	}
 	return &ExtractResultOf[T]{Data: data, Metadata: result.Metadata}, nil
+}
+
+// ExtractFields is Extract for a schema that is only known at runtime.
+//
+// A caller with a Go type calls Extract[T] and gets T back. A transport that
+// received the field names as JSON — the HTTP server, the Python and TypeScript
+// clients — has no type to reflect over, so it names the fields and gets the same
+// map Extract would have produced. The matching is identical: every field is
+// looked up on the page, and a field the page does not answer is omitted rather
+// than invented.
+func (s *Client) ExtractFields(ctx context.Context, instruction string, fields []string, options *ExtractOptions) (*ExtractResult, error) {
+	if len(fields) == 0 {
+		return nil, errors.New("extract: at least one field name is required")
+	}
+	return s.extract(ctx, instruction, fields, options)
 }
 
 // ---- internals -------------------------------------------------------------
