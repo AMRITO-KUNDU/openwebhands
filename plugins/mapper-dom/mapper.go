@@ -635,3 +635,22 @@ func insertNode(tree []contracts.TreeNode, at int, node contracts.TreeNode) []co
 	tree[at] = node
 	return tree
 }
+
+// AgentView delegates to the native driver's safe live-reference tree. No
+// transport can fall back to a lossy positional DOM snapshot on failure.
+func (m *Mapper) AgentView(ctx context.Context, tab contracts.Tab, full bool, selector string) (contracts.Snapshot, error) {
+	p, ok := tab.(contracts.AgentSnapshotter)
+	if !ok {
+		return contracts.Snapshot{}, fmt.Errorf("driver does not support safe agent snapshots")
+	}
+	if strings.TrimSpace(selector) == "" {
+		return p.AgentSnapshot(ctx, full)
+	}
+	scoped, ok := tab.(interface {
+		AgentSnapshotScoped(context.Context, bool, string) (contracts.Snapshot, error)
+	})
+	if !ok {
+		return contracts.Snapshot{}, fmt.Errorf("driver does not support CSS scoped snapshots")
+	}
+	return scoped.AgentSnapshotScoped(ctx, full, selector)
+}

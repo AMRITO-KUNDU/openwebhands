@@ -1,4 +1,4 @@
-package openwebhands
+package actionsnative
 
 import (
 	"context"
@@ -9,11 +9,10 @@ import (
 	"github.com/AMRITO-KUNDU/openwebhands/contracts"
 )
 
-// Applying one action to one tab. This used to be a plugin behind a registry; it is
-// a function, because there is exactly one implementation and the registry was
-// ceremony around a two-field struct.
+// Plugin is the shared deterministic action provider.
+type Plugin struct{}
 
-func applyAction(ctx context.Context, tab contracts.Tab, a contracts.Action) (string, error) {
+func (Plugin) Run(ctx context.Context, tab contracts.Tab, target contracts.BoundTarget, a contracts.Action) (string, error) {
 	if tab == nil {
 		return "", fmt.Errorf("no tab to act on")
 	}
@@ -34,14 +33,14 @@ func applyAction(ctx context.Context, tab contracts.Tab, a contracts.Action) (st
 
 	switch method {
 	case "click":
-		if err := tab.Act(ctx, a.Selector, func(el contracts.Actable) error { return el.Click(ctx) }); err != nil {
+		if err := target.Click(ctx, "left", 1); err != nil {
 			return "", fmt.Errorf("click %s: %w", what, err)
 		}
 		return "clicked " + what, nil
 
 	case "fill", "type":
 		text := arg(0)
-		if err := tab.Act(ctx, a.Selector, func(el contracts.Actable) error { return el.Input(ctx, text) }); err != nil {
+		if err := target.Edit(ctx, text, method == "fill"); err != nil {
 			return "", fmt.Errorf("%s %s: %w", method, what, err)
 		}
 		return fmt.Sprintf("%s %q into %s", pastTense(method), text, what), nil
@@ -50,9 +49,7 @@ func applyAction(ctx context.Context, tab contracts.Tab, a contracts.Action) (st
 		if len(a.Arguments) == 0 {
 			return "", fmt.Errorf("select %s: an option value is required", what)
 		}
-		if err := tab.Act(ctx, a.Selector, func(el contracts.Actable) error {
-			return el.Select(ctx, a.Arguments, contracts.SelectorText)
-		}); err != nil {
+		if err := target.Select(ctx, a.Arguments, "label"); err != nil {
 			return "", fmt.Errorf("select %s: %w", what, err)
 		}
 		return fmt.Sprintf("selected %q in %s", strings.Join(a.Arguments, ", "), what), nil
@@ -68,7 +65,7 @@ func applyAction(ctx context.Context, tab contracts.Tab, a contracts.Action) (st
 		return "pressed " + key, nil
 
 	case "hover":
-		if err := tab.Act(ctx, a.Selector, func(el contracts.Actable) error { return tab.Hover(ctx, el) }); err != nil {
+		if err := target.Hover(ctx); err != nil {
 			return "", fmt.Errorf("hover %s: %w", what, err)
 		}
 		return "hovered " + what, nil
@@ -86,32 +83,19 @@ func applyAction(ctx context.Context, tab contracts.Tab, a contracts.Action) (st
 		if v := strings.ToLower(arg(0)); v == "false" || v == "uncheck" {
 			want = false
 		}
-		changed := false
-		if err := tab.Act(ctx, a.Selector, func(el contracts.Actable) error {
-			checked, err := el.Checked(ctx)
-			if err != nil {
-				return err
-			}
-			if checked == want {
-				return nil
-			}
-			changed = true
-			return el.Click(ctx)
-		}); err != nil {
+		if err := target.Check(ctx, want); err != nil {
 			return "", fmt.Errorf("check %s: %w", what, err)
 		}
-		if !changed {
-			return "left " + what + " as it was", nil
+		if want {
+			return "checked " + what, nil
 		}
-		return "checked " + what, nil
+		return "unchecked " + what, nil
 
 	case "upload":
 		if len(a.Arguments) == 0 {
 			return "", fmt.Errorf("upload %s: a file path is required", what)
 		}
-		if err := tab.Act(ctx, a.Selector, func(el contracts.Actable) error {
-			return el.SetFiles(ctx, a.Arguments)
-		}); err != nil {
+		if err := target.Upload(ctx, a.Arguments); err != nil {
 			return "", fmt.Errorf("upload %s: %w", what, err)
 		}
 		return fmt.Sprintf("uploaded %s to %s", strings.Join(a.Arguments, ", "), what), nil

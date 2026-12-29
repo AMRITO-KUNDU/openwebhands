@@ -1,3 +1,5 @@
+[Current plugin architecture and capability contribution rules](docs/architecture.md)
+
 # Contributing to openwebhands
 
 Thanks for wanting to help. This project has a written rule in
@@ -22,10 +24,10 @@ Security problems go through [`SECURITY.md`](SECURITY.md), never a public issue.
 
 ```
 contracts/            Action, Snapshot, Snapshotter, Runner, Browser, Tab
-kernel/               the plugin interface, the registry, the event bus
+contracts/            the typed interfaces and capability registry
 plugins/browser-cdp/  the Chrome driver: launch, tabs, input, frames
 plugins/mapper-dom/   page → []Action in one script, absolute XPaths
-plugins/actions/      one Action → done
+sdk/bound_action.go   shared strict bound-action dispatcher
 plugins/protocol-mcp/ the three tools, and the instructions they ship with
 sdk/                  the product: the API a caller uses
 apps/cli/             one binary: mcp, doctor, instructions, version
@@ -90,13 +92,13 @@ a renamed field is someone's build breaking.
 
 Three rules that are easy to get wrong:
 
-- **No model in the process.** Nothing in `sdk/`, `plugins/` or `kernel/` may import
+- **No model in the process.** Nothing in `sdk/`, `plugins/` or `contracts/` may import
   a model provider, read an API key, or make a judgement only a model could make.
   `observe`, `act` and `extract` answer from the page or return `ErrNoMatch` with
   the reason.
 - **An action is a value.** It carries its own absolute XPath, so it can be stored,
   logged, sent over a wire and replayed tomorrow. Do not reintroduce a handle
-  registry only this process can resolve.
+  legacy locator registry only this process can resolve. Agent snapshot IDs, however, are bound to a live document and must reject stale references.
 - **Respect access boundaries.** Do not mask browser fingerprints, automate CAPTCHA
   challenges, rotate proxies to evade restrictions, or continue after an explicit
   denial. When access control is detected, report it and stop.

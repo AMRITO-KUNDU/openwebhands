@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"strings"
 	"sync"
 
 	"github.com/AMRITO-KUNDU/openwebhands/sdk"
@@ -285,52 +284,5 @@ func (s *Server) handleRun(ctx context.Context, req *mcpsdk.CallToolRequest) (*m
 
 // applyByID runs one action against a selector that a snapshot id resolved to.
 func applyByID(ctx context.Context, page *openwebhands.Page, selector string, a runAction) error {
-	loc := page.Locator(selector)
-	switch strings.ToLower(a.Op) {
-	case "click":
-		return loc.Click(ctx, nil)
-	case "fill":
-		return loc.Fill(ctx, a.Value, nil)
-	case "type":
-		return loc.Type(ctx, a.Value, nil)
-	case "press":
-		return loc.Press(ctx, a.Value, nil)
-	case "hover":
-		return loc.Hover(ctx, nil)
-	case "check":
-		return loc.Check(ctx, nil)
-	case "uncheck":
-		return loc.Uncheck(ctx, nil)
-	case "scroll_to":
-		return loc.ScrollTo(ctx, nil)
-	case "select":
-		// One option or several, and either spelling of the field: an agent that
-		// writes {"value": "Starter"} should not have to know about "values".
-		options := optionValues(a.Values)
-		if len(options) == 0 && a.Value != "" {
-			options = []string{a.Value}
-		}
-		if len(options) == 0 {
-			return fmt.Errorf("select: an option value is required (pass value, or values for several)")
-		}
-		return loc.SelectOption(ctx, options, nil)
-	}
-	return fmt.Errorf("run: unsupported op %q (click, fill, type, select, press, hover, check, uncheck, scroll_to)", a.Op)
-}
-
-// optionValues accepts the option as one string or a list, because both appear in
-// the wild and a caller should not have to know which.
-func optionValues(raw json.RawMessage) []string {
-	if len(raw) == 0 {
-		return nil
-	}
-	var one string
-	if err := json.Unmarshal(raw, &one); err == nil {
-		return []string{one}
-	}
-	var many []string
-	if err := json.Unmarshal(raw, &many); err == nil {
-		return many
-	}
-	return nil
+	return page.RunBoundAction(ctx, selector, openwebhands.BoundAction{Op: a.Op, Value: a.Value, Values: a.Values})
 }

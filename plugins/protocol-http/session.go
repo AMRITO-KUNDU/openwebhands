@@ -39,6 +39,7 @@ type session struct {
 	client    *openwebhands.Client
 	hydration map[string]hydration
 	delta     map[string]deltaBaseline
+	visual    map[string]screenshotBaseline
 	created   time.Time
 	lastUsed  time.Time
 }
@@ -54,7 +55,13 @@ func newSession(ctx context.Context, name string, options Options) (*session, er
 	if options.ProxyServer != "" {
 		launch.Proxy = &openwebhands.LocalProxyConfig{Server: options.ProxyServer}
 	}
-	browser, err := openwebhands.LaunchLocalBrowser(ctx, launch)
+	var browser *openwebhands.Browser
+	var err error
+	if options.CLIOnlyCDP != "" && options.CLIExtras {
+		browser, err = openwebhands.AttachLocalCDP(ctx, options.CLIOnlyCDP)
+	} else {
+		browser, err = openwebhands.LaunchLocalBrowserWithPlugins(ctx, launch, options.EnginePlugins)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("launch browser: %w", err)
 	}

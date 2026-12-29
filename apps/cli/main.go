@@ -54,7 +54,9 @@ func main() {
 			return
 		}
 		if err := runAgentCLI(args); err != nil {
-			printCLIError(err, wantsJSON(args))
+			if _, reported := err.(*batchReportedError); !reported {
+				printCLIError(err, wantsJSON(args))
+			}
 			os.Exit(1)
 		}
 		return
@@ -208,6 +210,8 @@ func printHelp() {
   openwebhands session [list|info] inspect local sessions
 
   More: dblclick, focus, type, hover, check, uncheck, select, scroll, back, forward, reload, eval, pdf, upload, download, drag, read.
+  Advanced: frame, set viewport|geo|offline|headers|media, mouse, keydown, keyup,
+  cookies, storage, state save|load, console, errors, network requests|route|unroute, highlight, connect, batch.
   Snapshot flags: -i, -c, -d N, -s CSS, --delta, --full.
   Tab commands: tab list|new|select|close. Wait: wait <ms> or wait --url <substring>.
   Global flags (before or after command): --session NAME, --headed, --config PATH, --json.

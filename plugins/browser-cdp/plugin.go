@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net"
+	"net/url"
 	"os"
 	"regexp"
 	"strings"
@@ -98,6 +99,7 @@ func (b *CDPBrowser) connect(ctx context.Context) error {
 			return fmt.Errorf("connecting to launched browser: %w", err)
 		}
 		b.client = client
+		b.cdpURL = url
 		return nil
 	}
 
@@ -118,12 +120,20 @@ func (b *CDPBrowser) connect(ctx context.Context) error {
 	// config.yaml and Dockerfile document — has to be resolved by asking the
 	// browser for its endpoint. Without this, the documented value cannot connect.
 	control := resolveControlURL(b.cdpURL)
+	if b.mode == "attach-local" {
+		initial, e := url.Parse(b.cdpURL)
+		resolved, e2 := url.Parse(control)
+		if e != nil || e2 != nil || initial.Host != resolved.Host || resolved.Scheme != "ws" || resolved.User != nil || resolved.RawQuery != "" || resolved.Hostname() != "127.0.0.1" {
+			return fmt.Errorf("explicit local CDP discovery did not return a trusted loopback WebSocket endpoint")
+		}
+	}
 
 	client, err := connectRodBrowser(ctx, control)
 	if err != nil {
 		return fmt.Errorf("failed to connect to CDP server at %s: %w", control, err)
 	}
 	b.client = client
+	b.cdpURL = control
 	return nil
 }
 

@@ -58,6 +58,10 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/screenshot", s.handleScreenshot)
 	mux.HandleFunc("GET /v1/pdf", s.handlePDF)
 	mux.HandleFunc("POST /v1/close", s.handleClose)
+	if s.opts.CLIExtras {
+		mux.HandleFunc("POST /_cli/advanced", s.handleAdvanced)
+		mux.HandleFunc("POST /_cli/screenshot-delta", s.handleVisualDelta)
+	}
 
 	return mux
 }
@@ -467,6 +471,16 @@ func (s *Server) handleSnapshot(w http.ResponseWriter, r *http.Request) {
 	}
 	url, _ := page.URL(ctx)
 	title, _ := page.Title(ctx)
+	if s.opts.CLIExtras {
+		if meta, e := page.AgentAdvanced(ctx, "frame-meta", nil, nil); e == nil {
+			if u, ok := meta["url"].(string); ok {
+				url = u
+			}
+			if v, ok := meta["title"].(string); ok {
+				title = v
+			}
+		}
+	}
 	out := map[string]any{"url": url, "title": title, "tree": formatted}
 	if isTrue(query.Get("delta")) {
 		optsKey := query
@@ -733,75 +747,7 @@ func (s *Server) handleRun(w http.ResponseWriter, r *http.Request) {
 
 // applyByID runs one action against the selector an id resolved to.
 func applyByID(ctx context.Context, page *openwebhands.Page, selector string, action runAction) error {
-	locator := page.Locator(selector)
-	switch strings.ToLower(action.Op) {
-	case "click", "dblclick":
-		button := action.Button
-		if button == "" {
-			button = "left"
-		}
-		count := 1
-		if action.Op == "dblclick" {
-			count = 2
-		}
-		return locator.AgentClick(ctx, button, count)
-	case "focus":
-		return locator.AgentFocus(ctx)
-	case "upload":
-		return locator.AgentUpload(ctx, optionValues(action.Values))
-	case "fill":
-		return locator.AgentEdit(ctx, action.Value, true)
-	case "type":
-		return locator.AgentEdit(ctx, action.Value, false)
-	case "press":
-		return locator.AgentPress(ctx, action.Value)
-	case "hover":
-		return locator.Hover(ctx, nil)
-	case "check":
-		return locator.AgentCheck(ctx, true)
-	case "uncheck":
-		return locator.AgentCheck(ctx, false)
-	case "scroll_to":
-		return locator.ScrollTo(ctx, nil)
-	case "select":
-		options := optionValues(action.Values)
-		if len(options) == 0 && action.Value != "" {
-			options = []string{action.Value}
-		}
-		if len(options) == 0 {
-			return fmt.Errorf("%w: select needs an option value", errBadRequest)
-		}
-		switch action.By {
-		case "value", "label":
-			return locator.AgentSelect(ctx, options, action.By)
-		case "auto":
-			err := locator.AgentSelect(ctx, options, "value")
-			if err != nil && strings.Contains(err.Error(), "option not found") {
-				return locator.AgentSelect(ctx, options, "label")
-			}
-			return err
-		default:
-			return locator.SelectOption(ctx, options, nil)
-		}
-	}
-	return fmt.Errorf("%w: unsupported op %q (click, fill, type, select, press, hover, check, uncheck, scroll_to)", errBadRequest, action.Op)
-}
-
-// optionValues accepts the option as one string or a list, because both appear in
-// the wild and a caller should not have to know which.
-func optionValues(raw json.RawMessage) []string {
-	if len(raw) == 0 {
-		return nil
-	}
-	var one string
-	if err := json.Unmarshal(raw, &one); err == nil {
-		return []string{one}
-	}
-	var many []string
-	if err := json.Unmarshal(raw, &many); err == nil {
-		return many
-	}
-	return nil
+	return page.RunBoundAction(ctx, selector, openwebhands.BoundAction{Op: action.Op, Value: action.Value, By: action.By, Button: action.Button, Values: action.Values})
 }
 
 // ---- extraction ------------------------------------------------------------

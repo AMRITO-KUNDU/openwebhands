@@ -63,6 +63,11 @@ type Options struct {
 	// (click, fill, select, press, ...) are always allowed; this is the switch for
 	// the one capability that can do more than the page offers.
 	AllowCode bool
+	// CLIExtras enables native local CLI-only commands behind the CLI bearer guard.
+	CLIExtras bool
+	// CLIOnlyCDP is an explicitly supplied local endpoint; never accepted from HTTP requests.
+	CLIOnlyCDP    string
+	EnginePlugins openwebhands.EnginePlugins
 	// Logf receives one line per lifecycle event. Empty writes to stderr via log.
 	Logf func(string, ...any)
 }

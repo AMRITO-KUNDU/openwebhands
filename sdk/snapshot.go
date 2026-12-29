@@ -95,24 +95,8 @@ func (p *Page) AgentSnapshotScoped(ctx context.Context, options *PageSnapshotOpt
 		ctx, cancel = context.WithTimeout(ctx, time.Duration(*options.Timeout)*time.Millisecond)
 		defer cancel()
 	}
-	provider, ok := p.tab.(contracts.AgentSnapshotter)
-	if !ok {
-		return nil, fmt.Errorf("driver does not support safe agent snapshots")
-	}
 	full := options != nil && options.Full != nil && *options.Full
-	var snap contracts.Snapshot
-	var err error
-	if strings.TrimSpace(selector) != "" {
-		scoped, ok := p.tab.(interface {
-			AgentSnapshotScoped(context.Context, bool, string) (contracts.Snapshot, error)
-		})
-		if !ok {
-			return nil, fmt.Errorf("driver does not support CSS scoped snapshots")
-		}
-		snap, err = scoped.AgentSnapshotScoped(ctx, full, selector)
-	} else {
-		snap, err = provider.AgentSnapshot(ctx, full)
-	}
+	snap, err := p.browser.snapshot.AgentView(ctx, p.tab, full, selector)
 	if err != nil {
 		return nil, err
 	}

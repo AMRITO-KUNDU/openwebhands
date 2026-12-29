@@ -4,8 +4,10 @@ go 1.25.5
 
 require (
 	github.com/AMRITO-KUNDU/openwebhands/contracts v0.0.0
+	github.com/AMRITO-KUNDU/openwebhands/plugins/actions-native v0.0.0
 	github.com/AMRITO-KUNDU/openwebhands/plugins/browser-cdp v0.0.0
 	github.com/AMRITO-KUNDU/openwebhands/plugins/mapper-dom v0.0.0
+	github.com/AMRITO-KUNDU/openwebhands/plugins/visual v0.0.0
 )
 
 require (
@@ -20,8 +22,10 @@ require (
 
 replace github.com/AMRITO-KUNDU/openwebhands/contracts => ../contracts
 
-
-
 replace github.com/AMRITO-KUNDU/openwebhands/plugins/browser-cdp => ../plugins/browser-cdp
 
 replace github.com/AMRITO-KUNDU/openwebhands/plugins/mapper-dom => ../plugins/mapper-dom
+
+replace github.com/AMRITO-KUNDU/openwebhands/plugins/visual => ../plugins/visual
+
+replace github.com/AMRITO-KUNDU/openwebhands/plugins/actions-native => ../plugins/actions-native

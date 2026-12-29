@@ -1,4 +1,6 @@
-# What an agent gets, exactly
+# Historical walkthrough (v0.42.0)
+
+This is a recorded historical run, not the current CLI or snapshot format. For the current interface see [CLI](docs/cli.md) and [architecture](docs/architecture.md).
 
 Every call below was made against a real Chrome, on the page in
 `fixtures/agent-walkthrough.html`, and the outputs are copied from that run. If you

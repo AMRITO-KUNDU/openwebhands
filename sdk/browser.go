@@ -9,7 +9,6 @@ import (
 
 	"github.com/AMRITO-KUNDU/openwebhands/contracts"
 	cdp "github.com/AMRITO-KUNDU/openwebhands/plugins/browser-cdp"
-	dommapper "github.com/AMRITO-KUNDU/openwebhands/plugins/mapper-dom"
 )
 
 // Browser is one Chrome or Chromium process, and the pages in it.
@@ -17,8 +16,11 @@ import (
 // It is created by LaunchLocalBrowser and handed to Create, which is Client's
 // split: the browser is a browser, and the client that acts on it is separate.
 type Browser struct {
-	inner    contracts.Browser
-	snapshot contracts.Snapshotter
+	inner            contracts.Browser
+	snapshot         contracts.PerceptionPlugin
+	actions          ActionPlugin
+	visual           contracts.VisualPlugin
+	commandOverrides []contracts.CommandPlugin
 
 	mu     sync.Mutex
 	pages  map[string]*Page
@@ -29,6 +31,13 @@ type Browser struct {
 
 // LaunchLocalBrowser starts a local Chrome or Chromium and opens one page.
 func LaunchLocalBrowser(ctx context.Context, options *LocalBrowserLaunchOptions) (*Browser, error) {
+	return LaunchLocalBrowserWithPlugins(ctx, options, EnginePlugins{})
+}
+
+// LaunchLocalBrowserWithPlugins is the same engine constructor, with explicit
+// browser, perception, action or capability replacements.
+func LaunchLocalBrowserWithPlugins(ctx context.Context, options *LocalBrowserLaunchOptions, plugins EnginePlugins) (*Browser, error) {
+	plugins = completeEnginePlugins(plugins)
 	opts := LocalBrowserLaunchOptions{}
 	if options != nil {
 		opts = *options
@@ -56,7 +65,10 @@ func LaunchLocalBrowser(ctx context.Context, options *LocalBrowserLaunchOptions)
 		proxy = opts.Proxy.Server
 	}
 
-	inner := cdp.NewCDPBrowser("")
+	inner := plugins.NewBrowser()
+	if inner == nil {
+		return nil, fmt.Errorf("browser plugin returned nil")
+	}
 	if err := inner.Launch(ctx, contracts.LaunchConfig{
 		Headless:    opts.Headless,
 		UserDataDir: opts.UserDataDir,
@@ -68,10 +80,10 @@ func LaunchLocalBrowser(ctx context.Context, options *LocalBrowserLaunchOptions)
 		return nil, fmt.Errorf("launch browser: %w", err)
 	}
 
-	b := &Browser{
-		inner:    inner,
-		snapshot: dommapper.New(),
-		pages:    map[string]*Page{},
+	b, err := newEngine(inner, plugins)
+	if err != nil {
+		_ = inner.Close(ctx)
+		return nil, err
 	}
 
 	if _, err := b.newPage(ctx); err != nil {
@@ -193,4 +205,25 @@ func (b *Browser) activePage(ctx context.Context) (*Page, error) {
 		return b.newPage(ctx)
 	}
 	return pages[0], nil
+}
+
+// AttachLocalCDP connects to an explicitly supplied trusted Chromium endpoint.
+// The attached browser remains running after Close. No existing page is opened
+// or navigated as part of attachment.
+func AttachLocalCDP(ctx context.Context, endpoint string) (*Browser, error) {
+	inner := cdp.NewCDPBrowser(endpoint)
+	if err := inner.Launch(ctx, contracts.LaunchConfig{Mode: "attach-local"}); err != nil {
+		return nil, err
+	}
+	if err := inner.AttachExisting(ctx); err != nil {
+		return nil, err
+	}
+	b, err := newEngine(inner, EnginePlugins{})
+	if err != nil {
+		return nil, err
+	}
+	if _, err := b.pagesNow(ctx); err != nil {
+		return nil, err
+	}
+	return b, nil
 }

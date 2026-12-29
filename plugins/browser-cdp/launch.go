@@ -117,7 +117,7 @@ func resolveControlURL(raw string) string {
 	if err != nil {
 		return u
 	}
-	resp, err := (&http.Client{Timeout: 5 * time.Second}).Do(req)
+	resp, err := (&http.Client{Timeout: 5 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}).Do(req)
 	if err != nil {
 		return u
 	}
@@ -139,7 +139,7 @@ func connectRodBrowser(ctx context.Context, controlURL string) (*rod.Browser, er
 	}
 	// Supplying a client skips Rod's own connection step; clear its default URL
 	// so Connect initializes events without trying to open a second transport.
-	client := rod.New().ControlURL("").Client(&requestContextCDPClient{CDPClient: transport})
+	client := rod.New().NoDefaultDevice().ControlURL("").Client(&requestContextCDPClient{CDPClient: transport})
 	if err := client.Connect(); err != nil {
 		return nil, err
 	}

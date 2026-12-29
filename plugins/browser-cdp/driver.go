@@ -126,11 +126,17 @@ type CDPTab struct {
 	lastResponse *contracts.ResponseInfo
 
 	// Watchdog buffers: what the page did, captured by the event layer.
-	mu        sync.Mutex
-	console   []contracts.ConsoleMessage
-	network   []contracts.NetworkEvent
-	dialogs   []contracts.Dialog
-	maxEvents int
+	mu                                sync.Mutex
+	console                           []contracts.ConsoleMessage
+	errors                            []contracts.ConsoleMessage
+	agentMouseX, agentMouseY          float64
+	agentMouseButtons, agentModifiers int
+	agentBlockedURLs                  []string
+	agentFrameChain                   []proto.DOMBackendNodeID
+	agentFrameDocument                string
+	network                           []contracts.NetworkEvent
+	dialogs                           []contracts.Dialog
+	maxEvents                         int
 
 	popupMu            sync.Mutex
 	popupWatchDone     chan struct{}

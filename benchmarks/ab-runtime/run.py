@@ -79,6 +79,7 @@ with tempfile.TemporaryDirectory(prefix="ab-ci-") as tmp:
    boot=call(tool,"open",["open",LAB],timeout=45);launches[tool]=good(boot)
    if not good(boot):
     cases.append(dict(tool=tool,test="runtime startup",status="blocked",commands=[boot["id"]],detail=boot["stderr"]+boot["stdout"]));continue
+   call(tool,"normalize viewport",["set","viewport","1280","800"])
    viewport=call(tool,"viewport+UA",["eval","({w:innerWidth,h:innerHeight,dpr:devicePixelRatio,ua:navigator.userAgent})"])
    title=call(tool,"get title",["get","title"]);test(tool,"navigation",[boot,title],good(title) and result(title)=="Browser command lab")
    tree=call(tool,"snapshot",["snapshot"]); call(tool,"snapshot interactive",["snapshot","-i"])
@@ -128,20 +129,15 @@ with tempfile.TemporaryDirectory(prefix="ab-ci-") as tmp:
    verify(tool,"storage local clear",["storage","local","clear"],"localStorage.getItem('fixtureKey')",None)
    verify(tool,"cookies set",["cookies","set","fixtureCookie","fixtureValue","--url",LAB],"document.cookie.includes('fixtureCookie=fixtureValue')",True)
    verify(tool,"cookies clear",["cookies","clear"],"document.cookie.includes('fixtureCookie=fixtureValue')",False)
-   if tool=="AB":
-    r=call(tool,"tab new",["tab","new",SECOND]);chk=call(tool,"tab verify",["get","url"]);test(tool,"tab new",[r,chk],good(r) and good(chk) and result(chk)==SECOND)
-    call(tool,"tab list",["tab","list"])
-    r=call(tool,"tab select",["tab","0"]);chk=call(tool,"tab verify original",["get","url"]);test(tool,"tab select",[r,chk],good(r) and good(chk) and result(chk)==LAB)
-    r=call(tool,"tab close",["tab","close","1"]);test(tool,"tab close",[r],good(r))
-   else:
-    # Native OWH IDs need not match AB numeric indices; preserve raw list and
-    # select by the actual returned ID if parseable.
-    r=call(tool,"tab new",["tab","new",SECOND]);chk=call(tool,"tab verify",["get","url"]);test(tool,"tab new",[r,chk],good(r) and good(chk) and result(chk)==SECOND)
-    tl=call(tool,"tab list",["tab","list"]); ids=re.findall(r"(?m)^\s*\*?\s*\d+\s+(tab-\d+)",tl["stdout"])
-    if len(ids)>=2:
-     r=call(tool,"tab select",["tab","select",ids[0]]);chk=call(tool,"tab verify original",["get","url"]);test(tool,"tab select",[r,chk],good(r) and good(chk) and result(chk)==LAB)
-     r=call(tool,"tab close",["tab","close",ids[-1]]);test(tool,"tab close",[r],good(r))
-    else:cases.append(dict(tool=tool,test="tab ID parse",status="blocked",commands=[tl["id"]],detail="Native tab list was not parseable"))
+   r=call(tool,"tab new",["tab","new",SECOND]);chk=call(tool,"tab verify",["get","url"]);test(tool,"tab new",[r,chk],good(r) and good(chk) and result(chk)==SECOND)
+   tl=call(tool,"tab list",["tab","list"])
+   pattern=r"\[(t\d+)\]" if tool=="AB" else r"(?m)^\s*\*?\s*\d+\s+(tab-\d+)"
+   ids=re.findall(pattern,tl["stdout"])
+   if len(ids)>=2:
+    r=call(tool,"tab select",["tab",ids[0]] if tool=="AB" else ["tab","select",ids[0]])
+    chk=call(tool,"tab verify original",["get","url"]);test(tool,"tab select",[tl,r,chk],good(r) and good(chk) and result(chk)==LAB)
+    r=call(tool,"tab close",["tab","close",ids[-1]]);test(tool,"tab close",[r],good(r))
+   else:cases.append(dict(tool=tool,test="tab ID parse",status="blocked",commands=[tl["id"]],detail="Native tab list was not parseable"))
    call(tool,"reset fixture",["open",LAB])
    r=call(tool,"frame select",["frame","iframe"]);chk=call(tool,"frame title",["eval","document.title"]);test(tool,"frame select",[r,chk],good(r) and good(chk) and result(chk)=="Embedded fixture")
    r=call(tool,"frame main",["frame","main"]);chk=call(tool,"main title",["eval","document.title"]);test(tool,"frame main",[r,chk],good(r) and good(chk) and result(chk)=="Browser command lab")
@@ -152,6 +148,7 @@ with tempfile.TemporaryDirectory(prefix="ab-ci-") as tmp:
     s=f"cold{i}"
     op=call(tool,"cold open",["open",LAB],s,45)
     if good(op):
+     call(tool,"normalize warm viewport",["set","viewport","1280","800"],s)
      call(tool,"warm snapshot",["snapshot","-i"],s)
      call(tool,"warm eval",["eval","1+1"],s)
     call(tool,"cold close",["close"],s)
@@ -165,7 +162,7 @@ for tool in bins:
  for label in ["cold open","warm snapshot","warm eval"]:
   ms=[r["elapsed_ms"] for r in records if r["tool"]==tool and r["label"]==label and good(r)]
   timings[f"{tool} {label}"]={"samples_ms":ms,"median_ms":statistics.median(ms) if ms else None}
-summary={"cases":cases,"timings":timings,"note":"No model trials; CSS syntax compatibility distinct from ref-based tasks; blocked startup is not a product failure."}
+summary={"cases":cases,"timings":timings,"note":"No model trials. Cold open includes native launch defaults; warm fixtures set viewport 1280x800. Compare recorded actual viewport and UA. Tab identifiers are read from native output, not ordinal guesses. Blocked startup is not a product failure."}
 write("summary.json",summary)
 print("BENCHMARK_SUMMARY_JSON="+json.dumps(summary,ensure_ascii=False),flush=True)
 if a.require_pass and any(c["status"]!="pass" for c in cases):raise SystemExit(1)

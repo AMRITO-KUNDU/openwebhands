@@ -179,18 +179,6 @@ func TestDeleteUnknownSessionIs404(t *testing.T) {
 	}
 }
 
-func TestOptionValuesAcceptsOneOrMany(t *testing.T) {
-	if got := optionValues(json.RawMessage(`"Starter"`)); len(got) != 1 || got[0] != "Starter" {
-		t.Fatalf("one = %v", got)
-	}
-	if got := optionValues(json.RawMessage(`["A","B"]`)); len(got) != 2 {
-		t.Fatalf("many = %v", got)
-	}
-	if got := optionValues(nil); got != nil {
-		t.Fatalf("empty = %v", got)
-	}
-}
-
 func TestIsTrue(t *testing.T) {
 	for _, raw := range []string{"1", "true", "TRUE", "yes", "on"} {
 		if !isTrue(raw) {

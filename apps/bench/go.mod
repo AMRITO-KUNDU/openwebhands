@@ -13,3 +13,7 @@ replace github.com/AMRITO-KUNDU/openwebhands/contracts => ../../contracts
 replace github.com/AMRITO-KUNDU/openwebhands/plugins/browser-cdp => ../../plugins/browser-cdp
 
 replace github.com/AMRITO-KUNDU/openwebhands/plugins/mapper-dom => ../../plugins/mapper-dom
+
+replace github.com/AMRITO-KUNDU/openwebhands/plugins/visual => ../../plugins/visual
+
+replace github.com/AMRITO-KUNDU/openwebhands/plugins/actions-native => ../../plugins/actions-native

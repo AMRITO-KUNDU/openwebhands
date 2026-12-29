@@ -86,10 +86,34 @@ openwebhands --json get title
 JSON mode uses a stable success/data or error/code envelope. Refused
 operations have a nonzero exit code. Rendered reads on a provided URL use a temporary browser tab, not an
 HTTP Markdown-first fetch. Downloads are bounded and use the caller's explicit
-output path. Explicit frame selection and dialog management, CDP attach,
-browser/provider integrations, advanced input modifiers, recording, HAR,
-credential vault, plugins, and flow replay are not part of this core parity
-release. Existing MCP and SDK surfaces remain available.
+output path. A growing subset of advanced agent-browser commands is implemented below. JavaScript dialog management, remote browser/provider integrations, recording, HAR, credential vault, plugins, and flow replay are not yet implemented. This is not a claim of exact upstream parity. Existing MCP and SDK surfaces remain available.
+
+## Advanced native commands
+
+| Command | Purpose |
+| --- | --- |
+| `frame <selector|ref>` / `frame main` | Select one live iframe by identity; snapshot, find, get and eval operate there. A replaced frame is refused. |
+| `wait --fn <expression>` / `wait --load load|domcontentloaded` | Bounded waits; custom JS requires code mode |
+| `set viewport <w> <h>` / `set geo <lat> <lng>` | Native emulation on the active tab |
+| `set offline [on|off]` / `set headers <json>` | Configure network behavior on the active tab |
+| `set media dark|light [reduced-motion]` | Emulate display preferences |
+| `mouse move <x> <y>` / `mouse down|up [button]` / `mouse wheel <dy> [dx]` | Native coordinate input |
+| `keydown <key>` / `keyup <key>` | Hold and release a key |
+| `cookies get [name]` / `cookies clear` / `cookies set <name> <value>` | Browser cookies; set accepts --url, --domain, --path, --secure, --http-only, --same-site, --expires |
+| `storage local|session get [key]` / `set <key> <value>` / `remove <key>` / `clear` | Native storage for the selected origin |
+| `state save <path>` / `state load <path>` | Save cookies plus current origin localStorage in a private JSON file; open the saved origin before loading. No partitioned cookies or multi-origin restore. |
+| `console [--clear]` / `errors [--clear]` | Bounded native browser event logs |
+| `network requests [--clear] [--filter substring]` | Bounded request history |
+| `network route <pattern> --abort` / `network unroute [pattern]` | Native URL blocking on active tab only; response mocking is not supported yet |
+| `highlight <selector|ref>` | Highlight a bound element via Chrome Overlay |
+| `eval <javascript>` | Native page evaluation with promise resolution and errors, behind code policy |
+| `connect <port|local CDP URL>` / `--cdp <port> snapshot` | Explicit loopback attach; closing the CLI leaves the existing browser running |
+| `get cdp-url` | Get the local debugging endpoint; treat it like a credential |
+| `batch "command ..." ... [--bail] [--omit-command]` | Sequential CLI operations using the same daemon; no shell substitution |
+| `screenshot --if-changed [path]` / `--threshold 0..1` | Skip unchanged images using per-tab pixel history |
+| `plugin list` / `plugin show <name>` | Inspect the compiled engine providers |
+
+Cookie and state output can contain credentials. Treat state files as secrets. The browser is no longer forced to impersonate Rod's default desktop device; its actual installed UA is retained by default. Browser settings are per active tab and should not be mistaken for persistent browser-wide settings.
 
 ## Sessions and flags
 

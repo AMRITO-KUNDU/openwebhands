@@ -18,9 +18,10 @@ import (
 type boundTarget struct {
 	Document string
 	Backend  proto.DOMBackendNodeID
+	Frames   []proto.DOMBackendNodeID
 }
 
-func bindNode(page *rod.Page, backend proto.DOMBackendNodeID) (string, error) {
+func bindNode(page *rod.Page, backend proto.DOMBackendNodeID, frames []proto.DOMBackendNodeID) (string, error) {
 	doc, err := documentIdentity(page)
 	if err != nil {
 		return "", err
@@ -28,7 +29,7 @@ func bindNode(page *rod.Page, backend proto.DOMBackendNodeID) (string, error) {
 	if backend == 0 {
 		return "", fmt.Errorf("element has no DOM identity")
 	}
-	raw, err := json.Marshal(boundTarget{doc, backend})
+	raw, err := json.Marshal(boundTarget{doc, backend, frames})
 	if err != nil {
 		return "", err
 	}
@@ -44,7 +45,18 @@ func (t *CDPTab) resolveBoundTarget(ctx context.Context, identifier string) (*ro
 	if json.Unmarshal(raw, &b) != nil || b.Backend == 0 {
 		return nil, fmt.Errorf("invalid bound reference")
 	}
-	page := t.Page.Context(ctx)
+	page, err := t.agentPage(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if len(b.Frames) != len(t.agentFrameChain) {
+		return nil, fmt.Errorf("selector target is outside current frame")
+	}
+	for i, id := range b.Frames {
+		if id != t.agentFrameChain[i] {
+			return nil, fmt.Errorf("selector target is outside current frame")
+		}
+	}
 	doc, err := documentIdentity(page)
 	if err != nil || doc != b.Document {
 		return nil, fmt.Errorf("selector target is stale; resolve it again")
@@ -68,7 +80,10 @@ func (t *CDPTab) AgentBindTarget(ctx context.Context, kind, value, name string, 
 	if err := t.Ensure(ctx); err != nil {
 		return "", err
 	}
-	page := t.Page.Context(ctx)
+	page, e := t.agentPage(ctx)
+	if e != nil {
+		return "", e
+	}
 	if kind == "role" || kind == "label" || kind == "text" {
 		// Native accessible names, not first-match heuristics or fuzzy guesses.
 		tree, err := (proto.AccessibilityGetFullAXTree{FrameID: page.FrameID}).Call(page)
@@ -114,7 +129,7 @@ func (t *CDPTab) AgentBindTarget(ctx context.Context, kind, value, name string, 
 		if len(ids) != 1 {
 			return "", fmt.Errorf("selector is ambiguous: %d elements match; narrow it", len(ids))
 		}
-		return bindNode(page, ids[0])
+		return bindNode(page, ids[0], t.agentFrameChain)
 	}
 	var els rod.Elements
 	var err error
@@ -156,14 +171,18 @@ func (t *CDPTab) AgentBindTarget(ctx context.Context, kind, value, name string, 
 	if err != nil || node == nil {
 		return "", fmt.Errorf("could not bind selector to a DOM node")
 	}
-	return bindNode(page, node.BackendNodeID)
+	return bindNode(page, node.BackendNodeID, t.agentFrameChain)
 }
 
 func (t *CDPTab) AgentCount(ctx context.Context, selector string) (int, error) {
 	if err := t.Ensure(ctx); err != nil {
 		return 0, err
 	}
-	els, err := t.Page.Context(ctx).Elements(selector)
+	page, e := t.agentPage(ctx)
+	if e != nil {
+		return 0, e
+	}
+	els, err := page.Elements(selector)
 	if err != nil {
 		return 0, fmt.Errorf("invalid selector: %w", err)
 	}

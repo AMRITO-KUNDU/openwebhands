@@ -1,5 +1,5 @@
 name: Agent browser pinned benchmark
-# Manually dispatched, public standard Linux hosted runner only.
+# Public standard Linux hosted runner; runs on benchmark changes or manual dispatch.
 on:
   workflow_dispatch:
   push:

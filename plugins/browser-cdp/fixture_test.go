@@ -43,8 +43,11 @@ func fixtureServer(t *testing.T) *httptest.Server {
 // launchForTest starts a headless Chromium with a throwaway profile.
 func launchForTest(t *testing.T, ctx context.Context) *CDPBrowser {
 	t.Helper()
-	bin := ""
+	bin := os.Getenv("OPENWEBHANDS_EXECUTABLE_PATH")
 	for _, name := range []string{"chromium", "chromium-browser", "google-chrome", "chrome"} {
+		if bin != "" {
+			break
+		}
 		if p, err := exec.LookPath(name); err == nil {
 			bin = p
 			break
@@ -59,6 +62,7 @@ func launchForTest(t *testing.T, ctx context.Context) *CDPBrowser {
 		ExecPath:    bin,
 		Mode:        "launch",
 		UserDataDir: t.TempDir(),
+		ExtraArgs:   strings.Fields(os.Getenv("OPENWEBHANDS_ARGS")),
 	}); err != nil {
 		t.Skipf("cannot launch %s: %v", bin, err)
 	}

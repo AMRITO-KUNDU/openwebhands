@@ -286,7 +286,7 @@ func (s *Client) callContext(ctx context.Context, timeoutMS *float64) (context.C
 
 // perform runs one action and shapes the result the way Client does.
 func (s *Client) perform(ctx context.Context, page *Page, action Action) (*ActResult, error) {
-	msg, err := applyAction(ctx, page.tab, action)
+	msg, err := page.browser.actions.Run(ctx, page.tab, boundLocator{page.Locator(action.Selector)}, action)
 	if err != nil {
 		return nil, err
 	}

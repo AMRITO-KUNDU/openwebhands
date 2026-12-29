@@ -2,11 +2,14 @@ package main
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
+	"github.com/AMRITO-KUNDU/openwebhands/sdk"
 	"io"
+	"math"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -63,8 +66,8 @@ func displayRefs(tree string) string {
 }
 
 type cliFlags struct {
-	session, config string
-	headed, json    bool
+	session, config, cdpEndpoint string
+	headed, json                 bool
 }
 
 func parseGlobal(args []string) (cliFlags, []string, error) {
@@ -84,7 +87,7 @@ func parseGlobal(args []string) (cliFlags, []string, error) {
 		}
 		key, val, eq := strings.Cut(a, "=")
 		switch key {
-		case "--session", "--config":
+		case "--session", "--config", "--cdp":
 			if !eq {
 				if i+1 >= len(args) {
 					return f, nil, fmt.Errorf("%s requires a value", key)
@@ -94,6 +97,8 @@ func parseGlobal(args []string) (cliFlags, []string, error) {
 			}
 			if key == "--session" {
 				f.session = val
+			} else if key == "--cdp" {
+				f.cdpEndpoint = val
 			} else {
 				f.config = val
 			}
@@ -332,6 +337,36 @@ func runAgentCLI(args []string) error {
 		printHelp()
 		return nil
 	}
+	if command == "plugin" || command == "plugins" {
+		inventory := openwebhands.BuiltinPlugins()
+		if len(rest) == 0 || (len(rest) == 1 && rest[0] == "list") {
+			if flags.json {
+				printJSON(map[string]any{"success": true, "data": map[string]any{"plugins": inventory}})
+			} else {
+				for _, v := range inventory {
+					fmt.Println(v.Name + ": " + strings.Join(v.Provides, ", "))
+				}
+			}
+			return nil
+		}
+		if len(rest) == 2 && rest[0] == "show" {
+			for _, v := range inventory {
+				if v.Name == rest[1] {
+					if flags.json {
+						printJSON(map[string]any{"success": true, "data": v})
+					} else {
+						fmt.Println(v.Name + ": " + strings.Join(v.Provides, ", "))
+					}
+					return nil
+				}
+			}
+			return fmt.Errorf("plugin not found")
+		}
+		return fmt.Errorf("usage: plugin list | plugin show <name>; plugins are compiled, not downloaded at runtime")
+	}
+	if command == "batch" {
+		return runBatch(flags, rest)
+	}
 	if command == "session" {
 		if len(rest) == 0 {
 			if flags.json {
@@ -392,7 +427,16 @@ func runAgentCLI(args []string) error {
 	var body any
 	imagePath := ""
 	fileOutput := false
+	privateStatePath := ""
+	conditionalScreenshot := false
 	switch command {
+	case "connect":
+		rest = removeBoundary(rest)
+		if len(rest) != 1 || flags.cdpEndpoint != "" {
+			return fmt.Errorf("usage: connect <port|loopback CDP url>")
+		}
+		flags.cdpEndpoint = rest[0]
+		method, path = "GET", "/v1/page"
 	case "open":
 		rest = removeBoundary(rest)
 		if len(rest) > 1 {
@@ -563,14 +607,15 @@ func runAgentCLI(args []string) error {
 			if len(rest) != 1 {
 				return fmt.Errorf("usage: get title|url")
 			}
-			path = "/v1/page"
+			method, path, body = "POST", "/_cli/advanced", map[string]any{"group": "frame-meta"}
 			break
 		}
 		if command == "get" && prop == "cdp-url" {
 			if len(rest) != 1 {
 				return fmt.Errorf("usage: get cdp-url")
 			}
-			return fmt.Errorf("CDP URL exposure is not supported")
+			method, path, body = "POST", "/_cli/advanced", map[string]any{"group": "cdp-url"}
+			break
 		}
 		p := map[string]any{"property": prop}
 		if command == "get" && prop == "text" && len(rest) == 1 {
@@ -669,7 +714,7 @@ func runAgentCLI(args []string) error {
 			return fmt.Errorf("usage: tab list")
 		}
 	case "wait":
-		opts, pos, e := splitOwnOptions(rest, map[string]bool{"--url": true, "--text": true, "--timeout": true})
+		opts, pos, e := splitOwnOptions(rest, map[string]bool{"--url": true, "--text": true, "--timeout": true, "--fn": true, "--load": true})
 		if e != nil {
 			return e
 		}
@@ -679,6 +724,17 @@ func runAgentCLI(args []string) error {
 			if e != nil || timeout < 1 || timeout > 120000 {
 				return fmt.Errorf("invalid wait timeout")
 			}
+		}
+		if opts["--fn"] != "" || opts["--load"] != "" {
+			if len(pos) > 0 || opts["--url"] != "" || opts["--text"] != "" || (opts["--fn"] != "" && opts["--load"] != "") {
+				return fmt.Errorf("choose one wait condition")
+			}
+			group, value := "wait-fn", opts["--fn"]
+			if value == "" {
+				group, value = "wait-load", opts["--load"]
+			}
+			method, path, body = "POST", "/_cli/advanced", map[string]any{"group": group, "args": []string{value}, "options": opts}
+			break
 		}
 		p := map[string]any{"timeout_ms": timeout}
 		if v := opts["--url"]; v != "" {
@@ -712,6 +768,57 @@ func runAgentCLI(args []string) error {
 			return fmt.Errorf("usage: wait <ms|selector> | wait --url <pattern> | wait --text <text>")
 		}
 		method, path, body = "POST", "/v1/run", p
+	case "state":
+		rest = removeBoundary(rest)
+		if len(rest) != 2 || (rest[0] != "save" && rest[0] != "load") {
+			return fmt.Errorf("usage: state save|load <path>")
+		}
+		if rest[0] == "save" {
+			privateStatePath = rest[1]
+			method, path, body = "POST", "/_cli/advanced", map[string]any{"group": "state-save"}
+		} else {
+			f, e := os.Open(rest[1])
+			if e != nil {
+				return e
+			}
+			raw, e := io.ReadAll(io.LimitReader(f, (1<<20)+1))
+			f.Close()
+			if e != nil {
+				return e
+			}
+			if len(raw) > 1<<20 || !json.Valid(raw) {
+				return fmt.Errorf("invalid state file or exceeds 1 MiB")
+			}
+			method, path, body = "POST", "/_cli/advanced", map[string]any{"group": "state-load", "args": []string{string(raw)}}
+		}
+	case "set", "cookies", "storage", "console", "errors", "network", "mouse", "keydown", "keyup", "highlight", "frame":
+		known := map[string]bool{}
+		switch command {
+		case "cookies":
+			known = map[string]bool{"--url": true, "--domain": true, "--path": true, "--same-site": true, "--expires": true, "--secure": false, "--http-only": false}
+		case "console", "errors", "network":
+			known = map[string]bool{"--clear": false}
+			if command == "network" {
+				known["--filter"] = true
+				known["--abort"] = false
+			}
+		}
+		opts, pos, e := splitOwnOptions(rest, known)
+		if e != nil {
+			return e
+		}
+		p := map[string]any{"group": command, "args": pos, "options": opts}
+		if command == "highlight" || (command == "frame" && len(pos) == 1 && pos[0] != "main") {
+			if len(pos) != 1 {
+				return fmt.Errorf("usage: highlight <selector|ref>")
+			}
+			target, e := targetOperand(pos[0])
+			if e != nil {
+				return e
+			}
+			p["target"] = target
+		}
+		method, path, body = "POST", "/_cli/advanced", p
 	case "read":
 		if len(rest) > 1 {
 			return fmt.Errorf("usage: read [url]")
@@ -753,9 +860,9 @@ func runAgentCLI(args []string) error {
 		if len(rest) != 1 {
 			return fmt.Errorf("usage: eval <javascript-expression>")
 		}
-		method, path, body = "POST", "/v1/run", map[string]any{"code": "return (" + rest[0] + ");"}
+		method, path, body = "POST", "/_cli/advanced", map[string]any{"group": "eval", "args": rest}
 	case "screenshot", "pdf":
-		opts, pos, e := splitOwnOptions(rest, map[string]bool{"--full": false})
+		opts, pos, e := splitOwnOptions(rest, map[string]bool{"--full": false, "--if-changed": false, "--threshold": true})
 		if e != nil {
 			return e
 		}
@@ -769,7 +876,22 @@ func runAgentCLI(args []string) error {
 		if opts["--full"] != "" && command == "screenshot" {
 			path += "?full_page=true"
 		}
-		fileOutput = true
+		if opts["--if-changed"] != "" || opts["--threshold"] != "" {
+			if command != "screenshot" {
+				return fmt.Errorf("conditional capture applies to screenshots only")
+			}
+			threshold := 0.0
+			if raw := opts["--threshold"]; raw != "" {
+				threshold, e = strconv.ParseFloat(raw, 64)
+				if e != nil || math.IsNaN(threshold) || math.IsInf(threshold, 0) || threshold < 0 || threshold > 1 {
+					return fmt.Errorf("invalid screenshot threshold")
+				}
+			}
+			method, path, body = "POST", "/_cli/screenshot-delta", map[string]any{"full": opts["--full"] != "", "threshold": threshold}
+			conditionalScreenshot = true
+		} else {
+			fileOutput = true
+		}
 	case "upload":
 		rest = removeBoundary(rest)
 		if len(rest) < 2 {
@@ -789,6 +911,12 @@ func runAgentCLI(args []string) error {
 		method, path = "POST", "/_cli/close"
 	default:
 		return fmt.Errorf("unknown command %q; run openwebhands help", command)
+	}
+	if flags.cdpEndpoint != "" {
+		flags.cdpEndpoint, err = normalizeCDP(flags.cdpEndpoint)
+		if err != nil {
+			return err
+		}
 	}
 	dir, err := sessionDir(flags.session)
 	if err != nil {
@@ -812,14 +940,14 @@ func runAgentCLI(args []string) error {
 			}
 			return nil
 		}
-		if command != "open" && !(command == "read" && len(rest) == 1) {
+		if command != "open" && command != "connect" && flags.cdpEndpoint == "" && !(command == "read" && len(rest) == 1) {
 			return fmt.Errorf("no session is open; run openwebhands open <url>")
 		}
-		state, err = ensureDaemon(dir, flags.config, flags.headed)
+		state, err = ensureDaemon(dir, flags.config, flags.headed, flags.cdpEndpoint)
 		if err != nil {
 			return err
 		}
-	} else if (flags.headed || flags.config != "") && command == "open" {
+	} else if command == "connect" || flags.cdpEndpoint != "" || (flags.headed || flags.config != "") && command == "open" {
 		return fmt.Errorf("session already running; close it before changing launch settings")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 190*time.Second)
@@ -842,6 +970,54 @@ func runAgentCLI(args []string) error {
 			time.Sleep(100 * time.Millisecond)
 		}
 		return fmt.Errorf("shutdown requested but the session did not finish closing")
+	}
+	if privateStatePath != "" {
+		if err := writePrivateState(privateStatePath, data); err != nil {
+			return err
+		}
+		if flags.json {
+			respond(map[string]any{"path": privateStatePath})
+		} else {
+			fmt.Println(privateStatePath)
+		}
+		return nil
+	}
+	if conditionalScreenshot {
+		var result map[string]any
+		if e := json.Unmarshal(data, &result); e != nil {
+			return e
+		}
+		if result["changed"] == true {
+			encoded, ok := result["png"].(string)
+			if !ok {
+				return fmt.Errorf("missing conditional screenshot data")
+			}
+			raw, e := base64.StdEncoding.DecodeString(encoded)
+			if e != nil {
+				return e
+			}
+			if imagePath == "" {
+				f, e := os.CreateTemp(dir, "screenshot-*.png")
+				if e != nil {
+					return e
+				}
+				imagePath = f.Name()
+				f.Close()
+			}
+			if e = os.WriteFile(imagePath, raw, 0600); e != nil {
+				return e
+			}
+			result["path"] = imagePath
+		}
+		delete(result, "png")
+		if flags.json {
+			respond(result)
+		} else if result["changed"] == true {
+			fmt.Println(imagePath)
+		} else {
+			fmt.Println("Screenshot unchanged")
+		}
+		return nil
 	}
 	if fileOutput {
 		if imagePath == "" {
@@ -898,16 +1074,13 @@ func runAgentCLI(args []string) error {
 		}
 		return nil
 	}
-	if command == "eval" {
-		result["result"] = result["value"]
-		delete(result, "value")
-	}
+
 	if flags.json {
 		respond(result)
 		return nil
 	}
 	switch command {
-	case "open":
+	case "open", "connect":
 		fmt.Printf("%s\n%s\n", result["title"], result["url"])
 	case "get", "is":
 		value, ok := result[rest[0]]
@@ -919,6 +1092,22 @@ func runAgentCLI(args []string) error {
 		} else {
 			printJSON(value)
 		}
+	case "cookies", "storage", "console", "errors", "network":
+		if result["completed"] == float64(1) {
+			fmt.Println("OK")
+			return nil
+		}
+		for _, key := range []string{"cookies", "storage", "value", "messages", "errors", "requests"} {
+			if val, ok := result[key]; ok {
+				if v, ok := val.(string); ok {
+					fmt.Println(v)
+				} else {
+					printJSON(val)
+				}
+				return nil
+			}
+		}
+		return fmt.Errorf("unexpected advanced command response")
 	case "read":
 		fmt.Println(result["text"])
 	case "eval":
@@ -970,4 +1159,38 @@ func printJSON(value any) {
 		return
 	}
 	fmt.Println(string(data))
+}
+
+func writePrivateState(path string, data []byte) error {
+	dir := filepath.Dir(path)
+	file, e := os.CreateTemp(dir, ".owh-state-*")
+	if e != nil {
+		return e
+	}
+	name := file.Name()
+	defer os.Remove(name)
+	if _, e = file.Write(data); e != nil {
+		file.Close()
+		return e
+	}
+	if e = file.Close(); e != nil {
+		return e
+	}
+	return os.Rename(name, path)
+}
+
+// The single-binary CLI supports trusted local Chromium CDP only; arbitrary
+// remote providers need explicit authentication and a separate implementation.
+func normalizeCDP(value string) (string, error) {
+	if p, e := strconv.Atoi(value); e == nil {
+		if p < 1 || p > 65535 {
+			return "", fmt.Errorf("invalid CDP port")
+		}
+		return fmt.Sprintf("http://127.0.0.1:%d", p), nil
+	}
+	u, e := url.Parse(value)
+	if e != nil || u.User != nil || u.RawQuery != "" || u.Fragment != "" || (u.Scheme != "http" && u.Scheme != "ws") || u.Hostname() != "127.0.0.1" || u.Port() == "" {
+		return "", fmt.Errorf("CDP requires an explicit 127.0.0.1 HTTP or WebSocket endpoint")
+	}
+	return u.String(), nil
 }

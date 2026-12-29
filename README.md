@@ -43,7 +43,22 @@ go build -o openwebhands ./apps/cli
 ./openwebhands help
 ```
 
-[Command reference →](docs/cli.md) · [MCP setup →](docs/mcp.md)
+[Command reference →](docs/cli.md) · [MCP setup →](docs/mcp.md) · [Architecture →](docs/architecture.md)
+
+## One engine, replaceable plugins
+
+Browser, perception, actions, visual capture and command capability providers
+are composed through typed Go interfaces. The same engine serves CLI, HTTP,
+MCP and SDK; strict actions are implemented once. No plugin runtime, AI model,
+or language-specific driver is needed for the standard binary.
+
+```sh
+openwebhands plugin list
+```
+
+See [the plugin architecture](docs/architecture.md) for how to replace a provider
+in a custom build. See [the command benchmark](benchmarks/ab-runtime/README.md)
+for pinned, reproducible comparisons and measured limitations.
 
 ## AI that uses the browser like humans.
 

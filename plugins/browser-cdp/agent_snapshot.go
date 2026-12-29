@@ -161,7 +161,10 @@ func (t *CDPTab) AgentSnapshotScoped(ctx context.Context, full bool, selector st
 	if err := t.Ensure(ctx); err != nil {
 		return contracts.Snapshot{}, err
 	}
-	page := t.Page.Context(ctx)
+	page, e := t.agentPage(ctx)
+	if e != nil {
+		return contracts.Snapshot{}, e
+	}
 	doc, err := documentIdentity(page)
 	if err != nil {
 		return contracts.Snapshot{}, err
@@ -233,7 +236,7 @@ func (t *CDPTab) AgentSnapshotScoped(ctx context.Context, full bool, selector st
 			}
 			visited[n.NodeID] = true
 			role, name := axString(n.Role), axString(n.Name)
-			keep := (scope == nil || len(frames) > 0 || scope[n.BackendDOMNodeID]) && !hidden[n.BackendDOMNodeID] && !n.Ignored && keepRole(role, name)
+			keep := (scope == nil || len(frames) > len(t.agentFrameChain) || scope[n.BackendDOMNodeID]) && !hidden[n.BackendDOMNodeID] && !n.Ignored && keepRole(role, name)
 			if role == "StaticText" && (name == "" || strings.Contains(namedAncestor, name)) {
 				keep = false
 			}
@@ -324,7 +327,7 @@ func (t *CDPTab) AgentSnapshotScoped(ctx context.Context, full bool, selector st
 		}
 		return nil
 	}
-	if err := scan(page, doc, nil, 0); err != nil {
+	if err := scan(page, doc, append([]proto.DOMBackendNodeID(nil), t.agentFrameChain...), 0); err != nil {
 		return contracts.Snapshot{}, err
 	}
 	end, err = documentIdentity(page)
@@ -434,6 +437,17 @@ func (t *CDPTab) resolveAgentRefMode(ctx context.Context, identifier string, act
 	}
 	var r agentRef
 	if json.Unmarshal(data, &r) != nil || r.Backend == 0 {
+		return stale()
+	}
+	if len(r.Frames) < len(t.agentFrameChain) {
+		return stale()
+	}
+	for i, id := range t.agentFrameChain {
+		if r.Frames[i] != id {
+			return stale()
+		}
+	}
+	if _, e := t.agentPage(ctx); e != nil {
 		return stale()
 	}
 	page := t.Page.Context(ctx)

@@ -153,7 +153,7 @@ func existingDaemon(dir string) (daemonState, bool, error) {
 
 // O_EXCL serializes simultaneous cold starts. A stale lock is reported rather
 // than deleting it while another process could still be creating a browser.
-func ensureDaemon(dir string, config string, headed bool) (daemonState, error) {
+func ensureDaemon(dir string, config string, headed bool, cdpEndpoint string) (daemonState, error) {
 	if state, ok, err := existingDaemon(dir); err != nil {
 		return state, err
 	} else if ok {
@@ -196,6 +196,7 @@ func ensureDaemon(dir string, config string, headed bool) (daemonState, error) {
 		args = append(args, "headed")
 	}
 	cmd := exec.Command(executable, args...)
+	cmd.Env = append(os.Environ(), "OWH_PRIVATE_CLI_CDP="+cdpEndpoint)
 	detachCommand(cmd)
 	logFile, err := os.OpenFile(filepath.Join(dir, "daemon.log"), os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0600)
 	if err != nil {
@@ -246,7 +247,7 @@ func serveAgentDaemon(args []string) error {
 		return err
 	}
 	state := daemonState{Addr: listener.Addr().String(), Token: hex.EncodeToString(raw), Protocol: daemonProtocol}
-	api := httpapi.New(httpapi.Options{Headless: cfg.Headless, UserDataDir: cfg.UserDataDir, ExecutablePath: cfg.ExecutablePath, Args: cfg.Args, AllowCode: cfg.AllowCode, ProxyServer: cfg.ProxyServer, DOMSettleTimeoutMS: cfg.DOMSettleTimeoutMS})
+	api := httpapi.New(httpapi.Options{CLIExtras: true, CLIOnlyCDP: os.Getenv("OWH_PRIVATE_CLI_CDP"), Headless: cfg.Headless, UserDataDir: cfg.UserDataDir, ExecutablePath: cfg.ExecutablePath, Args: cfg.Args, AllowCode: cfg.AllowCode, ProxyServer: cfg.ProxyServer, DOMSettleTimeoutMS: cfg.DOMSettleTimeoutMS})
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 	mux := http.NewServeMux()

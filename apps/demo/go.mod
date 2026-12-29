@@ -26,3 +26,7 @@ replace github.com/AMRITO-KUNDU/openwebhands/plugins/browser-cdp => ../../plugin
 replace github.com/AMRITO-KUNDU/openwebhands/plugins/mapper-dom => ../../plugins/mapper-dom
 
 replace github.com/AMRITO-KUNDU/openwebhands/sdk => ../../sdk
+
+replace github.com/AMRITO-KUNDU/openwebhands/plugins/visual => ../../plugins/visual
+
+replace github.com/AMRITO-KUNDU/openwebhands/plugins/actions-native => ../../plugins/actions-native

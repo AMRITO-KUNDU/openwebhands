@@ -122,6 +122,8 @@ func (t *CDPTab) Ensure(ctx context.Context) error {
 
 // Navigate navigates to the given URL.
 func (t *CDPTab) Navigate(ctx context.Context, url string) error {
+	t.agentFrameChain = nil
+	t.agentFrameDocument = ""
 	t.navURL = url
 	if err := t.Ensure(ctx); err != nil {
 		return err
@@ -223,6 +225,8 @@ func (t *CDPTab) Title(ctx context.Context) (string, error) {
 
 // Back navigates to the previous page in history.
 func (t *CDPTab) Back(ctx context.Context) error {
+	t.agentFrameChain = nil
+	t.agentFrameDocument = ""
 	if err := t.Ensure(ctx); err != nil {
 		return err
 	}
@@ -231,6 +235,8 @@ func (t *CDPTab) Back(ctx context.Context) error {
 
 // Forward navigates to the next page in history.
 func (t *CDPTab) Forward(ctx context.Context) error {
+	t.agentFrameChain = nil
+	t.agentFrameDocument = ""
 	if err := t.Ensure(ctx); err != nil {
 		return err
 	}
@@ -239,6 +245,8 @@ func (t *CDPTab) Forward(ctx context.Context) error {
 
 // Reload reloads the current page.
 func (t *CDPTab) Reload(ctx context.Context) error {
+	t.agentFrameChain = nil
+	t.agentFrameDocument = ""
 	if err := t.Ensure(ctx); err != nil {
 		return err
 	}

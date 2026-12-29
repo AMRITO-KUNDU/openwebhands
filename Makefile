@@ -1,6 +1,6 @@
 # Makefile for openwebhands
 #
-# The workspace root is a go.work over eight modules, so anything that has to
+# The workspace root is a go.work over the registered modules, so anything that has to
 # touch every package loops over the module list rather than using ./...
 
 VERSION := 0.43.0
@@ -58,6 +58,7 @@ smoke: build
 	python3 scripts/mcp-smoke.py ./$(BINARY)
 	python3 scripts/agent-ref-smoke.py ./$(BINARY)
 	python3 scripts/cli-smoke.py ./$(BINARY)
+	python3 scripts/advanced-cli-smoke.py ./$(BINARY)
 
 vet:
 	@for m in $(MODULES); do (cd $$m && go vet ./...) || exit 1; done

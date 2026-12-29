@@ -46,6 +46,7 @@ func (t *CDPTab) ClearEvents() {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.console = nil
+	t.errors = nil
 	t.network = nil
 	t.dialogs = nil
 }
@@ -73,6 +74,19 @@ func (t *CDPTab) startWatchers() {
 			t.recordConsole(message.Level, message.Text)
 			t.fanOutConsole(message)
 		},
+		func(e *proto.RuntimeExceptionThrown) {
+			text := e.ExceptionDetails.Text
+			if e.ExceptionDetails.Exception != nil {
+				if e.ExceptionDetails.Exception.Description != "" {
+					text = e.ExceptionDetails.Exception.Description
+				} else if v := remoteObjectText(e.ExceptionDetails.Exception); v != "" {
+					text = v
+				}
+			}
+			t.mu.Lock()
+			t.errors = appendCappedConsole(t.errors, contracts.ConsoleMessage{Level: "error", Text: capEventText(text), Time: time.Now()}, t.maxEvents)
+			t.mu.Unlock()
+		},
 		func(e *proto.NetworkRequestWillBeSent) {
 			if e.Request != nil {
 				t.recordNetwork(e.Request.Method, e.Request.URL)
@@ -98,7 +112,7 @@ func (t *CDPTab) startWatchers() {
 func (t *CDPTab) recordConsole(level, text string) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	t.console = appendCappedConsole(t.console, contracts.ConsoleMessage{Level: level, Text: text, Time: time.Now()}, t.maxEvents)
+	t.console = appendCappedConsole(t.console, contracts.ConsoleMessage{Level: level, Text: capEventText(text), Time: time.Now()}, t.maxEvents)
 }
 
 func (t *CDPTab) recordNetwork(method, url string) {
@@ -292,4 +306,12 @@ func (t *CDPTab) WaitResponseDone(ctx context.Context, requestID string, timeout
 		}
 	}
 	return nil
+}
+
+func capEventText(v string) string {
+	const max = 16 << 10
+	if len(v) > max {
+		return strings.ToValidUTF8(v[:max], "") + " [truncated]"
+	}
+	return v
 }

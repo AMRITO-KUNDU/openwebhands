@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"os/exec"
 	"strconv"
 	"strings"
@@ -32,6 +33,9 @@ func ptr[T any](v T) *T { return &v }
 
 func findBrowser(t *testing.T) string {
 	t.Helper()
+	if bin := os.Getenv("OPENWEBHANDS_EXECUTABLE_PATH"); bin != "" {
+		return bin
+	}
 	for _, name := range []string{"google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "chrome"} {
 		if p, err := exec.LookPath(name); err == nil {
 			return p

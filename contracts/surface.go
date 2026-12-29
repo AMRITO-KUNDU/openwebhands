@@ -122,3 +122,11 @@ type Runner interface {
 type AgentSnapshotter interface {
 	AgentSnapshot(context.Context, bool) (Snapshot, error)
 }
+
+// PerceptionPlugin is the replaceable snapshot provider. The structured SDK
+// output and the live agent tree have different wire contracts, but transports
+// never choose their own implementation.
+type PerceptionPlugin interface {
+	Snapshotter
+	AgentView(context.Context, Tab, bool, string) (Snapshot, error)
+}

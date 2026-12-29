@@ -16,9 +16,12 @@ type Page struct {
 	browser *Browser
 	tab     contracts.Tab
 
-	mu        sync.RWMutex
-	lastTitle string
-	lastURL   string
+	mu          sync.RWMutex
+	lastTitle   string
+	lastURL     string
+	commandOnce sync.Once
+	commands    *contracts.CommandRegistry
+	commandErr  error
 }
 
 // PageID is the tab's identifier.
@@ -191,7 +194,7 @@ func (p *Page) Evaluate(ctx context.Context, expression string) (json.RawMessage
 // Screenshot captures the page as PNG.
 func (p *Page) Screenshot(ctx context.Context, options *ScreenshotOptions) ([]byte, error) {
 	full := options != nil && options.FullPage != nil && *options.FullPage
-	return p.tab.Screenshot(ctx, full)
+	return p.browser.visual.Capture(ctx, p.tab, full)
 }
 
 // WaitForSelector blocks until the selector resolves.
@@ -443,4 +446,8 @@ func (p *Page) EvaluateJSON(ctx context.Context, expression string, destination 
 		return fmt.Errorf("evaluate: decode result: %w", err)
 	}
 	return nil
+}
+
+func (p *Page) CompareScreenshots(a, b []byte) (float64, error) {
+	return p.browser.visual.Compare(a, b)
 }
