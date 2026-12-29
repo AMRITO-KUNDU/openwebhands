@@ -8,7 +8,23 @@ description: Drive a real browser when the answer is on a page that needs JavaSc
 You have three tools: `snapshot`, `run`, `screenshot`. One persistent browser, on
 this machine, signed into whatever this machine is signed into.
 
-## The loop
+## Shell workflow
+
+When a shell is available, use the direct CLI on current main:
+
+```sh
+openwebhands open https://example.com
+openwebhands snapshot -i
+openwebhands click @e1-2  # copy the actual ref
+openwebhands snapshot
+```
+
+Use `fill <ref> <text>`, `press <key>`, `get text`, `tab list`, and
+`screenshot <path.png>` when needed. Keep the same named session for related
+commands; `openwebhands close` ends it. Use a plain snapshot when context is
+missing and re-snapshot after page changes.
+
+## MCP loop
 
 1. **Open.** `run {"op":"goto","url":"https://example.com"}`.
 2. **Look.** `snapshot`. It prints the page as a tree, a compact accessibility tree:

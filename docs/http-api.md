@@ -170,3 +170,16 @@ openwebhands serve --addr 0.0.0.0:7373     # warned, and you meant it
 Put it behind a reverse proxy with authentication if it must be reachable. There
 is no auth of its own — that is the point of a local tool, and the reason it stays
 local.
+
+
+### Browser navigation, tabs and metadata
+
+`GET /v1/page` returns the active page URL and title without taking a snapshot.
+`GET /v1/tabs` lists stable page IDs and the active page. `POST /v1/tabs` accepts
+`{"op":"new","url":"https://example.com"}`, `{"op":"select","id":"tab-1"}`,
+or `{"op":"close","id":"tab-1"}`. Read actual IDs from the list.
+
+Page-level `POST /v1/run` accepts `{"op":"press","value":"Enter"}`,
+`{"op":"scroll","dx":0,"dy":500}`, `{"op":"back"}`, `{"op":"forward"}`,
+`{"op":"reload"}`, and `{"op":"wait-url","value":"example.com"}` without a
+snapshot or script. The usual per-reference operations still work unchanged.

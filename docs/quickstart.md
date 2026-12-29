@@ -27,7 +27,21 @@ openwebhands version
 openwebhands doctor
 ```
 
-## 2. Pick one of three ways in
+## 2. Pick one of four ways in
+
+### CLI, for shell-based agents
+
+The new CLI is available on main (build from source until its next release).
+It starts a private persistent browser automatically.
+
+```sh
+openwebhands open https://example.com
+openwebhands snapshot -i
+openwebhands click @e1-2  # use the actual ref in the tree
+openwebhands close
+```
+
+See the [complete CLI reference](cli.md) for isolated sessions, tabs, and JSON output.
 
 ### A. HTTP, from any language
 

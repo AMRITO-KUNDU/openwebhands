@@ -26,6 +26,11 @@ func main() {
 	args := os.Args[1:]
 	if len(args) > 0 {
 		switch args[0] {
+		case "_cli-daemon":
+			if err := serveAgentDaemon(args[1:]); err != nil {
+				log.Fatal(err)
+			}
+			return
 		case "mcp":
 			runMCP(args[1:])
 			return
@@ -48,9 +53,11 @@ func main() {
 			printHelp()
 			return
 		}
-		fmt.Fprintf(os.Stderr, "unknown command %q\n", args[0])
-		printHelp()
-		os.Exit(2)
+		if err := runAgentCLI(args); err != nil {
+			fmt.Fprintln(os.Stderr, "error:", err)
+			os.Exit(1)
+		}
+		return
 	}
 	runMCP(nil)
 }
@@ -164,12 +171,14 @@ func runServe(args []string) {
 	defer stop()
 
 	server := httpapi.New(httpapi.Options{
-		Addr:           *addr,
-		Headless:       cfg.Headless && !*headed,
-		UserDataDir:    cfg.UserDataDir,
-		ExecutablePath: cfg.ExecutablePath,
-		Args:           cfg.Args,
-		AllowCode:      cfg.AllowCode && *allowCode,
+		Addr:               *addr,
+		Headless:           cfg.Headless && !*headed,
+		UserDataDir:        cfg.UserDataDir,
+		ExecutablePath:     cfg.ExecutablePath,
+		Args:               cfg.Args,
+		ProxyServer:        cfg.ProxyServer,
+		DOMSettleTimeoutMS: cfg.DOMSettleTimeoutMS,
+		AllowCode:          cfg.AllowCode && *allowCode,
 	})
 
 	fmt.Fprintf(os.Stderr, "%s %s — http on http://%s\n", contracts.ProductName, openwebhands.Version, *addr)
@@ -193,6 +202,19 @@ func port(addr string) string {
 
 func printHelp() {
 	fmt.Print(contracts.ProductName + ` — a browser for agents
+
+  openwebhands open <url>         open a page (starts a private browser session)
+  openwebhands snapshot [-i]      read accessible controls and their refs
+  openwebhands click <ref>        click a control, e.g. @e1-2
+  openwebhands fill <ref> <text>  fill a control
+  openwebhands press <key>        send a key to the focused element
+  openwebhands get text|title|url read the active page
+  openwebhands screenshot <path> capture a PNG
+  openwebhands close             close the persistent browser session
+
+  More: type, hover, check, uncheck, select, scroll, back, forward, reload, eval.
+  Tab commands: tab list|new|select|close. Wait: wait <ms> or wait --url <substring>.
+  Global flags (before command): --session NAME, --headed, --config PATH, --json.
 
   openwebhands serve              serve HTTP on 127.0.0.1:7373 (what any language calls)
   openwebhands mcp                serve MCP over stdio (what an agent runs)

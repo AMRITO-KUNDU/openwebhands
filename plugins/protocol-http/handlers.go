@@ -44,6 +44,9 @@ func (s *Server) Handler() http.Handler {
 
 	mux.HandleFunc("POST /v1/goto", s.handleGoto)
 	mux.HandleFunc("GET /v1/snapshot", s.handleSnapshot)
+	mux.HandleFunc("GET /v1/page", s.handlePage)
+	mux.HandleFunc("GET /v1/tabs", s.handleTabs)
+	mux.HandleFunc("POST /v1/tabs", s.handleTabs)
 	mux.HandleFunc("POST /v1/run", s.handleRun)
 	mux.HandleFunc("POST /v1/extract", s.handleExtract)
 	mux.HandleFunc("POST /v1/evaluate", s.handleEvaluate)
@@ -285,6 +288,129 @@ func (s *Server) handleGoto(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
+// Tab commands use stable page IDs, not positions that can move when a tab closes.
+func (s *Server) handleTabs(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Op  string `json:"op"`
+		ID  string `json:"id"`
+		URL string `json:"url"`
+	}
+	if r.Method == "POST" {
+		if err := decode(r, &body); err != nil {
+			writeError(w, err)
+			return
+		}
+	}
+	current, err := s.sessionFor(r, "")
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	current.mu.Lock()
+	defer current.mu.Unlock()
+	ctx, cancel := withTimeout(r, 90*time.Second)
+	defer cancel()
+	browserContext, err := current.browser.Context()
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if body.Op == "new" {
+		page, err := browserContext.NewPage(ctx)
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		if body.URL != "" {
+			if _, err := page.Goto(ctx, body.URL, nil); err != nil {
+				writeError(w, err)
+				return
+			}
+		}
+	}
+	pages, err := browserContext.Pages(ctx)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	active, err := browserContext.ActivePage(ctx)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if body.Op == "select" || body.Op == "close" {
+		var target *openwebhands.Page
+		for _, p := range pages {
+			if p.PageID() == body.ID || (body.ID == "" && body.Op == "close" && p.PageID() == active.PageID()) {
+				target = p
+				break
+			}
+		}
+		if target == nil {
+			writeError(w, fmt.Errorf("%w: tab not found", errNotFound))
+			return
+		}
+		if body.Op == "select" {
+			err = browserContext.SetActivePage(ctx, target)
+		} else {
+			err = target.Close(ctx)
+			delete(current.hydration, target.PageID())
+		}
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		pages, err = browserContext.Pages(ctx)
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		active, err = browserContext.ActivePage(ctx)
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+	} else if body.Op != "" && body.Op != "new" {
+		writeError(w, fmt.Errorf("%w: unknown tab operation", errBadRequest))
+		return
+	}
+	tabs := make([]map[string]any, 0, len(pages))
+	for _, p := range pages {
+		u, _ := p.URL(ctx)
+		title, _ := p.Title(ctx)
+		tabs = append(tabs, map[string]any{"id": p.PageID(), "url": u, "title": title, "active": p.PageID() == active.PageID()})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"tabs": tabs})
+}
+
+func (s *Server) handlePage(w http.ResponseWriter, r *http.Request) {
+	current, err := s.sessionFor(r, "")
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	current.mu.Lock()
+	defer current.mu.Unlock()
+	ctx, cancel := withTimeout(r, 30*time.Second)
+	defer cancel()
+	page, err := current.page(ctx)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	url, err := page.URL(ctx)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	title, err := page.Title(ctx)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"url": url, "title": title})
+}
+
 func (s *Server) handleSnapshot(w http.ResponseWriter, r *http.Request) {
 	current, err := s.sessionFor(r, "")
 	if err != nil {
@@ -428,6 +554,9 @@ func (s *Server) handleRun(w http.ResponseWriter, r *http.Request) {
 		Op          string      `json:"op"`
 		ID          string      `json:"id"`
 		Value       string      `json:"value"`
+		DX          float64     `json:"dx"`
+		DY          float64     `json:"dy"`
+		TimeoutMS   int         `json:"timeout_ms"`
 		Actions     []runAction `json:"actions"`
 		Code        string      `json:"code"`
 	}
@@ -484,6 +613,55 @@ func (s *Server) handleRun(w http.ResponseWriter, r *http.Request) {
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"value": result.Value, "logs": result.Logs})
 		return
+	}
+
+	// Page-level commands need no snapshot or code execution.
+	if body.ID == "" && len(body.Actions) == 0 {
+		switch body.Op {
+		case "press", "scroll", "back", "forward", "reload", "wait-url":
+			page, err := current.page(ctx)
+			if err != nil {
+				writeError(w, err)
+				return
+			}
+			switch body.Op {
+			case "press":
+				if body.Value == "" {
+					writeError(w, fmt.Errorf("%w: key is required", errBadRequest))
+					return
+				}
+				err = page.KeyPress(ctx, body.Value, nil)
+			case "scroll":
+				err = page.Scroll(ctx, body.DX, body.DY)
+			case "back":
+				_, err = page.GoBack(ctx, nil)
+			case "forward":
+				_, err = page.GoForward(ctx, nil)
+			case "reload":
+				_, err = page.Reload(ctx, nil)
+			case "wait-url":
+				timeout := body.TimeoutMS
+				if timeout <= 0 || timeout > 120000 {
+					timeout = 30000
+				}
+				if body.Value == "" {
+					writeError(w, fmt.Errorf("%w: URL substring is required", errBadRequest))
+					return
+				}
+				needle, _ := json.Marshal(body.Value)
+				timeoutFloat := float64(timeout)
+				err = page.WaitForFunction(ctx, "location.href.includes("+string(needle)+")", &openwebhands.PageWaitForFunctionOptions{Timeout: &timeoutFloat})
+			}
+			if err != nil {
+				writeError(w, err)
+				return
+			}
+			if body.Op == "back" || body.Op == "forward" || body.Op == "reload" {
+				delete(current.hydration, page.PageID())
+			}
+			writeJSON(w, http.StatusOK, map[string]any{"completed": 1, "url": currentURL(ctx, current)})
+			return
+		}
 	}
 
 	// One action flat, or several in an array. The flat form exists because

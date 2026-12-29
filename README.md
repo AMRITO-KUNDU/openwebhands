@@ -20,6 +20,31 @@
 
 ---
 
+## Quick start: shell agents
+
+```sh
+openwebhands open https://example.com
+openwebhands snapshot -i
+openwebhands click @e1-2   # use the actual ref from your snapshot
+openwebhands snapshot
+openwebhands close
+```
+
+One private browser session persists across commands. Read the compact native
+accessibility tree, click by stable reference, and screenshot only when the task
+needs visual evidence. Use `--session NAME` for independent browsers, `--json`
+for machine-readable output, and `tab` to manage pages.
+
+The new CLI is on main; build it from source until the next binary release:
+```sh
+git clone https://github.com/AMRITO-KUNDU/openwebhands.git
+cd openwebhands
+go build -o openwebhands ./apps/cli
+./openwebhands help
+```
+
+[Command reference →](docs/cli.md) · [MCP setup →](docs/mcp.md)
+
 ## AI that uses the browser like humans.
 
 Sign in once, keep the session, and pull structured data out the other side.
@@ -119,9 +144,11 @@ and a navigation ends it: `page.goto` works only as the script's first action.
 
 </details>
 
-## Three ways in
+## Four ways in
 
-The same browser, reached three ways. Pick the one your code already speaks.
+The same browser, reached four ways. Pick the interface your code already speaks.
+
+**CLI, from an agent with a shell.** `openwebhands open <url>`, `snapshot -i`, `click <ref>`. The CLI starts an authenticated private daemon automatically.
 
 **HTTP, from any language.** One process, one warm browser, JSON in and out:
 
@@ -160,8 +187,8 @@ console.log(await browser.snapshot());
 claude mcp add openwebhands -- openwebhands mcp
 ```
 
-All three are the same engine and the same results. Full docs:
-[quickstart](docs/quickstart.md) · [HTTP API](docs/http-api.md) ·
+All four share the same browser engine. Full docs:
+[CLI](docs/cli.md) · [quickstart](docs/quickstart.md) · [HTTP API](docs/http-api.md) ·
 [MCP](docs/mcp.md) · [Python](docs/sdk-python.md) ·
 [JavaScript](docs/sdk-typescript.md).
 

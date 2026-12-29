@@ -69,6 +69,9 @@ func launchForTest(t *testing.T, ctx context.Context) *CDPBrowser {
 // TestFixtureLookAndClick is the loop the product exists for: look at a page,
 // find a control by the words on it, click it, see that the page changed.
 func TestFixtureLookAndClick(t *testing.T) {
+	if testing.Short() {
+		t.Skip("browser fixture is not a unit test")
+	}
 	srv := fixtureServer(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()

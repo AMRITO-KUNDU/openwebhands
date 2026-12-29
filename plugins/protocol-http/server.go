@@ -50,7 +50,9 @@ type Options struct {
 	// ExecutablePath is the Chrome or Chromium to launch. Empty finds one on PATH.
 	ExecutablePath string
 	// Args are extra Chrome flags, e.g. ["no-sandbox"] in a container.
-	Args []string
+	Args               []string
+	ProxyServer        string
+	DOMSettleTimeoutMS int
 	// AllowCode decides whether /v1/run may execute a script. The simple actions
 	// (click, fill, select, press, ...) are always allowed; this is the switch for
 	// the one capability that can do more than the page offers.

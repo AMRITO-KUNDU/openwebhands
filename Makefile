@@ -12,7 +12,7 @@ DOCKER_IMAGE   := ghcr.io/amrito-kundu/openwebhands
 MODULES := $(shell go work edit -json 2>/dev/null | jq -r '.Use[].DiskPath')
 GOFILES := $(shell find . -name '*.go' -not -path './.git/*')
 
-.PHONY: help check build build-all test test-browser test-http test-sdks smoke vet fmt fmt-check lint tidy deps docker docker-run install uninstall clean version
+.PHONY: help check build build-all test test-unit test-browser test-http test-sdks smoke vet fmt fmt-check lint tidy deps docker docker-run install uninstall clean version
 
 help:
 	@echo "openwebhands $(VERSION)"
@@ -20,6 +20,7 @@ help:
 	@echo "  make build        build ./openwebhands"
 	@echo "  make check        fmt-check + vet + lint + test (the gate CI runs)"
 	@echo "  make test         unit and browser tests, per module"
+	@echo "  make test-unit    unit tests without launching Chrome"
 	@echo "  make test-browser the browser tests alone, verbose (needs Chrome)"
 	@echo "  make test-http    the HTTP daemon end to end (needs Chrome)"
 	@echo "  make test-sdks    the Python and JavaScript clients"
@@ -37,7 +38,11 @@ build-all:
 test:
 	@set -e; for m in $(MODULES); do echo "== test $$m =="; (cd $$m && go test ./...); done
 
+test-unit:
+	@set -e; for m in $(MODULES); do echo "== unit test $$m =="; (cd $$m && go test -short ./...); done
+
 test-browser:
+	cd plugins/browser-cdp && go test -v -count=1 -run TestFixtureLookAndClick ./...
 	cd sdk && go test -v -count=1 -run "TestSnapshot|TestObserve|TestAct|TestExtract|TestAgent|TestCoordinate" ./...
 
 test-http:
@@ -52,6 +57,7 @@ test-sdks: build
 smoke: build
 	python3 scripts/mcp-smoke.py ./$(BINARY)
 	python3 scripts/agent-ref-smoke.py ./$(BINARY)
+	python3 scripts/cli-smoke.py ./$(BINARY)
 
 vet:
 	@for m in $(MODULES); do (cd $$m && go vet ./...) || exit 1; done

@@ -44,16 +44,24 @@ type session struct {
 
 // newSession launches a browser and a client over it.
 func newSession(ctx context.Context, name string, options Options) (*session, error) {
-	browser, err := openwebhands.LaunchLocalBrowser(ctx, &openwebhands.LocalBrowserLaunchOptions{
+	launch := &openwebhands.LocalBrowserLaunchOptions{
 		Headless:       options.Headless,
 		UserDataDir:    options.UserDataDir,
 		ExecutablePath: options.ExecutablePath,
 		Args:           options.Args,
-	})
+	}
+	if options.ProxyServer != "" {
+		launch.Proxy = &openwebhands.LocalProxyConfig{Server: options.ProxyServer}
+	}
+	browser, err := openwebhands.LaunchLocalBrowser(ctx, launch)
 	if err != nil {
 		return nil, fmt.Errorf("launch browser: %w", err)
 	}
-	client, err := openwebhands.Create(ctx, openwebhands.CreateOptions{Browser: browser})
+	create := openwebhands.CreateOptions{Browser: browser}
+	if options.DOMSettleTimeoutMS > 0 {
+		create.DOMSettleTimeoutMs = &options.DOMSettleTimeoutMS
+	}
+	client, err := openwebhands.Create(ctx, create)
 	if err != nil {
 		_ = browser.Close(context.Background())
 		return nil, fmt.Errorf("create client: %w", err)
