@@ -55,7 +55,7 @@ type fileConfig struct {
 	AllowCode          *bool     `yaml:"allow_code"`
 }
 
-func (c *Config) applyFile(path string) error {
+func (c *Config) applyFile(path string, trusted bool) error {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return err
@@ -64,25 +64,28 @@ func (c *Config) applyFile(path string) error {
 	if err := yaml.Unmarshal(data, &f); err != nil {
 		return fmt.Errorf("parse YAML: %w", err)
 	}
-	if f.ExecutablePath != nil {
+	if !trusted && (f.ExecutablePath != nil && *f.ExecutablePath != "" || f.UserDataDir != nil && *f.UserDataDir != "" || f.Args != nil && len(*f.Args) != 0 || f.ProxyServer != nil && *f.ProxyServer != "" || f.AllowCode != nil && *f.AllowCode) {
+		log.Print("ignoring sensitive launch settings in auto-discovered config.yaml; explicitly pass --config to trust this file")
+	}
+	if trusted && f.ExecutablePath != nil {
 		c.ExecutablePath = *f.ExecutablePath
 	}
 	if f.Headless != nil {
 		c.Headless = *f.Headless
 	}
-	if f.UserDataDir != nil {
+	if trusted && f.UserDataDir != nil {
 		c.UserDataDir = *f.UserDataDir
 	}
-	if f.Args != nil {
+	if trusted && f.Args != nil {
 		c.Args = *f.Args
 	}
-	if f.ProxyServer != nil {
+	if trusted && f.ProxyServer != nil {
 		c.ProxyServer = *f.ProxyServer
 	}
 	if f.DOMSettleTimeoutMS != nil {
 		c.DOMSettleTimeoutMS = *f.DOMSettleTimeoutMS
 	}
-	if f.AllowCode != nil {
+	if f.AllowCode != nil && (trusted || !*f.AllowCode) {
 		c.AllowCode = *f.AllowCode
 	}
 	return nil
@@ -131,7 +134,7 @@ func loadConfig(path string) (Config, error) {
 	if path == "" {
 		path = "config.yaml"
 	}
-	if err := cfg.applyFile(path); err != nil && !(useDefault && os.IsNotExist(err)) {
+	if err := cfg.applyFile(path, !useDefault); err != nil && !(useDefault && os.IsNotExist(err)) {
 		return Config{}, fmt.Errorf("config %q: %w", path, err)
 	}
 	if err := cfg.applyEnv(); err != nil {

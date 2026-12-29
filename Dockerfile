@@ -28,6 +28,7 @@ LABEL org.opencontainers.image.title="openwebhands" \
 
 COPY --from=build /out/openwebhands /usr/local/bin/openwebhands
 COPY config.yaml /etc/openwebhands/config.yaml
+COPY LICENSE NOTICE /usr/share/licenses/openwebhands/
 
 WORKDIR /etc/openwebhands
 

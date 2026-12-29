@@ -26,3 +26,4 @@ Issues = "https://github.com/AMRITO-KUNDU/openwebhands/issues"
 
 [tool.setuptools]
 packages = ["openwebhands"]
+license-files = ["LICENSE", "NOTICE"]

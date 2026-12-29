@@ -39,7 +39,8 @@ case "$arch" in
   *) die "unsupported architecture: $arch" ;;
 esac
 
-# 32-bit ARM is not published; say so rather than downloading the wrong thing.
+# Windows ARM64 is not published yet; native Linux/macOS ARM64 is available.
+[ "$goos/$goarch" != "windows/arm64" ] || die "Windows ARM64 release binary is not published; build from source instead"
 asset="openwebhands-${goos}-${goarch}"
 [ "$goos" = windows ] && asset="${asset}.exe"
 
@@ -97,28 +98,21 @@ EOF
   exit 1
 fi
 
-# ---- verify, when a checksum was published ----------------------------------
+# ---- verify (mandatory; no unverified executable is installed) --------------
 sumfile="checksums-${goos}-${goarch}.txt"
-if fetch_to "${base}/${sumfile}" "${tmp}/${sumfile}" 2>/dev/null; then
-  want=$(sed -n "s/^\([0-9a-f]\{64\}\) .*${asset}$/\1/p" "${tmp}/${sumfile}" | head -1)
-  if [ -n "$want" ]; then
-    if command -v sha256sum >/dev/null 2>&1; then
-      got=$(sha256sum "${tmp}/${asset}" | cut -d' ' -f1)
-    elif command -v shasum >/dev/null 2>&1; then
-      got=$(shasum -a 256 "${tmp}/${asset}" | cut -d' ' -f1)
-    else
-      got=""
-    fi
-    if [ -n "$got" ]; then
-      # A mismatch stops the install. A checksum that is printed and ignored is
-      # decoration, not verification.
-      [ "$got" = "$want" ] || die "checksum mismatch for ${asset}: expected ${want}, got ${got}"
-      say "  checksum ok"
-    fi
-  fi
+fetch_to "${base}/${sumfile}" "${tmp}/${sumfile}" || die "could not download required checksum ${sumfile}"
+# Require exactly one valid SHA-256 entry for the exact platform asset name.
+want=$(awk -v name="$asset" '($2 == name || $2 == "*" name) { if (length($1) != 64 || $1 ~ /[^0-9a-fA-F]/) exit 1; print tolower($1); n++ } END { if (n != 1) exit 1 }' "${tmp}/${sumfile}") || die "missing, malformed, or duplicate checksum for ${asset}"
+if command -v sha256sum >/dev/null 2>&1; then
+  got=$(sha256sum "${tmp}/${asset}") || die "SHA-256 calculation failed"
+elif command -v shasum >/dev/null 2>&1; then
+  got=$(shasum -a 256 "${tmp}/${asset}") || die "SHA-256 calculation failed"
 else
-  say "  no checksum published for this platform — skipping verification"
+  die "SHA-256 verification requires sha256sum or shasum"
 fi
+got=$(printf '%s\n' "$got" | awk '{print tolower($1)}')
+[ "$got" = "$want" ] || die "checksum mismatch for ${asset}"
+say "  checksum ok"
 
 # ---- install ----------------------------------------------------------------
 dir="${OPENWEBHANDS_BIN_DIR:-}"

@@ -78,3 +78,12 @@ Errors: `OpenWebHandsError` (with `.status`), `NoMatchError` (422),
 
 TypeScript types ship with the package (`index.d.ts`); there is no build step and
 no `@types` to install.
+
+### HTTP authentication
+
+The client generates a private bearer token when it starts its own daemon. To
+connect to an existing secured daemon or share it across clients, set the same
+`OPENWEBHANDS_HTTP_TOKEN` in the server and client environments, or pass `token`
+to the Python constructor / JavaScript options. A 401 means the existing daemon
+denied the credentials; the client will not replace it. Remote token-bearing
+URLs require HTTPS. No model-provider key is required.

@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -9,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // The transport is proved twice: once without a browser, for the parts that are
@@ -17,7 +19,7 @@ import (
 
 func serve(t *testing.T) *httptest.Server {
 	t.Helper()
-	server := New(Options{Headless: true, ExecutablePath: os.Getenv("OPENWEBHANDS_EXECUTABLE_PATH"), Args: strings.Fields(os.Getenv("OPENWEBHANDS_ARGS")), Logf: func(string, ...any) {}})
+	server := New(Options{Headless: true, AllowCode: true, ExecutablePath: os.Getenv("OPENWEBHANDS_EXECUTABLE_PATH"), Args: strings.Fields(os.Getenv("OPENWEBHANDS_ARGS")), Logf: func(string, ...any) {}})
 	front := httptest.NewServer(server.Handler())
 	t.Cleanup(func() {
 		front.Close()
@@ -317,4 +319,99 @@ func idOnLineContaining(tree, text string) string {
 		}
 	}
 	return ""
+}
+
+func TestNetworkAuthenticationAndCodeGate(t *testing.T) {
+	token := strings.Repeat("a", 64)
+	server := New(Options{HTTPToken: token})
+	if err := server.validateNetworkAuth(); err != nil {
+		t.Fatal(err)
+	}
+	h := server.networkHandler()
+	for _, tc := range []struct {
+		method, path, auth string
+		want               int
+	}{
+		{"GET", "/health", "", 401},
+		{"GET", "/v1/snapshot", "Bearer wrong", 401},
+		{"POST", "/v1/run", "", 401},
+		{"GET", "/health", "Bearer " + token, 200},
+		{"POST", "/v1/evaluate", "Bearer " + token, 403},
+	} {
+		req := httptest.NewRequest(tc.method, tc.path, strings.NewReader(`{"expression":"1+1"}`))
+		req.Header.Set("Authorization", tc.auth)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != tc.want {
+			t.Errorf("%s %s: got %d want %d (%s)", tc.method, tc.path, rec.Code, tc.want, rec.Body.String())
+		}
+	}
+	if len(server.sessions) != 0 {
+		t.Fatal("unauthorized or disabled requests launched browser sessions")
+	}
+}
+
+func TestNetworkAuthFailsClosed(t *testing.T) {
+	for _, opts := range []Options{{}, {HTTPToken: "short"}, {HTTPToken: strings.Repeat("x", 32) + "\n"}, {HTTPToken: strings.Repeat("x", 32), InsecureLocalHTTP: true}} {
+		s := New(opts)
+		if err := s.Start(context.Background()); err == nil {
+			t.Fatal("bad auth unexpectedly served")
+		}
+	}
+	s := New(Options{Addr: "0.0.0.0:0", HTTPToken: strings.Repeat("x", 32)})
+	if err := s.Start(context.Background()); err == nil || !strings.Contains(err.Error(), "loopback") {
+		t.Fatalf("nonloopback bind: %v", err)
+	}
+	s = New(Options{InsecureLocalHTTP: true})
+	h := s.networkHandler()
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest("GET", "/health", nil))
+	if rec.Code != 200 {
+		t.Fatalf("compatibility: %d", rec.Code)
+	}
+}
+
+func TestStartAuthenticatesRealListener(t *testing.T) {
+	token := strings.Repeat("q", 64)
+	s := New(Options{Addr: "127.0.0.1:0", HTTPToken: token, Logf: func(string, ...any) {}})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() { done <- s.Start(ctx) }()
+	deadline := time.Now().Add(3 * time.Second)
+	for s.Addr() == "127.0.0.1:0" && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	addr := s.Addr()
+	if addr == "127.0.0.1:0" {
+		t.Fatal("listener did not start")
+	}
+	client := &http.Client{Transport: &http.Transport{Proxy: nil}, Timeout: 2 * time.Second}
+	for _, tc := range []struct {
+		auth string
+		want int
+	}{{"", 401}, {"Bearer " + token, 200}} {
+		req, err := http.NewRequest("GET", "http://"+addr+"/health", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Authorization", tc.auth)
+		res, err := client.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		if res.StatusCode != tc.want {
+			t.Fatalf("got %d want %d", res.StatusCode, tc.want)
+		}
+	}
+	cancel()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("listener failed to stop")
+	}
 }

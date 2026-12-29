@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import secrets
 import subprocess
 import time
 import urllib.error
@@ -52,6 +53,12 @@ class ConnectionFailed(OpenWebHandsError):
     """No daemon was reachable, and none could be started."""
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    # An HTTP daemon must never redirect a bearer token to another origin.
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
 class Browser:
     """A browser on this machine, driven over HTTP.
 
@@ -63,6 +70,7 @@ class Browser:
             it. Set False to fail instead, which is what a long-running service
             usually wants.
         timeout: seconds to wait for one call.
+        token: HTTP bearer token for an existing daemon; defaults to the environment.
 
     Use it as a context manager to close the session when the block ends.
     """
@@ -73,11 +81,21 @@ class Browser:
         session: str = DEFAULT_SESSION,
         start: bool = True,
         timeout: float = 180.0,
+        token: Optional[str] = None,
     ) -> None:
         self.base_url = base_url.rstrip("/")
         self.session = session
         self.timeout = timeout
         self._start = start
+        self._token = os.environ.get("OPENWEBHANDS_HTTP_TOKEN", "") if token is None else token
+        parsed = urllib.parse.urlparse(self.base_url)
+        self._local = parsed.hostname in ("127.0.0.1", "localhost", "::1")
+        if self._token and not self._local and parsed.scheme != "https":
+            raise ValueError("HTTP bearer tokens require HTTPS for remote daemon URLs")
+        if self._local:
+            self._opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect())
+        else:
+            self._opener = urllib.request.build_opener(_NoRedirect())
         self._started_process: Optional[subprocess.Popen] = None
         self._ready = False
         self._health: dict = {}
@@ -117,7 +135,7 @@ class Browser:
         daemon must never start a second one on the wrong machine.
         """
         parsed = urllib.parse.urlparse(self.base_url)
-        if parsed.hostname not in ("127.0.0.1", "localhost"):
+        if parsed.hostname not in ("127.0.0.1", "localhost") or parsed.scheme != "http":
             raise ConnectionFailed(
                 f"no openwebhands daemon at {self.base_url}, and it is not a local "
                 "address this client could start one on"
@@ -131,11 +149,14 @@ class Browser:
                 "be started for you, or run `openwebhands serve` yourself."
             )
         port = parsed.port or 7373
+        if not self._token:
+            self._token = secrets.token_hex(32)
         self._started_process = subprocess.Popen(
             [executable, "serve", "--addr", f"{parsed.hostname}:{port}"],
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
             start_new_session=True,
+            env={**os.environ, "OPENWEBHANDS_HTTP_TOKEN": self._token},
         )
         deadline = time.monotonic() + _START_TIMEOUT_SECONDS
         while time.monotonic() < deadline:
@@ -144,6 +165,8 @@ class Browser:
                 self._ready = True
                 return
             except ConnectionFailed:
+                if self._started_process.poll() is not None:
+                    raise ConnectionFailed("openwebhands serve exited before becoming ready")
                 time.sleep(0.15)
         raise ConnectionFailed(
             f"started `openwebhands serve` but it did not answer at {self.base_url} "
@@ -347,6 +370,8 @@ class Browser:
         raw: bool = False,
     ) -> Any:
         """One call. The only place urllib is mentioned."""
+        if path not in ("/health", "/v1/close") and not self._ready and self._start:
+            self.health()
         if session and query is None:
             query = {"session": self.session}
         url = self.base_url + path
@@ -355,13 +380,15 @@ class Browser:
 
         data = None
         headers = {"Accept": "application/json"}
+        if self._token:
+            headers["Authorization"] = "Bearer " + self._token
         if payload is not None:
             data = json.dumps(payload).encode("utf-8")
             headers["Content-Type"] = "application/json"
 
         request = urllib.request.Request(url, data=data, headers=headers, method=method)
         try:
-            with urllib.request.urlopen(request, timeout=self.timeout) as response:
+            with self._opener.open(request, timeout=self.timeout) as response:
                 body = response.read()
                 content_type = response.headers.get("Content-Type", "")
         except urllib.error.HTTPError as error:

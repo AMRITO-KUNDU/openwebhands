@@ -30,7 +30,7 @@ const (
 	staleSnapshotIDTemplate = `Snapshot ID "%s" is stale or not actionable; call snapshot again.`
 )
 
-// Handler returns the routes.
+// Handler returns the raw routes for embedding behind the caller's authentication middleware. Use Start for network serving.
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 
@@ -51,6 +51,10 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/extract", s.handleExtract)
 	mux.HandleFunc("POST /v1/evaluate", s.handleEvaluate)
 	mux.HandleFunc("GET /v1/text", s.handleText)
+	mux.HandleFunc("POST /v1/inspect", s.handleAgentInspect)
+	mux.HandleFunc("POST /v1/read", s.handleAgentRead)
+	mux.HandleFunc("POST /v1/download", s.handleAgentDownload)
+	mux.HandleFunc("POST /v1/drag", s.handleAgentDrag)
 	mux.HandleFunc("GET /v1/screenshot", s.handleScreenshot)
 	mux.HandleFunc("GET /v1/pdf", s.handlePDF)
 	mux.HandleFunc("POST /v1/close", s.handleClose)
@@ -340,8 +344,8 @@ func (s *Server) handleTabs(w http.ResponseWriter, r *http.Request) {
 	}
 	if body.Op == "select" || body.Op == "close" {
 		var target *openwebhands.Page
-		for _, p := range pages {
-			if p.PageID() == body.ID || (body.ID == "" && body.Op == "close" && p.PageID() == active.PageID()) {
+		for i, p := range pages {
+			if strconv.Itoa(i) == body.ID || p.PageID() == body.ID || (body.ID == "" && body.Op == "close" && p.PageID() == active.PageID()) {
 				target = p
 				break
 			}
@@ -435,7 +439,7 @@ func (s *Server) handleSnapshot(w http.ResponseWriter, r *http.Request) {
 		full := isTrue(query.Get("full"))
 		options.Full = &full
 	}
-	tree, err := current.snapshot(ctx, page, options)
+	tree, err := current.snapshotScope(ctx, page, options, query.Get("selector"))
 	if err != nil {
 		writeError(w, err)
 		return
@@ -458,9 +462,22 @@ func (s *Server) handleSnapshot(w http.ResponseWriter, r *http.Request) {
 		formatted = openwebhands.CLITree(formatted)
 	}
 
+	if isTrue(query.Get("interactive")) {
+		formatted = openwebhands.FormatSnapshotTree(formatted, openwebhands.SnapshotFormatOptions{MaxDepth: -1, Filter: `/^\s*(\[[0-9]+-[0-9]+\]|heading:|notice:)/`})
+	}
 	url, _ := page.URL(ctx)
 	title, _ := page.Title(ctx)
 	out := map[string]any{"url": url, "title": title, "tree": formatted}
+	if isTrue(query.Get("delta")) {
+		optsKey := query
+		optsKey.Del("force_full")
+		key := page.PageID() + "|" + optsKey.Encode()
+		result := current.snapshotDelta(key, formatted, url, isTrue(r.URL.Query().Get("force_full")))
+		result["url"] = url
+		result["title"] = title
+		writeJSON(w, http.StatusOK, result)
+		return
+	}
 	// The id → selector map is the machinery behind the ids. It is returned only
 	// when asked for, because a caller that acts by id never needs to see it and a
 	// caller that reads the tree would pay for it on every call.
@@ -487,18 +504,26 @@ func (s *Server) handleText(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	raw, err := page.Evaluate(ctx, "document.body ? document.body.innerText : ''")
+	target, err := page.BindAgentTarget(ctx, "css", "body", "", 0)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	var text string
-	_ = json.Unmarshal(raw, &text)
+	visible, err := page.InspectAgentTarget(ctx, target, "text", "")
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	text, _ := visible.(string)
 	url, _ := page.URL(ctx)
 	writeJSON(w, http.StatusOK, map[string]any{"url": url, "text": text})
 }
 
 func (s *Server) handleEvaluate(w http.ResponseWriter, r *http.Request) {
+	if !s.opts.AllowCode {
+		writeJSON(w, http.StatusForbidden, map[string]any{"error": "code mode is disabled", "code": http.StatusForbidden})
+		return
+	}
 	var body struct {
 		Session    string `json:"session"`
 		Expression string `json:"expression"`
@@ -541,24 +566,29 @@ func (s *Server) handleEvaluate(w http.ResponseWriter, r *http.Request) {
 
 // runAction is one entry of the actions array.
 type runAction struct {
-	Op     string          `json:"op"`
-	ID     string          `json:"id"`
+	Op string `json:"op"`
+	agentTarget
 	Value  string          `json:"value"`
 	Values json.RawMessage `json:"values"`
+	By     string          `json:"by"`
+	Button string          `json:"button"`
 }
 
 func (s *Server) handleRun(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		Session     string      `json:"session"`
-		Instruction string      `json:"instruction"`
-		Op          string      `json:"op"`
-		ID          string      `json:"id"`
-		Value       string      `json:"value"`
-		DX          float64     `json:"dx"`
-		DY          float64     `json:"dy"`
-		TimeoutMS   int         `json:"timeout_ms"`
-		Actions     []runAction `json:"actions"`
-		Code        string      `json:"code"`
+		Session     string `json:"session"`
+		Instruction string `json:"instruction"`
+		Op          string `json:"op"`
+		agentTarget
+		Value     string          `json:"value"`
+		Values    json.RawMessage `json:"values"`
+		By        string          `json:"by"`
+		Button    string          `json:"button"`
+		DX        float64         `json:"dx"`
+		DY        float64         `json:"dy"`
+		TimeoutMS int             `json:"timeout_ms"`
+		Actions   []runAction     `json:"actions"`
+		Code      string          `json:"code"`
 	}
 	if err := decode(r, &body); err != nil {
 		writeError(w, err)
@@ -615,10 +645,23 @@ func (s *Server) handleRun(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if body.Op == "wait-url" || body.Op == "wait-text" || body.Op == "wait-selector" {
+		page, err := current.page(ctx)
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		if err := waitForAgentCondition(ctx, current, page, runAction{Op: body.Op, agentTarget: body.agentTarget, Value: body.Value}, body.TimeoutMS); err != nil {
+			writeError(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"completed": 1, "url": currentURL(ctx, current)})
+		return
+	}
 	// Page-level commands need no snapshot or code execution.
-	if body.ID == "" && len(body.Actions) == 0 {
+	if body.ID == "" && body.Selector == "" && len(body.Actions) == 0 {
 		switch body.Op {
-		case "press", "scroll", "back", "forward", "reload", "wait-url":
+		case "press", "keyboard-type", "scroll", "back", "forward", "reload":
 			page, err := current.page(ctx)
 			if err != nil {
 				writeError(w, err)
@@ -631,6 +674,8 @@ func (s *Server) handleRun(w http.ResponseWriter, r *http.Request) {
 					return
 				}
 				err = page.KeyPress(ctx, body.Value, nil)
+			case "keyboard-type":
+				err = page.Type(ctx, body.Value, nil)
 			case "scroll":
 				err = page.Scroll(ctx, body.DX, body.DY)
 			case "back":
@@ -639,18 +684,6 @@ func (s *Server) handleRun(w http.ResponseWriter, r *http.Request) {
 				_, err = page.GoForward(ctx, nil)
 			case "reload":
 				_, err = page.Reload(ctx, nil)
-			case "wait-url":
-				timeout := body.TimeoutMS
-				if timeout <= 0 || timeout > 120000 {
-					timeout = 30000
-				}
-				if body.Value == "" {
-					writeError(w, fmt.Errorf("%w: URL substring is required", errBadRequest))
-					return
-				}
-				needle, _ := json.Marshal(body.Value)
-				timeoutFloat := float64(timeout)
-				err = page.WaitForFunction(ctx, "location.href.includes("+string(needle)+")", &openwebhands.PageWaitForFunctionOptions{Timeout: &timeoutFloat})
 			}
 			if err != nil {
 				writeError(w, err)
@@ -669,7 +702,7 @@ func (s *Server) handleRun(w http.ResponseWriter, r *http.Request) {
 	// in an array teaches nothing.
 	actions := body.Actions
 	if strings.TrimSpace(body.Op) != "" {
-		actions = []runAction{{Op: body.Op, ID: body.ID, Value: body.Value}}
+		actions = []runAction{{Op: body.Op, agentTarget: body.agentTarget, Value: body.Value, Values: body.Values, By: body.By, Button: body.Button}}
 	}
 	if len(actions) == 0 {
 		writeError(w, fmt.Errorf("%w: pass exactly one of instruction, code or actions", errBadRequest))
@@ -681,27 +714,11 @@ func (s *Server) handleRun(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	state, ok := current.hydration[page.PageID()]
-	if !ok {
-		writeError(w, fmt.Errorf("%w: %s", errBadRequest, noHydratedSnapshotError))
-		return
-	}
-	url, err := page.URL(ctx)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	if url != state.url {
-		delete(current.hydration, page.PageID())
-		writeError(w, fmt.Errorf("%w: %s", errBadRequest, navigatedSnapshotError))
-		return
-	}
-
 	completed := 0
 	for _, action := range actions {
-		selector, ok := state.xpathByID[action.ID]
-		if !ok || selector == "" {
-			writeError(w, fmt.Errorf("%w: "+staleSnapshotIDTemplate, errBadRequest, action.ID))
+		selector, err := current.resolveAgentTarget(ctx, page, action.agentTarget)
+		if err != nil {
+			writeError(w, err)
 			return
 		}
 		if err := applyByID(ctx, page, selector, action); err != nil {
@@ -710,6 +727,7 @@ func (s *Server) handleRun(w http.ResponseWriter, r *http.Request) {
 		}
 		completed++
 	}
+
 	writeJSON(w, http.StatusOK, map[string]any{"completed": completed, "url": currentURL(ctx, current)})
 }
 
@@ -717,20 +735,32 @@ func (s *Server) handleRun(w http.ResponseWriter, r *http.Request) {
 func applyByID(ctx context.Context, page *openwebhands.Page, selector string, action runAction) error {
 	locator := page.Locator(selector)
 	switch strings.ToLower(action.Op) {
-	case "click":
-		return locator.Click(ctx, nil)
+	case "click", "dblclick":
+		button := action.Button
+		if button == "" {
+			button = "left"
+		}
+		count := 1
+		if action.Op == "dblclick" {
+			count = 2
+		}
+		return locator.AgentClick(ctx, button, count)
+	case "focus":
+		return locator.AgentFocus(ctx)
+	case "upload":
+		return locator.AgentUpload(ctx, optionValues(action.Values))
 	case "fill":
-		return locator.Fill(ctx, action.Value, nil)
+		return locator.AgentEdit(ctx, action.Value, true)
 	case "type":
-		return locator.Type(ctx, action.Value, nil)
+		return locator.AgentEdit(ctx, action.Value, false)
 	case "press":
-		return locator.Press(ctx, action.Value, nil)
+		return locator.AgentPress(ctx, action.Value)
 	case "hover":
 		return locator.Hover(ctx, nil)
 	case "check":
-		return locator.Check(ctx, nil)
+		return locator.AgentCheck(ctx, true)
 	case "uncheck":
-		return locator.Uncheck(ctx, nil)
+		return locator.AgentCheck(ctx, false)
 	case "scroll_to":
 		return locator.ScrollTo(ctx, nil)
 	case "select":
@@ -741,7 +771,18 @@ func applyByID(ctx context.Context, page *openwebhands.Page, selector string, ac
 		if len(options) == 0 {
 			return fmt.Errorf("%w: select needs an option value", errBadRequest)
 		}
-		return locator.SelectOption(ctx, options, nil)
+		switch action.By {
+		case "value", "label":
+			return locator.AgentSelect(ctx, options, action.By)
+		case "auto":
+			err := locator.AgentSelect(ctx, options, "value")
+			if err != nil && strings.Contains(err.Error(), "option not found") {
+				return locator.AgentSelect(ctx, options, "label")
+			}
+			return err
+		default:
+			return locator.SelectOption(ctx, options, nil)
+		}
 	}
 	return fmt.Errorf("%w: unsupported op %q (click, fill, type, select, press, hover, check, uncheck, scroll_to)", errBadRequest, action.Op)
 }

@@ -6,150 +6,538 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"net/url"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
 	"time"
-
-	"github.com/AMRITO-KUNDU/openwebhands/sdk"
 )
 
 var agentID = regexp.MustCompile(`^[0-9]+-[0-9]+$`)
-var treeID = regexp.MustCompile(`(?m)^( *)(\[([0-9]+-[0-9]+)\])`)
+var shortAgentID = regexp.MustCompile(`^e[0-9]+$`)
+var treeID = regexp.MustCompile(`^( *)(?:\[([0-9]+-[0-9]+)\]\s*)?(.*)$`)
+var internalNode = regexp.MustCompile(`(?:node|bound):[A-Za-z0-9_-]+`)
 
-func normalizeRef(raw string) (string, error) {
-	id := strings.TrimPrefix(strings.Trim(raw, "[]"), "@e")
-	if !agentID.MatchString(id) {
-		return "", fmt.Errorf("expected a snapshot reference, e.g. @e1-2; run snapshot first")
+func displayRef(id string) string {
+	if i := strings.LastIndex(id, "-"); i >= 0 {
+		return "e" + id[i+1:]
 	}
-	return id, nil
+	return strings.TrimPrefix(id, "@")
 }
-func displayRefs(tree string) string { return treeID.ReplaceAllString(tree, `${1}[@e${3}]`) }
-
-func runAgentCLI(args []string) error {
-	fs := flag.NewFlagSet("openwebhands", flag.ContinueOnError)
-	name := os.Getenv("OPENWEBHANDS_SESSION")
-	if name == "" {
-		name = "default"
+func displayRefs(tree string) string {
+	lines := strings.Split(tree, "\n")
+	for i, line := range lines {
+		if line == "" {
+			continue
+		}
+		match := treeID.FindStringSubmatch(line)
+		if match == nil {
+			continue
+		}
+		text := match[3]
+		role, name, hasName := strings.Cut(text, ": ")
+		suffix := ""
+		if hasName {
+			if j := strings.Index(name, " ["); j >= 0 {
+				suffix = name[j:]
+				name = name[:j]
+			}
+			if j := strings.Index(name, " = "); j >= 0 {
+				suffix = name[j:] + suffix
+				name = name[:j]
+			}
+			text = role
+			if name != "" {
+				text += " " + strconv.Quote(name)
+			}
+		}
+		if match[2] != "" {
+			text += " [ref=" + displayRef(match[2]) + "]"
+		}
+		lines[i] = match[1] + "- " + text + suffix
 	}
-	session := fs.String("session", name, "isolated CLI session")
-	config := fs.String("config", "", "configuration file")
-	headed := fs.Bool("headed", false, "show browser window when starting a session")
-	asJSON := fs.Bool("json", false, "machine-readable output")
-	if err := fs.Parse(args); err != nil {
+	return strings.Join(lines, "\n")
+}
+
+type cliFlags struct {
+	session, config string
+	headed, json    bool
+}
+
+func parseGlobal(args []string) (cliFlags, []string, error) {
+	f := cliFlags{session: os.Getenv("OPENWEBHANDS_SESSION")}
+	if f.session == "" {
+		f.session = "default"
+	}
+	if v := os.Getenv("OPENWEBHANDS_JSON"); v == "1" || v == "true" {
+		f.json = true
+	}
+	out := []string{}
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		if a == "--" {
+			out = append(out, args[i:]...)
+			break
+		}
+		key, val, eq := strings.Cut(a, "=")
+		switch key {
+		case "--session", "--config":
+			if !eq {
+				if i+1 >= len(args) {
+					return f, nil, fmt.Errorf("%s requires a value", key)
+				}
+				i++
+				val = args[i]
+			}
+			if key == "--session" {
+				f.session = val
+			} else {
+				f.config = val
+			}
+		case "--headed", "--json":
+			b := true
+			if eq {
+				var err error
+				b, err = strconv.ParseBool(val)
+				if err != nil {
+					return f, nil, fmt.Errorf("%s expects true or false", key)
+				}
+			} else if i+1 < len(args) && (args[i+1] == "true" || args[i+1] == "false") {
+				i++
+				b = args[i] == "true"
+			}
+			if key == "--headed" {
+				f.headed = b
+			} else {
+				f.json = b
+			}
+		default:
+			out = append(out, a)
+		}
+	}
+	return f, out, nil
+}
+func wantsJSON(args []string) bool {
+	for i, a := range args {
+		if a == "--" {
+			break
+		}
+		if a == "--json" {
+			return i+1 >= len(args) || args[i+1] != "false"
+		}
+		if a == "--json=true" {
+			return true
+		}
+		if a == "--json=false" {
+			return false
+		}
+	}
+	v := os.Getenv("OPENWEBHANDS_JSON")
+	return v == "1" || v == "true"
+}
+func cliErrorCode(err error) string {
+	msg := strings.ToLower(err.Error())
+	switch {
+	case strings.Contains(msg, "stale") || strings.Contains(msg, "call snapshot") || strings.Contains(msg, "take a snapshot"):
+		return "stale_ref"
+	case strings.Contains(msg, "ambiguous"):
+		return "ambiguous_selector"
+	case strings.Contains(msg, "disabled"):
+		return "disabled"
+	case strings.Contains(msg, "covered") || strings.Contains(msg, "obstruct"):
+		return "not_interactable"
+	case strings.Contains(msg, "not visible") || strings.Contains(msg, "hidden"):
+		return "not_visible"
+	case strings.Contains(msg, "no element") || strings.Contains(msg, "not found"):
+		return "not_found"
+	case strings.Contains(msg, "timed out") || strings.Contains(msg, "timeout") || strings.Contains(msg, "deadline"):
+		return "timeout"
+	case strings.Contains(msg, "code mode") || strings.Contains(msg, "unauthorized"):
+		return "policy_denied"
+	case strings.Contains(msg, "usage") || strings.Contains(msg, "unknown command") || strings.Contains(msg, "flag") || strings.Contains(msg, "invalid"):
+		return "invalid_argument"
+	default:
+		return "action_failed"
+	}
+}
+func cleanError(err error) string {
+	return internalNode.ReplaceAllString(err.Error(), "<element reference>")
+}
+func printCLIError(err error, jsonOutput bool) {
+	if jsonOutput {
+		printJSON(map[string]any{"success": false, "error": cleanError(err), "code": cliErrorCode(err)})
+	} else {
+		fmt.Fprintln(os.Stderr, "error:", cleanError(err))
+	}
+}
+func targetOperand(raw string) (map[string]any, error) {
+	raw = strings.TrimSpace(raw)
+	ref := strings.Trim(raw, "[]")
+	if strings.HasPrefix(ref, "@e") {
+		id := strings.TrimPrefix(ref, "@")
+		if shortAgentID.MatchString(id) || agentID.MatchString(strings.TrimPrefix(id, "e")) {
+			return map[string]any{"id": id}, nil
+		}
+		return nil, fmt.Errorf("invalid snapshot reference %q", raw)
+	}
+	if shortAgentID.MatchString(ref) || agentID.MatchString(ref) {
+		return map[string]any{"id": ref}, nil
+	}
+	if raw == "" {
+		return nil, fmt.Errorf("a selector or reference is required")
+	}
+	return map[string]any{"selector": raw, "kind": "css"}, nil
+}
+func targetURL(raw string) string {
+	if raw == "" {
+		return "about:blank"
+	}
+	if !strings.Contains(raw, "://") && !strings.HasPrefix(raw, "about:") && !strings.HasPrefix(raw, "data:") && !strings.HasPrefix(raw, "file:") && !strings.HasPrefix(raw, "blob:") {
+		return "https://" + raw
+	}
+	return raw
+}
+func flagset(name string) *flag.FlagSet {
+	fs := flag.NewFlagSet(name, flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	return fs
+}
+func removeBoundary(args []string) []string {
+	for i, a := range args {
+		if a == "--" {
+			return append(append([]string{}, args[:i]...), args[i+1:]...)
+		}
+	}
+	return args
+}
+func splitOwnOptions(args []string, known map[string]bool) (opts map[string]string, pos []string, err error) {
+	opts = map[string]string{}
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		if a == "--" {
+			pos = append(pos, args[i+1:]...)
+			break
+		}
+		k, v, eq := strings.Cut(a, "=")
+		if takes, ok := known[k]; ok {
+			if takes && !eq {
+				if i+1 >= len(args) {
+					return nil, nil, fmt.Errorf("%s requires a value", k)
+				}
+				i++
+				v = args[i]
+			}
+			if !takes {
+				v = "true"
+			}
+			opts[k] = v
+		} else if strings.HasPrefix(a, "--") {
+			return nil, nil, fmt.Errorf("unknown flag %s", a)
+		} else {
+			pos = append(pos, a)
+		}
+	}
+	return
+}
+
+func sessionInventory(name string) ([]map[string]any, error) {
+	dir, err := sessionDir(name)
+	if err != nil {
+		return nil, err
+	}
+	root := filepath.Dir(dir)
+	entries, err := os.ReadDir(root)
+	if err != nil {
+		return nil, err
+	}
+	sessions := []map[string]any{}
+	for _, entry := range entries {
+		if !entry.IsDir() || !sessionName.MatchString(entry.Name()) {
+			continue
+		}
+		target := filepath.Join(root, entry.Name())
+		_, active, err := existingDaemon(target)
+		if err != nil {
+			return nil, err
+		}
+		if active {
+			sessions = append(sessions, map[string]any{"name": entry.Name(), "active": true})
+		}
+	}
+	return sessions, nil
+}
+func closeAllSessions(name string) error {
+	dir, err := sessionDir(name)
+	if err != nil {
 		return err
 	}
-	args = fs.Args()
+	root := filepath.Dir(dir)
+	list, err := sessionInventory(name)
+	if err != nil {
+		return err
+	}
+	for _, item := range list {
+		target := filepath.Join(root, item["name"].(string))
+		state, ok, err := existingDaemon(target)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			continue
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		_, err = state.call(ctx, "POST", "/_cli/close", nil)
+		cancel()
+		if err != nil {
+			return err
+		}
+		deadline := time.Now().Add(20 * time.Second)
+		for time.Now().Before(deadline) {
+			current, e := readDaemon(target)
+			if os.IsNotExist(e) || (e == nil && current.Token != state.Token) {
+				break
+			}
+			time.Sleep(100 * time.Millisecond)
+		}
+		if current, e := readDaemon(target); e == nil && current.Token == state.Token {
+			return fmt.Errorf("session %s did not finish closing", item["name"])
+		}
+	}
+	return nil
+}
+
+func runAgentCLI(args []string) error {
+	flags, args, err := parseGlobal(args)
+	if err != nil {
+		return err
+	}
 	if len(args) == 0 {
 		return errors.New("choose a command; run openwebhands help")
 	}
 	command, rest := args[0], args[1:]
-	// --json is common after a command, except when it is an actual operand.
-	if (command == "snapshot" || command == "get" || command == "close") && len(rest) > 0 && rest[len(rest)-1] == "--json" {
-		*asJSON = true
-		rest = rest[:len(rest)-1]
+	switch command {
+	case "goto", "navigate":
+		command = "open"
+	case "quit", "exit":
+		command = "close"
+	case "scrollintoview":
+		command = "scroll-to"
+	case "key":
+		command = "press"
+	}
+	if command == "help" || command == "--help" || command == "-h" {
+		printHelp()
+		return nil
+	}
+	if command == "session" {
+		if len(rest) == 0 {
+			if flags.json {
+				printJSON(map[string]any{"success": true, "data": map[string]any{"session": flags.session}})
+			} else {
+				fmt.Println(flags.session)
+			}
+			return nil
+		}
+		if len(rest) != 1 || (rest[0] != "list" && rest[0] != "info") {
+			return fmt.Errorf("usage: session [list|info]")
+		}
+		if rest[0] == "list" {
+			sessions, err := sessionInventory(flags.session)
+			if err != nil {
+				return err
+			}
+			if flags.json {
+				printJSON(map[string]any{"success": true, "data": map[string]any{"sessions": sessions}})
+			} else if len(sessions) == 0 {
+				fmt.Println("No active sessions")
+			} else {
+				for _, entry := range sessions {
+					fmt.Println(entry["name"])
+				}
+			}
+		} else {
+			dir, err := sessionDir(flags.session)
+			if err != nil {
+				return err
+			}
+			_, active, err := existingDaemon(dir)
+			if err != nil {
+				return err
+			}
+			data := map[string]any{"session": flags.session, "active": active}
+			if flags.json {
+				printJSON(map[string]any{"success": true, "data": data})
+			} else {
+				fmt.Printf("Session: %s\nActive: %t\n", flags.session, active)
+			}
+		}
+		return nil
+	}
+	if command == "close" && len(rest) == 1 && rest[0] == "--all" {
+		if err := closeAllSessions(flags.session); err != nil {
+			return err
+		}
+		if flags.json {
+			printJSON(map[string]any{"success": true, "data": map[string]any{"closed": true}})
+		} else {
+			fmt.Println("All sessions closed")
+		}
+		return nil
 	}
 
 	method, path := "GET", ""
 	var body any
 	imagePath := ""
-	snapshotInteractive := false
+	fileOutput := false
 	switch command {
-	case "open", "goto":
-		if len(rest) != 1 {
-			return fmt.Errorf("usage: openwebhands open <url>")
+	case "open":
+		rest = removeBoundary(rest)
+		if len(rest) > 1 {
+			return fmt.Errorf("usage: openwebhands open [url]")
 		}
-		target := rest[0]
-		if !strings.Contains(target, ":") {
-			target = "https://" + target
+		target := "about:blank"
+		if len(rest) == 1 {
+			target = targetURL(rest[0])
 		}
-		u, err := url.Parse(target)
-		if err != nil || u.Scheme == "" {
-			return fmt.Errorf("invalid URL %q", rest[0])
+		u, e := url.Parse(target)
+		if e != nil || u.Scheme == "" {
+			return fmt.Errorf("invalid URL")
 		}
 		method, path = "POST", "/v1/goto"
 		body = map[string]any{"url": target}
 	case "snapshot":
-		sf := flag.NewFlagSet("snapshot", flag.ContinueOnError)
-		interactive := sf.Bool("i", false, "action-focused view with headings")
-		full := sf.Bool("full", false, "include all passive text")
-		filter := sf.String("filter", "", "filter by substring or /regexp/")
-		depth := sf.Int("depth", -1, "maximum depth")
+		sf := flagset("snapshot")
+		interactive := sf.Bool("i", false, "interactive")
+		sf.BoolVar(interactive, "interactive", false, "interactive")
+		full := sf.Bool("full", false, "full")
+		compact := sf.Bool("c", false, "compact")
+		sf.BoolVar(compact, "compact", false, "compact")
+		depth := sf.Int("d", -1, "depth")
+		sf.IntVar(depth, "depth", -1, "depth")
+		scope := sf.String("s", "", "selector")
+		sf.StringVar(scope, "selector", "", "selector")
+		filter := sf.String("filter", "", "text filter")
+		delta := sf.Bool("delta", false, "structural delta")
 		if err := sf.Parse(rest); err != nil {
 			return err
 		}
 		if sf.NArg() != 0 {
-			return fmt.Errorf("usage: snapshot [-i] [--full] [--filter TEXT] [--depth N]")
+			return fmt.Errorf("usage: snapshot [-i] [-c] [-d N] [-s CSS] [--delta] [--full]")
 		}
 		q := url.Values{}
-		if *full {
+		if *interactive {
+			q.Set("interactive", "true")
+		}
+		if *full && !*delta {
 			q.Set("full", "true")
 		}
-		if *filter != "" {
-			q.Set("filter", *filter)
+		if *compact {
+			q.Set("compact", "true")
 		}
 		if *depth >= 0 {
 			q.Set("max_depth", strconv.Itoa(*depth))
 		}
-		path = "/v1/snapshot?" + q.Encode()
-		snapshotInteractive = *interactive
-	case "click", "hover", "check", "uncheck", "scroll-to":
-		if len(rest) != 1 {
-			return fmt.Errorf("usage: openwebhands %s <ref>", command)
+		if *scope != "" {
+			q.Set("selector", *scope)
 		}
-		id, err := normalizeRef(rest[0])
-		if err != nil {
-			return err
+		if *filter != "" {
+			q.Set("filter", *filter)
+		}
+		if *delta {
+			q.Set("delta", "true")
+			if *full {
+				q.Set("force_full", "true")
+			}
+		}
+		path = "/v1/snapshot?" + q.Encode()
+	case "click", "dblclick", "focus", "hover", "check", "uncheck", "scroll-to":
+		opts, pos, e := splitOwnOptions(rest, map[string]bool{"--button": true})
+		if e != nil {
+			return e
+		}
+		if len(pos) != 1 {
+			return fmt.Errorf("usage: openwebhands %s <selector|ref>", command)
+		}
+		p, e := targetOperand(pos[0])
+		if e != nil {
+			return e
 		}
 		op := command
-		if command == "scroll-to" {
+		if op == "scroll-to" {
 			op = "scroll_to"
 		}
-		method, path = "POST", "/v1/run"
-		body = map[string]any{"op": op, "id": id}
+		p["op"] = op
+		if b := opts["--button"]; b != "" {
+			p["button"] = b
+		}
+		method, path, body = "POST", "/v1/run", p
 	case "fill", "type", "select":
-		if len(rest) != 2 {
-			return fmt.Errorf("usage: openwebhands %s <ref> <value>", command)
+		opts, pos, e := splitOwnOptions(rest, map[string]bool{"--by": true})
+		if e != nil {
+			return e
 		}
-		id, err := normalizeRef(rest[0])
-		if err != nil {
-			return err
+		if len(pos) < 2 || (command != "select" && len(pos) != 2) {
+			return fmt.Errorf("usage: %s <selector|ref> <value>", command)
 		}
-		method, path = "POST", "/v1/run"
-		body = map[string]any{"op": command, "id": id, "value": rest[1]}
-	case "press":
-		if len(rest) != 1 && len(rest) != 2 {
-			return fmt.Errorf("usage: openwebhands press [ref] <key>")
+		p, e := targetOperand(pos[0])
+		if e != nil {
+			return e
 		}
-		payload := map[string]any{"op": "press", "value": rest[len(rest)-1]}
-		if len(rest) == 2 {
-			id, err := normalizeRef(rest[0])
-			if err != nil {
-				return err
+		p["op"] = command
+		p["value"] = pos[1]
+		if command == "select" {
+			by := opts["--by"]
+			if by == "" {
+				by = "auto"
 			}
-			payload["id"] = id
+			if by != "auto" && by != "value" && by != "label" {
+				return fmt.Errorf("invalid select --by option")
+			}
+			p["by"] = by
+			p["values"] = pos[1:]
 		}
-		method, path = "POST", "/v1/run"
-		body = payload
+		method, path, body = "POST", "/v1/run", p
+	case "press":
+		rest = removeBoundary(rest)
+		if len(rest) != 1 && len(rest) != 2 {
+			return fmt.Errorf("usage: press [selector|ref] <key>")
+		}
+		p := map[string]any{"op": "press", "value": rest[len(rest)-1]}
+		if len(rest) == 2 {
+			t, e := targetOperand(rest[0])
+			if e != nil {
+				return e
+			}
+			for k, v := range t {
+				p[k] = v
+			}
+		}
+		method, path, body = "POST", "/v1/run", p
+	case "keyboard":
+		rest = removeBoundary(rest)
+		if len(rest) != 2 || (rest[0] != "type" && rest[0] != "inserttext") {
+			return fmt.Errorf("usage: keyboard type|inserttext <text>")
+		}
+		method, path, body = "POST", "/v1/run", map[string]any{"op": "keyboard-type", "value": rest[1]}
 	case "back", "forward", "reload":
 		if len(rest) != 0 {
-			return fmt.Errorf("usage: openwebhands %s", command)
+			return fmt.Errorf("usage: %s", command)
 		}
-		method, path = "POST", "/v1/run"
-		body = map[string]any{"op": command}
+		method, path, body = "POST", "/v1/run", map[string]any{"op": command}
 	case "scroll":
 		if len(rest) < 1 || len(rest) > 2 {
-			return fmt.Errorf("usage: openwebhands scroll up|down|left|right [pixels]")
+			return fmt.Errorf("usage: scroll up|down|left|right [pixels]")
 		}
 		pixels := 500
 		if len(rest) == 2 {
-			n, err := strconv.Atoi(rest[1])
-			if err != nil || n < 1 || n > 100000 {
+			v, e := strconv.Atoi(rest[1])
+			if e != nil || v < 1 || v > 100000 {
 				return fmt.Errorf("pixels must be in 1..100000")
 			}
-			pixels = n
+			pixels = v
 		}
 		dx, dy := 0, 0
 		switch rest[0] {
@@ -164,97 +552,245 @@ func runAgentCLI(args []string) error {
 		default:
 			return fmt.Errorf("unknown scroll direction")
 		}
-		method, path = "POST", "/v1/run"
-		body = map[string]any{"op": "scroll", "dx": dx, "dy": dy}
+		method, path, body = "POST", "/v1/run", map[string]any{"op": "scroll", "dx": dx, "dy": dy}
+	case "get", "is":
+		rest = removeBoundary(rest)
+		if len(rest) == 0 {
+			return fmt.Errorf("usage: %s <property> [selector|ref]", command)
+		}
+		prop := rest[0]
+		if command == "get" && (prop == "title" || prop == "url") {
+			if len(rest) != 1 {
+				return fmt.Errorf("usage: get title|url")
+			}
+			path = "/v1/page"
+			break
+		}
+		if command == "get" && prop == "cdp-url" {
+			if len(rest) != 1 {
+				return fmt.Errorf("usage: get cdp-url")
+			}
+			return fmt.Errorf("CDP URL exposure is not supported")
+		}
+		p := map[string]any{"property": prop}
+		if command == "get" && prop == "text" && len(rest) == 1 {
+			path = "/v1/inspect"
+			method = "POST"
+			body = p
+			break
+		}
+		if len(rest) < 2 || len(rest) > 3 {
+			return fmt.Errorf("usage: %s <property> <selector|ref> [attribute]", command)
+		}
+		t, e := targetOperand(rest[1])
+		if e != nil {
+			return e
+		}
+		for k, v := range t {
+			p[k] = v
+		}
+		if prop == "attr" {
+			if len(rest) != 3 {
+				return fmt.Errorf("get attr <selector> <name>")
+			}
+			p["attribute"] = rest[2]
+		} else if len(rest) != 2 {
+			return fmt.Errorf("unexpected property argument")
+		}
+		method, path, body = "POST", "/v1/inspect", p
+	case "find":
+		opts, pos, e := splitOwnOptions(rest, map[string]bool{"--name": true})
+		if e != nil {
+			return e
+		}
+		if len(pos) < 3 {
+			return fmt.Errorf("usage: find role|text|label|placeholder|alt|title|testid|first|last|nth <value> <action> [text]")
+		}
+		kind, value, op := pos[0], pos[1], pos[2]
+		tail := pos[3:]
+		p := map[string]any{"kind": kind, "selector": value, "name": opts["--name"]}
+		if kind == "nth" {
+			if len(pos) < 4 {
+				return fmt.Errorf("find nth <index> <selector> <action>")
+			}
+			idx, e := strconv.Atoi(value)
+			if e != nil || idx < 0 {
+				return fmt.Errorf("invalid nth index")
+			}
+			p["index"] = idx
+			p["selector"] = pos[2]
+			op = pos[3]
+			tail = pos[4:]
+		}
+		if op == "text" || op == "html" || op == "value" || op == "count" || op == "visible" || op == "enabled" || op == "checked" {
+			p["property"] = op
+			method, path, body = "POST", "/v1/inspect", p
+			break
+		}
+		p["op"] = op
+		if len(tail) > 0 {
+			p["value"] = tail[0]
+		}
+		method, path, body = "POST", "/v1/run", p
 	case "tab":
 		path = "/v1/tabs"
 		if len(rest) > 0 && rest[0] != "list" {
 			method = "POST"
-			switch rest[0] {
+			action := rest[0]
+			switch action {
 			case "new":
 				if len(rest) > 2 {
 					return fmt.Errorf("usage: tab new [url]")
 				}
-				payload := map[string]any{"op": "new"}
+				p := map[string]any{"op": "new"}
 				if len(rest) == 2 {
-					payload["url"] = rest[1]
+					p["url"] = targetURL(rest[1])
 				}
-				body = payload
+				body = p
 			case "select", "close":
-				if len(rest) > 2 || (rest[0] == "select" && len(rest) != 2) {
+				if len(rest) > 2 || (action == "select" && len(rest) != 2) {
 					return fmt.Errorf("usage: tab select <id> | tab close [id]")
 				}
-				payload := map[string]any{"op": rest[0]}
+				p := map[string]any{"op": action}
 				if len(rest) == 2 {
-					payload["id"] = rest[1]
+					p["id"] = rest[1]
 				}
-				body = payload
+				body = p
 			default:
-				return fmt.Errorf("usage: tab list|new|select|close")
+				if len(rest) != 1 {
+					return fmt.Errorf("usage: tab list|new|select|close|<index>")
+				}
+				if _, e := strconv.Atoi(action); e != nil {
+					return fmt.Errorf("unknown tab operation")
+				}
+				body = map[string]any{"op": "select", "id": action}
 			}
 		} else if len(rest) > 1 {
 			return fmt.Errorf("usage: tab list")
 		}
 	case "wait":
+		opts, pos, e := splitOwnOptions(rest, map[string]bool{"--url": true, "--text": true, "--timeout": true})
+		if e != nil {
+			return e
+		}
+		timeout := 25000
+		if v := opts["--timeout"]; v != "" {
+			timeout, e = strconv.Atoi(v)
+			if e != nil || timeout < 1 || timeout > 120000 {
+				return fmt.Errorf("invalid wait timeout")
+			}
+		}
+		p := map[string]any{"timeout_ms": timeout}
+		if v := opts["--url"]; v != "" {
+			p["op"] = "wait-url"
+			p["value"] = v
+		} else if v := opts["--text"]; v != "" {
+			p["op"] = "wait-text"
+			p["value"] = v
+		} else if len(pos) == 1 {
+			if ms, e := strconv.Atoi(pos[0]); e == nil {
+				if ms < 0 || ms > 120000 {
+					return fmt.Errorf("invalid wait duration")
+				}
+				time.Sleep(time.Duration(ms) * time.Millisecond)
+				if flags.json {
+					printJSON(map[string]any{"success": true, "data": map[string]any{"completed": 1}})
+				} else {
+					fmt.Println("OK")
+				}
+				return nil
+			}
+			t, e := targetOperand(pos[0])
+			if e != nil {
+				return e
+			}
+			for k, v := range t {
+				p[k] = v
+			}
+			p["op"] = "wait-selector"
+		} else {
+			return fmt.Errorf("usage: wait <ms|selector> | wait --url <pattern> | wait --text <text>")
+		}
+		method, path, body = "POST", "/v1/run", p
+	case "read":
+		if len(rest) > 1 {
+			return fmt.Errorf("usage: read [url]")
+		}
+		payload := map[string]any{}
 		if len(rest) == 1 {
-			ms, err := strconv.Atoi(rest[0])
-			if err != nil || ms < 0 || ms > 120000 {
-				return fmt.Errorf("usage: wait <ms> | wait --url <substring>")
-			}
-			time.Sleep(time.Duration(ms) * time.Millisecond)
-			if *asJSON {
-				printJSON(map[string]any{"completed": 1})
-			} else {
-				fmt.Println("OK")
-			}
-			return nil
+			payload["url"] = targetURL(rest[0])
 		}
-		if len(rest) != 2 || rest[0] != "--url" {
-			return fmt.Errorf("usage: wait <ms> | wait --url <substring>")
+		method, path, body = "POST", "/v1/read", payload
+	case "download":
+		rest = removeBoundary(rest)
+		if len(rest) != 2 {
+			return fmt.Errorf("usage: download <selector|ref> <path>")
 		}
-		method, path = "POST", "/v1/run"
-		body = map[string]any{"op": "wait-url", "value": rest[1]}
-	case "get":
-		if len(rest) != 1 {
-			return fmt.Errorf("usage: openwebhands get text|title|url")
+		target, e := targetOperand(rest[0])
+		if e != nil {
+			return e
 		}
-		switch rest[0] {
-		case "text":
-			path = "/v1/text"
-		case "title", "url":
-			path = "/v1/page"
-		default:
-			return fmt.Errorf("unknown get property %q", rest[0])
+		method, path, body = "POST", "/v1/download", target
+		fileOutput = true
+		imagePath = rest[1]
+	case "drag":
+		rest = removeBoundary(rest)
+		if len(rest) != 2 {
+			return fmt.Errorf("usage: drag <source> <destination>")
 		}
+		src, e := targetOperand(rest[0])
+		if e != nil {
+			return e
+		}
+		dst, e := targetOperand(rest[1])
+		if e != nil {
+			return e
+		}
+		method, path, body = "POST", "/v1/drag", map[string]any{"source": src, "dest": dst}
+
 	case "eval":
+		rest = removeBoundary(rest)
 		if len(rest) != 1 {
-			return fmt.Errorf("usage: openwebhands eval <javascript-expression>")
+			return fmt.Errorf("usage: eval <javascript-expression>")
 		}
-		method, path = "POST", "/v1/run"
-		body = map[string]any{"code": "return (" + rest[0] + ");"}
-	case "screenshot":
-		sf := flag.NewFlagSet("screenshot", flag.ContinueOnError)
-		full := sf.Bool("full", false, "capture the full page")
-		if err := sf.Parse(rest); err != nil {
-			return err
+		method, path, body = "POST", "/v1/run", map[string]any{"code": "return (" + rest[0] + ");"}
+	case "screenshot", "pdf":
+		opts, pos, e := splitOwnOptions(rest, map[string]bool{"--full": false})
+		if e != nil {
+			return e
 		}
-		if sf.NArg() != 1 {
-			return fmt.Errorf("usage: openwebhands screenshot [--full] <path.png>")
+		if len(pos) > 1 || (command == "pdf" && len(pos) != 1) {
+			return fmt.Errorf("usage: %s [--full] <path>", command)
 		}
-		imagePath = sf.Arg(0)
-		path = "/v1/screenshot"
-		if *full {
+		if len(pos) == 1 {
+			imagePath = pos[0]
+		}
+		path = "/v1/" + command
+		if opts["--full"] != "" && command == "screenshot" {
 			path += "?full_page=true"
 		}
+		fileOutput = true
+	case "upload":
+		rest = removeBoundary(rest)
+		if len(rest) < 2 {
+			return fmt.Errorf("usage: upload <selector|ref> <files...>")
+		}
+		p, e := targetOperand(rest[0])
+		if e != nil {
+			return e
+		}
+		p["op"] = "upload"
+		p["values"] = rest[1:]
+		method, path, body = "POST", "/v1/run", p
 	case "close":
 		if len(rest) != 0 {
-			return fmt.Errorf("usage: openwebhands close")
+			return fmt.Errorf("usage: close")
 		}
 		method, path = "POST", "/_cli/close"
 	default:
 		return fmt.Errorf("unknown command %q; run openwebhands help", command)
 	}
-	dir, err := sessionDir(*session)
+	dir, err := sessionDir(flags.session)
 	if err != nil {
 		return err
 	}
@@ -262,26 +798,29 @@ func runAgentCLI(args []string) error {
 	if err != nil {
 		return err
 	}
+	respond := func(data any) {
+		if flags.json {
+			printJSON(map[string]any{"success": true, "data": data})
+		}
+	}
 	if !ok {
 		if command == "close" {
-			if *asJSON {
-				fmt.Println(`{"closed":true}`)
+			if flags.json {
+				respond(map[string]any{"closed": true})
 			} else {
-				fmt.Println("Session already closed")
+				fmt.Println("No session running")
 			}
 			return nil
 		}
-		if command != "open" && command != "goto" {
+		if command != "open" && !(command == "read" && len(rest) == 1) {
 			return fmt.Errorf("no session is open; run openwebhands open <url>")
 		}
-		state, err = ensureDaemon(dir, *config, *headed)
+		state, err = ensureDaemon(dir, flags.config, flags.headed)
 		if err != nil {
 			return err
 		}
-	} else if *headed || *config != "" {
-		if command == "open" || command == "goto" {
-			return fmt.Errorf("session already running; close it before changing launch settings")
-		}
+	} else if (flags.headed || flags.config != "") && command == "open" {
+		return fmt.Errorf("session already running; close it before changing launch settings")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 190*time.Second)
 	defer cancel()
@@ -293,8 +832,8 @@ func runAgentCLI(args []string) error {
 		for i := 0; i < 200; i++ {
 			current, e := readDaemon(dir)
 			if os.IsNotExist(e) || (e == nil && current.Token != state.Token) {
-				if *asJSON {
-					fmt.Println(`{"closed":true}`)
+				if flags.json {
+					respond(map[string]any{"closed": true})
 				} else {
 					fmt.Println("Session closed")
 				}
@@ -304,12 +843,20 @@ func runAgentCLI(args []string) error {
 		}
 		return fmt.Errorf("shutdown requested but the session did not finish closing")
 	}
-	if imagePath != "" {
+	if fileOutput {
+		if imagePath == "" {
+			file, e := os.CreateTemp(dir, "screenshot-*.png")
+			if e != nil {
+				return e
+			}
+			imagePath = file.Name()
+			file.Close()
+		}
 		if err := os.WriteFile(imagePath, data, 0600); err != nil {
 			return err
 		}
-		if *asJSON {
-			printJSON(map[string]any{"path": imagePath})
+		if flags.json {
+			respond(map[string]any{"path": imagePath})
 		} else {
 			fmt.Println(imagePath)
 		}
@@ -320,40 +867,72 @@ func runAgentCLI(args []string) error {
 		return fmt.Errorf("invalid daemon response: %w", err)
 	}
 	if command == "snapshot" {
-		tree, ok := result["tree"].(string)
-		if !ok {
-			return fmt.Errorf("daemon returned no snapshot tree")
+		if tree, ok := result["tree"].(string); ok {
+			result["snapshot"] = displayRefs(tree)
+			delete(result, "tree")
+		} else if change, ok := result["treeChange"].(map[string]any); ok {
+			if raw, ok := change["lines"].([]any); ok {
+				for i, v := range raw {
+					if line, ok := v.(string); ok {
+						raw[i] = displayRefs(line)
+					}
+				}
+				change["lines"] = raw
+			}
+			if changes, ok := result["changes"].([]any); ok {
+				for _, item := range changes {
+					if change, ok := item.(map[string]any); ok {
+						if id, ok := change["ref"].(string); ok {
+							change["ref"] = displayRef(id)
+						}
+					}
+				}
+			}
 		}
-		if snapshotInteractive {
-			tree = openwebhands.FormatSnapshotTree(tree, openwebhands.SnapshotFormatOptions{MaxDepth: -1, Filter: `/^\s*(\[[0-9]+-[0-9]+\]|heading:|notice:)/`})
+		if flags.json {
+			respond(result)
+		} else if snapshot, ok := result["snapshot"]; ok {
+			fmt.Println(snapshot)
+		} else {
+			printJSON(result)
 		}
-		result["tree"] = displayRefs(tree)
-		if !*asJSON {
-			fmt.Println(result["tree"])
-			return nil
-		}
+		return nil
 	}
-	if *asJSON {
-		printJSON(result)
+	if command == "eval" {
+		result["result"] = result["value"]
+		delete(result, "value")
+	}
+	if flags.json {
+		respond(result)
 		return nil
 	}
 	switch command {
-	case "open", "goto":
+	case "open":
 		fmt.Printf("%s\n%s\n", result["title"], result["url"])
-	case "get":
-		if value, ok := result[rest[0]]; ok {
-			fmt.Println(value)
-		} else {
+	case "get", "is":
+		value, ok := result[rest[0]]
+		if !ok {
 			return fmt.Errorf("daemon returned no %s", rest[0])
 		}
+		if v, ok := value.(string); ok {
+			fmt.Println(v)
+		} else {
+			printJSON(value)
+		}
+	case "read":
+		fmt.Println(result["text"])
 	case "eval":
-		printJSON(result["value"])
+		if s, ok := result["result"].(string); ok {
+			fmt.Println(s)
+		} else {
+			printJSON(result["result"])
+		}
 	case "tab":
 		tabs, ok := result["tabs"].([]any)
 		if !ok {
 			return fmt.Errorf("daemon returned no tabs")
 		}
-		for _, item := range tabs {
+		for i, item := range tabs {
 			tab, ok := item.(map[string]any)
 			if !ok {
 				continue
@@ -362,8 +941,20 @@ func runAgentCLI(args []string) error {
 			if tab["active"] == true {
 				marker = "*"
 			}
-			fmt.Printf("%s %s  %s  %s\n", marker, tab["id"], tab["title"], tab["url"])
+			fmt.Printf("%s %d  %s  %s  %s\n", marker, i, tab["id"], tab["title"], tab["url"])
 		}
+	case "find":
+		if method == "POST" && path == "/v1/inspect" {
+			for _, v := range result {
+				if s, ok := v.(string); ok {
+					fmt.Println(s)
+				} else {
+					printJSON(v)
+				}
+			}
+			return nil
+		}
+		fallthrough
 	default:
 		if result["completed"] != float64(1) {
 			return fmt.Errorf("action did not complete")

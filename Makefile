@@ -51,7 +51,7 @@ test-http:
 # The clients are proved against a real daemon when one can be built, and against
 # nothing but their own shapes when one cannot. Neither test needs a network.
 test-sdks: build
-	cd sdks/python && python3 -c "import openwebhands; print('python client', openwebhands.__version__)"
+	cd sdks/python && python3 -m unittest -v test_auth.py
 	cd sdks/typescript && node test.mjs
 
 smoke: build

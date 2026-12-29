@@ -27,10 +27,19 @@ are no long-lived branches to back-port to.
 
 ## How it is exposed
 
-There is no listener. The binary speaks MCP over **stdin/stdout only**: no port,
-no socket, no HTTP transport, no bearer token. Whoever can run the process can
-drive the browser, and nobody else can. That is the whole trust model, and it is
-deliberately small.
+The MCP mode uses stdin/stdout. The agent CLI starts a private, authenticated
+loopback daemon with a randomly generated bearer token saved in its private
+session state file. The explicit HTTP `serve` mode binds only to loopback and
+requires `OPENWEBHANDS_HTTP_TOKEN` or an explicit `--insecure-local-http` flag.
+The latter is unsafe with sensitive profiles. Do not expose the plaintext HTTP
+listener to a network; use an authenticated TLS reverse proxy or SSH tunnel.
+An embedding caller using the raw `httpapi.Server.Handler()` must supply its
+own authentication and listener policy.
+
+Auto-discovered project `config.yaml` cannot change the browser executable,
+extra launch arguments, persistent profile, or proxy. Explicit `--config` and
+process environment values are trusted inputs. Do not pass an untrusted file to
+`--config` or reuse your everyday browser profile with untrusted content.
 
 The browser it drives is a Chrome or Chromium the process launches. A persistent
 profile (`user_data_dir:`) keeps your logins in that browser, which is the point —
@@ -68,7 +77,7 @@ It is on by default in the shipped config because it is what makes a hard page
 solvable. Turn it off with `allow_code: false` or `OPENWEBHANDS_ALLOW_CODE=0` and
 the agent keeps the small surface: click, fill, select, press, and the rest by
 snapshot id. If you are driving a browser with credentials you care about, turn it
-off, or run the whole thing in a profile that holds nothing else.
+off (both HTTP `/v1/run` scripts and `/v1/evaluate` are gated), or run the whole thing in a profile that holds nothing else.
 
 ## What this does not claim
 

@@ -7,6 +7,7 @@
  */
 
 import assert from "node:assert/strict";
+import { createServer } from "node:http";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { Browser, NoMatchError, OpenWebHandsError, VERSION } from "./index.js";
@@ -43,6 +44,22 @@ await check("an unreachable daemon raises ConnectionFailed, not a crash", async 
   });
 });
 
+await check("HTTP bearer is sent; authentication failure never launches a replacement daemon", async () => {
+  const token = "x".repeat(64);
+  const server = createServer((req, res) => {
+    const authorized = req.headers.authorization === `Bearer ${token}`;
+    res.writeHead(authorized ? 200 : 401, {"Content-Type":"application/json"});
+    res.end(JSON.stringify(authorized ? {status:"ok"} : {error:"auth required"}));
+  });
+  await new Promise(resolve => server.listen(0,"127.0.0.1",resolve));
+  try {
+    const baseUrl = `http://127.0.0.1:${server.address().port}`;
+    assert.equal((await new Browser({baseUrl, token, start:false}).health()).status,"ok");
+    await assert.rejects(()=>new Browser({baseUrl, token:"wrong"}).health(),err=>err.status===401);
+    assert.throws(()=>new Browser({baseUrl:"http://example.com",token}),/HTTPS/);
+  } finally { await new Promise(resolve=>server.close(resolve)); }
+});
+
 if (process.env.OPENWEBHANDS_LIVE) {
   const fixture = path.resolve(
     path.dirname(fileURLToPath(import.meta.url)),
@@ -65,7 +82,7 @@ if (process.env.OPENWEBHANDS_LIVE) {
       const value = await browser.evaluate("document.getElementById('username').value");
       assert.equal(value, "js@example.com");
 
-      const line = tree.split("\n").find((candidate) => candidate.includes("Sign in"));
+      const line = tree.split("\n").find((candidate) => candidate.includes("button: Sign in"));
       assert.ok(line, "no Sign in line in the tree");
       const id = line.slice(line.indexOf("[") + 1, line.indexOf("]"));
       const clicked = await browser.click(id);

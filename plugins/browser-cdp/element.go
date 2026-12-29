@@ -2,6 +2,7 @@ package browser
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -18,14 +19,23 @@ import (
 // These are the verbs the action plugins call, and nothing above this file knows
 // that a rod element is underneath.
 
-func (a actable) ScrollIntoView(ctx context.Context) error {
-	return a.el.Context(ctx).ScrollIntoView()
+// The callback may pass the original, longer request context. Preserve
+// the deadline bound by Act/ActLight instead of resetting Rod to that context.
+func (a actable) contextElement(ctx context.Context) *rod.Element {
+	if a.ctx != nil {
+		return a.el.Context(a.ctx)
+	}
+	return a.el.Context(ctx)
 }
 
-func (a actable) Focus(ctx context.Context) error { return a.el.Context(ctx).Focus() }
+func (a actable) ScrollIntoView(ctx context.Context) error {
+	return a.contextElement(ctx).ScrollIntoView()
+}
+
+func (a actable) Focus(ctx context.Context) error { return a.contextElement(ctx).Focus() }
 
 func (a actable) Input(ctx context.Context, text string) error {
-	el := a.el.Context(ctx)
+	el := a.contextElement(ctx)
 	// rod.Input intentionally types at the current caret; the Actable contract is
 	// replace, not append. Select the existing text first so controlled search
 	// boxes do not silently concatenate a new query to their default value.
@@ -40,15 +50,47 @@ func (a actable) Select(ctx context.Context, values []string, by contracts.Selec
 	if by == contracts.SelectorCSS {
 		rodBy = rod.SelectorTypeCSSSector
 	}
-	return a.el.Context(ctx).Select(values, true, rodBy)
+	return a.contextElement(ctx).Select(values, true, rodBy)
 }
 
 func (a actable) Click(ctx context.Context) error {
-	return a.el.Context(ctx).Click(proto.InputMouseButtonLeft, 1)
+	return a.AgentClick(ctx, "left", 1)
+}
+
+// AgentClick performs real pointer actions. A known covered node fails now
+// instead of retrying a pointer hit for seconds. Rod retains the physical
+// click path for same-origin frames and open shadow roots.
+func (a actable) AgentClick(ctx context.Context, button string, count int) error {
+	if count != 1 && count != 2 {
+		return fmt.Errorf("click count must be 1 or 2")
+	}
+	var b proto.InputMouseButton
+	switch button {
+	case "left", "":
+		b = proto.InputMouseButtonLeft
+	case "right":
+		b = proto.InputMouseButtonRight
+	case "middle":
+		b = proto.InputMouseButtonMiddle
+	default:
+		return fmt.Errorf("unsupported mouse button %q", button)
+	}
+	el := a.contextElement(ctx)
+	if err := el.ScrollIntoView(); err != nil {
+		return err
+	}
+	if _, err := el.Interactable(); err != nil {
+		var covered *rod.CoveredError
+		if errors.As(err, &covered) {
+			return &coveredError{what: "another element"}
+		}
+		return &actionabilityError{stage: "not interactable", detail: shortErr(err)}
+	}
+	return el.Click(b, count)
 }
 
 func (a actable) Checked(ctx context.Context) (bool, error) {
-	v, err := a.el.Context(ctx).Property("checked")
+	v, err := a.contextElement(ctx).Property("checked")
 	if err != nil {
 		return false, err
 	}
@@ -56,11 +98,11 @@ func (a actable) Checked(ctx context.Context) (bool, error) {
 }
 
 func (a actable) SetFiles(ctx context.Context, paths []string) error {
-	return a.el.Context(ctx).SetFiles(paths)
+	return a.contextElement(ctx).SetFiles(paths)
 }
 
 func (a actable) EvalBool(ctx context.Context, js string) (bool, error) {
-	res, err := a.el.Context(ctx).Eval(js)
+	res, err := a.contextElement(ctx).Eval(js)
 	if err != nil {
 		return false, err
 	}
@@ -70,9 +112,9 @@ func (a actable) EvalBool(ctx context.Context, js string) (bool, error) {
 	return res.Value.Bool(), nil
 }
 
-func (a actable) WaitVisible(ctx context.Context) error { return a.el.Context(ctx).WaitVisible() }
+func (a actable) WaitVisible(ctx context.Context) error { return a.contextElement(ctx).WaitVisible() }
 
-func (a actable) WaitEnabled(ctx context.Context) error { return a.el.Context(ctx).WaitEnabled() }
+func (a actable) WaitEnabled(ctx context.Context) error { return a.contextElement(ctx).WaitEnabled() }
 
 // sanitizeName reduces a page-supplied filename to something safe to write.
 func sanitizeName(n string) string {

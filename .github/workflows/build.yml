@@ -44,6 +44,9 @@ jobs:
       - name: Unit tests
         run: make test-unit
 
+      - name: Installer fails closed
+        run: python3 scripts/installer-security-test.py
+
       - name: Build the binary
         run: go build -ldflags "-X github.com/AMRITO-KUNDU/openwebhands/sdk.Version=ci" -o openwebhands ./apps/cli
 
@@ -88,4 +91,4 @@ jobs:
       - name: Python and JavaScript clients
         run: |
           export PATH="$PWD:$PATH"
-          make test-sdks
+          OPENWEBHANDS_LIVE=1 make test-sdks

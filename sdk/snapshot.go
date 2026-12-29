@@ -86,12 +86,33 @@ func (p *Page) Snapshot(ctx context.Context, options *PageSnapshotOptions) (*Sna
 // AgentSnapshot is the compact, accessibility-first view used by agent transports.
 // Legacy Page.Snapshot retains its replayable XPath response shape.
 func (p *Page) AgentSnapshot(ctx context.Context, options *PageSnapshotOptions) (*SnapshotResult, error) {
+	return p.AgentSnapshotScoped(ctx, options, "")
+}
+
+func (p *Page) AgentSnapshotScoped(ctx context.Context, options *PageSnapshotOptions, selector string) (*SnapshotResult, error) {
+	if options != nil && options.Timeout != nil && *options.Timeout > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, time.Duration(*options.Timeout)*time.Millisecond)
+		defer cancel()
+	}
 	provider, ok := p.tab.(contracts.AgentSnapshotter)
 	if !ok {
 		return nil, fmt.Errorf("driver does not support safe agent snapshots")
 	}
 	full := options != nil && options.Full != nil && *options.Full
-	snap, err := provider.AgentSnapshot(ctx, full)
+	var snap contracts.Snapshot
+	var err error
+	if strings.TrimSpace(selector) != "" {
+		scoped, ok := p.tab.(interface {
+			AgentSnapshotScoped(context.Context, bool, string) (contracts.Snapshot, error)
+		})
+		if !ok {
+			return nil, fmt.Errorf("driver does not support CSS scoped snapshots")
+		}
+		snap, err = scoped.AgentSnapshotScoped(ctx, full, selector)
+	} else {
+		snap, err = provider.AgentSnapshot(ctx, full)
+	}
 	if err != nil {
 		return nil, err
 	}

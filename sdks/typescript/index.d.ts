@@ -13,6 +13,8 @@ export interface BrowserOptions {
   start?: boolean;
   /** How long one call may take, in milliseconds. */
   timeoutMs?: number;
+  /** HTTP bearer token for an existing daemon; defaults to OPENWEBHANDS_HTTP_TOKEN. */
+  token?: string;
 }
 
 export interface HealthResponse {

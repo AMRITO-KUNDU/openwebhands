@@ -13,6 +13,7 @@
  */
 
 import { spawn } from "node:child_process";
+import { randomBytes } from "node:crypto";
 
 export const DEFAULT_BASE_URL = "http://127.0.0.1:7373";
 export const DEFAULT_SESSION = "default";
@@ -52,6 +53,7 @@ export class ConnectionFailed extends OpenWebHandsError {
  * @param {string} [options.session] which session to use; sessions are separate browsers
  * @param {boolean} [options.start] start the daemon when it is not running and `openwebhands` is on PATH
  * @param {number} [options.timeoutMs] how long one call may take
+ * @param {string} [options.token] HTTP bearer token, defaults to OPENWEBHANDS_HTTP_TOKEN
  */
 export class Browser {
   constructor(options = {}) {
@@ -59,6 +61,10 @@ export class Browser {
     this.session = options.session ?? DEFAULT_SESSION;
     this.timeoutMs = options.timeoutMs ?? 180_000;
     this.shouldStart = options.start ?? true;
+    this.token = options.token ?? process.env.OPENWEBHANDS_HTTP_TOKEN ?? "";
+    const parsed = new URL(this.baseUrl);
+    const local = ["127.0.0.1", "localhost", "[::1]"].includes(parsed.hostname);
+    if (this.token && !local && parsed.protocol !== "https:") throw new Error("HTTP bearer tokens require HTTPS for remote daemon URLs");
     this.child = null;
     this.ready = false;
     this.healthBody = null;
@@ -88,14 +94,16 @@ export class Browser {
   /** Start the daemon, once, when this client is allowed to and it is local. */
   async #launch() {
     const url = new URL(this.baseUrl);
-    if (!["127.0.0.1", "localhost"].includes(url.hostname)) {
+    if (!["127.0.0.1", "localhost"].includes(url.hostname) || url.protocol !== "http:") {
       throw new ConnectionFailed(
         `no openwebhands daemon at ${this.baseUrl}, and it is not a local address this client could start one on`,
       );
     }
+    if (!this.token) this.token = randomBytes(32).toString("hex");
     this.child = spawn("openwebhands", ["serve", "--addr", `${url.hostname}:${url.port || 7373}`], {
       stdio: "ignore",
       detached: true,
+      env: { ...process.env, OPENWEBHANDS_HTTP_TOKEN: this.token },
     });
     this.child.on("error", () => {
       this.child = null;
@@ -107,7 +115,9 @@ export class Browser {
       try {
         await this.#request("GET", "/health");
         return;
-      } catch {
+      } catch (err) {
+        if (!(err instanceof ConnectionFailed)) throw err;
+        if (!this.child || this.child.exitCode !== null) throw new ConnectionFailed("openwebhands serve exited before becoming ready");
         await new Promise((resolve) => setTimeout(resolve, 150));
       }
     }
@@ -263,6 +273,7 @@ export class Browser {
   // ---- transport ---------------------------------------------------------
 
   async #request(method, path, payload = null, query = null, raw = false) {
+    if (path !== "/health" && path !== "/v1/close" && !this.ready && this.shouldStart) await this.health();
     let url = this.baseUrl + path;
     if (query) {
       const search = new URLSearchParams();
@@ -273,7 +284,8 @@ export class Browser {
       if (encoded) url += `?${encoded}`;
     }
 
-    const init = { method, headers: { Accept: "application/json" }, signal: AbortSignal.timeout(this.timeoutMs) };
+    const init = { method, headers: { Accept: "application/json" }, signal: AbortSignal.timeout(this.timeoutMs), redirect: "error" };
+    if (this.token) init.headers.Authorization = `Bearer ${this.token}`;
     if (payload !== null) {
       init.headers["Content-Type"] = "application/json";
       init.body = JSON.stringify(payload);

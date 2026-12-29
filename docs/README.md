@@ -18,7 +18,8 @@ dependency-free client for Python and JavaScript.
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/AMRITO-KUNDO/openwebhands/main/install.sh | sh
+export OPENWEBHANDS_HTTP_TOKEN="$(openssl rand -hex 32)"  # keep private
 openwebhands serve &
-curl -s localhost:7373/v1/goto -d '{"url":"https://example.com"}'
-curl -s localhost:7373/v1/snapshot
+curl -s -H "Authorization: Bearer $OPENWEBHANDS_HTTP_TOKEN" localhost:7373/v1/goto -d '{"url":"https://example.com"}'
+curl -s -H "Authorization: Bearer $OPENWEBHANDS_HTTP_TOKEN" localhost:7373/v1/snapshot
 ```

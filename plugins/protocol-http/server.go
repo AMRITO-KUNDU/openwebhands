@@ -19,11 +19,13 @@ package httpapi
 
 import (
 	"context"
+	"crypto/subtle"
 	"errors"
 	"fmt"
 	"log"
 	"net"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 
@@ -42,6 +44,10 @@ const DefaultAddr = "127.0.0.1:7373"
 type Options struct {
 	// Addr is the listen address. Empty means DefaultAddr.
 	Addr string
+	// HTTPToken authenticates every route when Start exposes the server.
+	HTTPToken string
+	// InsecureLocalHTTP explicitly permits anonymous loopback-only compatibility.
+	InsecureLocalHTTP bool
 	// Headless runs Chrome without a window. Defaults to true, which is what a
 	// server wants and what a person debugging wants to turn off.
 	Headless bool
@@ -96,13 +102,21 @@ func (s *Server) Addr() string {
 
 // Start serves until ctx is cancelled.
 func (s *Server) Start(ctx context.Context) error {
+	if err := s.validateNetworkAuth(); err != nil {
+		return err
+	}
 	listener, err := net.Listen("tcp", s.opts.Addr)
 	if err != nil {
 		return fmt.Errorf("listen %s: %w", s.opts.Addr, err)
 	}
 
+	defer listener.Close()
+	if !isLoopback(listener) {
+		return fmt.Errorf("HTTP serve requires a loopback address; use an authenticated TLS reverse proxy or SSH tunnel for remote access")
+	}
 	server := &http.Server{
-		Handler:           s.Handler(),
+		Addr:              listener.Addr().String(),
+		Handler:           s.networkHandler(),
 		ReadHeaderTimeout: 10 * time.Second,
 		// No write timeout: a snapshot of a large page and a screenshot of a long
 		// one are both legitimately slow, and cutting them off mid-body would look
@@ -113,8 +127,8 @@ func (s *Server) Start(ctx context.Context) error {
 	s.mu.Unlock()
 
 	s.logf("%s %s — http on http://%s (code mode: %t)", "openwebhands", openwebhands.Version, listener.Addr(), s.opts.AllowCode)
-	if !isLoopback(listener) {
-		s.logf("warning: listening on %s, which is not the loopback interface; this browser carries the caller's logins", listener.Addr())
+	if s.opts.InsecureLocalHTTP {
+		s.logf("warning: anonymous HTTP compatibility mode; any local process can control this browser")
 	}
 
 	go func() {
@@ -130,6 +144,37 @@ func (s *Server) Start(ctx context.Context) error {
 	}
 	s.closeAll()
 	return err
+}
+
+// Start is the public network entry point. Handler is intentionally transport-
+// agnostic for embedding: the CLI daemon puts its own bearer guard around it.
+func (s *Server) validateNetworkAuth() error {
+	if s.opts.InsecureLocalHTTP {
+		if s.opts.HTTPToken != "" {
+			return fmt.Errorf("choose a token or explicit insecure local mode, not both")
+		}
+		return nil
+	}
+	if len(s.opts.HTTPToken) < 32 || strings.IndexFunc(s.opts.HTTPToken, func(r rune) bool { return r < 33 || r > 126 }) >= 0 {
+		return fmt.Errorf("set OPENWEBHANDS_HTTP_TOKEN to a random token of at least 32 printable non-space ASCII characters, or explicitly use --insecure-local-http")
+	}
+	return nil
+}
+
+func (s *Server) networkHandler() http.Handler {
+	next := s.Handler()
+	if s.opts.InsecureLocalHTTP {
+		return next
+	}
+	want := []byte("Bearer " + s.opts.HTTPToken)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), want) != 1 {
+			w.Header().Set("WWW-Authenticate", "Bearer")
+			writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "HTTP bearer authentication required", "code": http.StatusUnauthorized})
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 // Close stops the listener and every browser it started.

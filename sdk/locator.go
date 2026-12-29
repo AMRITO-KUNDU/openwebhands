@@ -321,7 +321,7 @@ func (l *PageLocator) SetInputFiles(ctx context.Context, paths []string, options
 // ScrollTo brings the element into view, centred where the page allows it.
 
 func (l *PageLocator) ScrollTo(ctx context.Context, options *LocatorWaitForOptions) error {
-	if strings.HasPrefix(l.identifier(), contracts.AgentRefPrefix) {
+	if strings.HasPrefix(l.identifier(), contracts.AgentRefPrefix) || strings.HasPrefix(l.identifier(), contracts.BoundRefPrefix) {
 		return l.page.tab.ActLight(ctx, l.identifier(), func(el contracts.Actable) error { return el.ScrollIntoView(ctx) })
 	}
 	sel, err := l.resolved(ctx)

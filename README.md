@@ -25,7 +25,7 @@
 ```sh
 openwebhands open https://example.com
 openwebhands snapshot -i
-openwebhands click @e1-2   # use the actual ref from your snapshot
+openwebhands click @e2   # use the actual ref from your snapshot
 openwebhands snapshot
 openwebhands close
 ```
@@ -150,13 +150,14 @@ The same browser, reached four ways. Pick the interface your code already speaks
 
 **CLI, from an agent with a shell.** `openwebhands open <url>`, `snapshot -i`, `click <ref>`. The CLI starts an authenticated private daemon automatically.
 
-**HTTP, from any language.** One process, one warm browser, JSON in and out:
+**HTTP, from any language.** One process, one warm browser, authenticated JSON in and out:
 
 ```bash
+export OPENWEBHANDS_HTTP_TOKEN="$(openssl rand -hex 32)"  # keep private
 openwebhands serve &                                        # 127.0.0.1:7373
-curl -s localhost:7373/v1/goto -d '{"url":"https://example.com"}'
-curl -s localhost:7373/v1/snapshot
-curl -s localhost:7373/v1/run  -d '{"instruction":"click the more information link"}'
+curl -s -H "Authorization: Bearer $OPENWEBHANDS_HTTP_TOKEN" localhost:7373/v1/goto -d '{"url":"https://example.com"}'
+curl -s -H "Authorization: Bearer $OPENWEBHANDS_HTTP_TOKEN" localhost:7373/v1/snapshot
+curl -s -H "Authorization: Bearer $OPENWEBHANDS_HTTP_TOKEN" localhost:7373/v1/run  -d '{"instruction":"click the more information link"}'
 ```
 
 **An SDK, if you would rather not write curl.** Dependency-free clients that start
@@ -202,7 +203,7 @@ curl -fsSL https://raw.githubusercontent.com/AMRITO-KUNDO/openwebhands/main/inst
 
 It picks the build for your platform from the latest release, checks the published
 SHA-256, and puts the binary in `~/.local/bin` (`OPENWEBHANDS_BIN_DIR` to change
-that). Linux, macOS and Windows on amd64 and arm64 are published.
+that). Linux and macOS amd64/arm64, and Windows amd64, are published. Windows ARM64 builds from source.
 
 <details>
 <summary><b>From source</b></summary>

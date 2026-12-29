@@ -15,7 +15,7 @@ When a shell is available, use the direct CLI on current main:
 ```sh
 openwebhands open https://example.com
 openwebhands snapshot -i
-openwebhands click @e1-2  # copy the actual ref
+openwebhands click @e2  # copy the actual ref
 openwebhands snapshot
 ```
 

@@ -2,6 +2,7 @@ package browser
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -21,6 +22,7 @@ type agentRef struct {
 	Role     string
 	Name     string
 	Frames   []proto.DOMBackendNodeID
+	Context  string
 }
 
 var agentEpoch atomic.Uint64
@@ -98,8 +100,51 @@ func keepRole(role, name string) bool {
 	return false
 }
 
-func refSelector(document string, n *proto.AccessibilityAXNode, frames []proto.DOMBackendNodeID) string {
-	raw, _ := json.Marshal(agentRef{document, n.BackendDOMNodeID, axString(n.Role), axString(n.Name), frames})
+// itemContext captures the nearest semantic item, excluding mutable control
+// values and labels. It uses DOM identity of the item plus human-readable
+// context; moving an unchanged article preserves the reference but recycling
+// its button for a differently named article does not.
+func itemContext(n *proto.AccessibilityAXNode, byID map[proto.AccessibilityAXNodeID]*proto.AccessibilityAXNode, cache map[proto.AccessibilityAXNodeID]string) string {
+	for p := byID[n.ParentID]; p != nil; p = byID[p.ParentID] {
+		role := axString(p.Role)
+		if role != "article" && role != "row" && role != "listitem" && !(role == "group" && axString(p.Name) != "") {
+			continue
+		}
+		if cached, ok := cache[p.NodeID]; ok {
+			return cached
+		}
+		h := sha256.New()
+		fmt.Fprintf(h, "%d:%s:%q", p.BackendDOMNodeID, role, axString(p.Name))
+		seen := map[proto.AccessibilityAXNodeID]bool{}
+		var text func(*proto.AccessibilityAXNode)
+		text = func(child *proto.AccessibilityAXNode) {
+			if child == nil || seen[child.NodeID] {
+				return
+			}
+			seen[child.NodeID] = true
+			r := axString(child.Role)
+			if actionableRole(r) || r == "InlineTextBox" {
+				return
+			}
+			if !child.Ignored && (r == "heading" || r == "StaticText" || r == "rowheader" || r == "columnheader" || r == "cell") {
+				fmt.Fprintf(h, "|%s:%q", r, axString(child.Name))
+			}
+			for _, id := range child.ChildIDs {
+				text(byID[id])
+			}
+		}
+		for _, id := range p.ChildIDs {
+			text(byID[id])
+		}
+		digest := fmt.Sprintf("%x", h.Sum(nil))
+		cache[p.NodeID] = digest
+		return digest
+	}
+	return ""
+}
+
+func refSelector(document string, n *proto.AccessibilityAXNode, frames []proto.DOMBackendNodeID, context string) string {
+	raw, _ := json.Marshal(agentRef{Document: document, Backend: n.BackendDOMNodeID, Role: axString(n.Role), Name: axString(n.Name), Frames: frames, Context: context})
 	return contracts.AgentRefPrefix + base64.RawURLEncoding.EncodeToString(raw)
 }
 
@@ -107,6 +152,12 @@ func refSelector(document string, n *proto.AccessibilityAXNode, frames []proto.D
 // names from the DOM. Passive text has a separate budget; controls are never
 // dropped just because a long article precedes them.
 func (t *CDPTab) AgentSnapshot(ctx context.Context, full bool) (contracts.Snapshot, error) {
+	return t.AgentSnapshotScoped(ctx, full, "")
+}
+
+// AgentSnapshotScoped keeps only a CSS subtree of the current top-level DOM,
+// not lines matching a substring. Exactly one selector match is required.
+func (t *CDPTab) AgentSnapshotScoped(ctx context.Context, full bool, selector string) (contracts.Snapshot, error) {
 	if err := t.Ensure(ctx); err != nil {
 		return contracts.Snapshot{}, err
 	}
@@ -123,6 +174,24 @@ func (t *CDPTab) AgentSnapshot(ctx context.Context, full bool) (contracts.Snapsh
 		return contracts.Snapshot{}, fmt.Errorf("read visibility: %w", err)
 	}
 	hidden := hiddenAXNodes(dom)
+	var scope map[proto.DOMBackendNodeID]bool
+	if strings.TrimSpace(selector) != "" {
+		elements, err := page.Elements(selector)
+		if err != nil {
+			return contracts.Snapshot{}, fmt.Errorf("invalid CSS selector: %w", err)
+		}
+		if len(elements) != 1 {
+			return contracts.Snapshot{}, fmt.Errorf("scope selector must match exactly one element; matched %d", len(elements))
+		}
+		node, err := elements[0].Describe(0, false)
+		if err != nil {
+			return contracts.Snapshot{}, err
+		}
+		scope = scopeBackendNodes(dom, node.BackendNodeID)
+		if len(scope) == 0 {
+			return contracts.Snapshot{}, fmt.Errorf("scope unavailable; call snapshot again")
+		}
+	}
 	end, err := documentIdentity(page)
 	if err != nil || end != doc {
 		return contracts.Snapshot{}, fmt.Errorf("document changed during snapshot; call snapshot again")
@@ -137,6 +206,11 @@ func (t *CDPTab) AgentSnapshot(ctx context.Context, full bool) (contracts.Snapsh
 	}
 	epoch := t.agentEpoch
 	nextIDs := make(map[string]uint64)
+	if scope != nil {
+		for k, v := range t.agentIDs {
+			nextIDs[k] = v
+		}
+	}
 
 	snap := contracts.Snapshot{}
 	textBudget := 12000
@@ -151,6 +225,7 @@ func (t *CDPTab) AgentSnapshot(ctx context.Context, full bool) (contracts.Snapsh
 			byID[n.NodeID] = n
 		}
 		visited := map[proto.AccessibilityAXNodeID]bool{}
+		contextCache := map[proto.AccessibilityAXNodeID]string{}
 		var walk func(*proto.AccessibilityAXNode, int, string)
 		walk = func(n *proto.AccessibilityAXNode, depth int, namedAncestor string) {
 			if n == nil || visited[n.NodeID] {
@@ -158,7 +233,7 @@ func (t *CDPTab) AgentSnapshot(ctx context.Context, full bool) (contracts.Snapsh
 			}
 			visited[n.NodeID] = true
 			role, name := axString(n.Role), axString(n.Name)
-			keep := !hidden[n.BackendDOMNodeID] && !n.Ignored && keepRole(role, name)
+			keep := (scope == nil || len(frames) > 0 || scope[n.BackendDOMNodeID]) && !hidden[n.BackendDOMNodeID] && !n.Ignored && keepRole(role, name)
 			if role == "StaticText" && (name == "" || strings.Contains(namedAncestor, name)) {
 				keep = false
 			}
@@ -173,7 +248,7 @@ func (t *CDPTab) AgentSnapshot(ctx context.Context, full bool) (contracts.Snapsh
 			if keep {
 				node := contracts.TreeNode{Role: compactRole(role), Name: name, Depth: depth}
 				if actionableRole(role) && n.BackendDOMNodeID != 0 {
-					node.Selector = refSelector(doc, n, frames)
+					node.Selector = refSelector(doc, n, frames, itemContext(n, byID, contextCache))
 					id := t.agentIDs[node.Selector]
 					if id == 0 {
 						id = agentRefSequence.Add(1)
@@ -318,7 +393,38 @@ func hiddenAXNodes(dom *proto.DOMSnapshotCaptureSnapshotResult) map[proto.DOMBac
 	return result
 }
 
+func scopeBackendNodes(dom *proto.DOMSnapshotCaptureSnapshotResult, root proto.DOMBackendNodeID) map[proto.DOMBackendNodeID]bool {
+	result := map[proto.DOMBackendNodeID]bool{}
+	for _, d := range dom.Documents {
+		if d.Nodes == nil {
+			continue
+		}
+		nodes := d.Nodes
+		for i, id := range nodes.BackendNodeID {
+			if id == root {
+				result[id] = true
+				continue
+			}
+			if i < len(nodes.ParentIndex) {
+				p := nodes.ParentIndex[i]
+				if p >= 0 && p < i && result[nodes.BackendNodeID[p]] {
+					result[id] = true
+				}
+			}
+		}
+	}
+	return result
+}
+
 func (t *CDPTab) resolveAgentRef(ctx context.Context, identifier string) (*rod.Element, error) {
+	return t.resolveAgentRefMode(ctx, identifier, true)
+}
+
+func (t *CDPTab) resolveAgentRefForRead(ctx context.Context, identifier string) (*rod.Element, error) {
+	return t.resolveAgentRefMode(ctx, identifier, false)
+}
+
+func (t *CDPTab) resolveAgentRefMode(ctx context.Context, identifier string, actionable bool) (*rod.Element, error) {
 	stale := func() (*rod.Element, error) {
 		return nil, fmt.Errorf("snapshot reference is stale or not actionable; call snapshot again")
 	}
@@ -341,13 +447,35 @@ func (t *CDPTab) resolveAgentRef(ctx context.Context, identifier string) (*rod.E
 	if err != nil || doc != r.Document {
 		return stale()
 	}
-	ax, err := (proto.AccessibilityGetPartialAXTree{BackendNodeID: r.Backend, FetchRelatives: false}).Call(page)
-	if err != nil || len(ax.Nodes) == 0 {
+	var nodes []*proto.AccessibilityAXNode
+	if r.Context != "" {
+		ax, e := (proto.AccessibilityGetFullAXTree{FrameID: page.FrameID}).Call(page)
+		err = e
+		if ax != nil {
+			nodes = ax.Nodes
+		}
+	} else {
+		ax, e := (proto.AccessibilityGetPartialAXTree{BackendNodeID: r.Backend, FetchRelatives: false}).Call(page)
+		err = e
+		if ax != nil {
+			nodes = ax.Nodes
+		}
+	}
+	if err != nil || len(nodes) == 0 {
 		return stale()
 	}
 	valid := false
-	for _, n := range ax.Nodes {
+	for _, n := range nodes {
 		if n.BackendDOMNodeID == r.Backend && !n.Ignored && axString(n.Role) == r.Role && axString(n.Name) == r.Name {
+			if r.Context != "" {
+				byID := map[proto.AccessibilityAXNodeID]*proto.AccessibilityAXNode{}
+				for _, node := range nodes {
+					byID[node.NodeID] = node
+				}
+				if itemContext(n, byID, map[proto.AccessibilityAXNodeID]string{}) != r.Context {
+					return stale()
+				}
+			}
 			valid = true
 			break
 		}
@@ -362,6 +490,9 @@ func (t *CDPTab) resolveAgentRef(ctx context.Context, identifier string) (*rod.E
 	el, err := page.ElementFromObject(node.Object)
 	if err != nil {
 		return stale()
+	}
+	if !actionable {
+		return el, nil
 	}
 	visible, err := el.Eval(`() => {
   if (!this.isConnected || this.ownerDocument !== document || !this.getClientRects().length) return false;

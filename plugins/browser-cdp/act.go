@@ -32,6 +32,7 @@ type actable struct {
 	el       *rod.Element
 	frames   []string
 	agentRef bool
+	ctx      context.Context
 }
 
 func actionFrames(identifier string) []string {
@@ -63,11 +64,11 @@ func (t *CDPTab) Act(ctx context.Context, identifier string, fn func(contracts.A
 		if err := t.scrollFramePathIntoView(actx, frames); err != nil {
 			return err
 		}
-		el = el.Timeout(defaultActionTimeout)
+		el = el.Context(actx)
 		if err := t.waitActionable(el); err != nil {
 			return err
 		}
-		return fn(actable{el: el, frames: frames, agentRef: strings.HasPrefix(identifier, contracts.AgentRefPrefix)})
+		return fn(actable{el: el, ctx: actx, frames: frames, agentRef: strings.HasPrefix(identifier, contracts.AgentRefPrefix)})
 	})
 }
 
@@ -91,7 +92,7 @@ func (t *CDPTab) ActLight(ctx context.Context, identifier string, fn func(contra
 		if err := t.scrollFramePathIntoView(actx, frames); err != nil {
 			return err
 		}
-		return fn(actable{el: el.Timeout(defaultActionTimeout), frames: frames, agentRef: strings.HasPrefix(identifier, contracts.AgentRefPrefix)})
+		return fn(actable{el: el.Context(actx), ctx: actx, frames: frames, agentRef: strings.HasPrefix(identifier, contracts.AgentRefPrefix)})
 	})
 }
 
@@ -112,8 +113,14 @@ func (t *CDPTab) waitActionable(el *rod.Element) error {
 	if err := el.WaitVisible(); err != nil {
 		return &actionabilityError{stage: "not visible", detail: shortErr(err)}
 	}
-	if err := el.WaitEnabled(); err != nil {
-		return &actionabilityError{stage: "disabled", detail: shortErr(err)}
+	// A disabled target is a definite state, not a missing element. Refuse
+	// immediately rather than waiting the entire deadline.
+	enabled, err := el.Eval(`()=> !this.matches(':disabled') && !this.closest('[aria-disabled="true"]')`)
+	if err != nil {
+		return err
+	}
+	if enabled == nil || !enabled.Value.Bool() {
+		return &actionabilityError{stage: "disabled", detail: "control is disabled"}
 	}
 	if err := el.WaitStable(50 * time.Millisecond); err != nil {
 		return &actionabilityError{stage: "still moving", detail: shortErr(err)}
@@ -194,6 +201,8 @@ func (t *CDPTab) resolveRod(ctx context.Context, identifier string) (*rod.Elemen
 	switch {
 	case strings.HasPrefix(identifier, contracts.AgentRefPrefix):
 		return t.resolveAgentRef(ctx, identifier)
+	case strings.HasPrefix(identifier, contracts.BoundRefPrefix):
+		return t.resolveBoundTarget(ctx, identifier)
 	case strings.HasPrefix(identifier, "/"):
 		return t.Page.ElementX(identifier)
 	case strings.HasPrefix(identifier, "ax:"):

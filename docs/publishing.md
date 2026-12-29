@@ -86,3 +86,11 @@ Three places carry the version and must agree:
 
 `make version` prints the Go one. Bump all three in the release commit, then tag
 that commit.
+
+## License and release integrity
+
+Keep the SDK-local `LICENSE` and `NOTICE` copies identical to the repository
+root before publishing. Binary releases and the container include both files.
+The installers refuse missing, malformed, or mismatched platform checksums.
+A checksum proves file integrity against release metadata; it is not an
+independent signature or attestation of the executable.

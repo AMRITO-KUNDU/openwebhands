@@ -37,7 +37,7 @@ It starts a private persistent browser automatically.
 ```sh
 openwebhands open https://example.com
 openwebhands snapshot -i
-openwebhands click @e1-2  # use the actual ref in the tree
+openwebhands click @e2  # use the actual ref in the tree
 openwebhands close
 ```
 
@@ -46,12 +46,13 @@ See the [complete CLI reference](cli.md) for isolated sessions, tabs, and JSON o
 ### A. HTTP, from any language
 
 ```bash
+export OPENWEBHANDS_HTTP_TOKEN="$(openssl rand -hex 32)"  # keep private
 openwebhands serve            # 127.0.0.1:7373, stays up, keeps the browser warm
 ```
 
 ```bash
-curl -s localhost:7373/v1/goto -d '{"url":"https://example.com"}'
-curl -s localhost:7373/v1/snapshot
+curl -s -H "Authorization: Bearer $OPENWEBHANDS_HTTP_TOKEN" localhost:7373/v1/goto -d '{"url":"https://example.com"}'
+curl -s -H "Authorization: Bearer $OPENWEBHANDS_HTTP_TOKEN" localhost:7373/v1/snapshot
 ```
 
 The snapshot is the page as a tree, one line per node, and the bracketed id on a
@@ -63,8 +64,8 @@ line is what you act on:
 ```
 
 ```bash
-curl -s localhost:7373/v1/run -d '{"op":"click","id":"0-2"}'
-curl -s localhost:7373/v1/run -d '{"instruction":"click the more information link"}'
+curl -s -H "Authorization: Bearer $OPENWEBHANDS_HTTP_TOKEN" localhost:7373/v1/run -d '{"op":"click","id":"0-2"}'
+curl -s -H "Authorization: Bearer $OPENWEBHANDS_HTTP_TOKEN" localhost:7373/v1/run -d '{"instruction":"click the more information link"}'
 ```
 
 Full reference: [HTTP API](http-api.md).

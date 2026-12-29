@@ -54,7 +54,7 @@ func main() {
 			return
 		}
 		if err := runAgentCLI(args); err != nil {
-			fmt.Fprintln(os.Stderr, "error:", err)
+			printCLIError(err, wantsJSON(args))
 			os.Exit(1)
 		}
 		return
@@ -150,7 +150,8 @@ func runServe(args []string) {
 	stdio := fs.Bool("stdio", false, "serve MCP over stdio instead of HTTP")
 	headed := fs.Bool("headed", false, "show the browser window")
 	profile := fs.String("user-data-dir", "", "Chrome profile directory; keeps logins across restarts")
-	allowCode := fs.Bool("allow-code", true, "let /v1/run execute a script")
+	allowCode := fs.Bool("allow-code", true, "allow page scripts and evaluation")
+	insecure := fs.Bool("insecure-local-http", false, "allow anonymous loopback HTTP (unsafe compatibility mode)")
 	_ = fs.Parse(args)
 
 	if *stdio {
@@ -172,6 +173,8 @@ func runServe(args []string) {
 
 	server := httpapi.New(httpapi.Options{
 		Addr:               *addr,
+		HTTPToken:          os.Getenv("OPENWEBHANDS_HTTP_TOKEN"),
+		InsecureLocalHTTP:  *insecure,
 		Headless:           cfg.Headless && !*headed,
 		UserDataDir:        cfg.UserDataDir,
 		ExecutablePath:     cfg.ExecutablePath,
@@ -182,41 +185,34 @@ func runServe(args []string) {
 	})
 
 	fmt.Fprintf(os.Stderr, "%s %s — http on http://%s\n", contracts.ProductName, openwebhands.Version, *addr)
-	fmt.Fprintf(os.Stderr, "try: curl -s localhost:%s/v1/goto -d '{\"url\":\"https://example.com\"}'\n", port(*addr))
-	fmt.Fprintf(os.Stderr, "then: curl -s localhost:%s/v1/snapshot\n", port(*addr))
+	fmt.Fprintf(os.Stderr, "Use Authorization: Bearer $OPENWEBHANDS_HTTP_TOKEN on HTTP requests.\n")
 
 	if err := server.Start(ctx); err != nil {
 		log.Fatalf("serve: %v", err)
 	}
 }
 
-// port is the port of a listen address, for the two lines of help above.
-func port(addr string) string {
-	for i := len(addr) - 1; i >= 0; i-- {
-		if addr[i] == ':' {
-			return addr[i+1:]
-		}
-	}
-	return "7373"
-}
-
 func printHelp() {
 	fmt.Print(contracts.ProductName + ` — a browser for agents
 
-  openwebhands open <url>         open a page (starts a private browser session)
+  openwebhands open [url]         open a page (starts a private browser session)
   openwebhands snapshot [-i]      read accessible controls and their refs
-  openwebhands click <ref>        click a control, e.g. @e1-2
+  openwebhands click <selector|ref> click one control, e.g. @e2 or #submit
   openwebhands fill <ref> <text>  fill a control
   openwebhands press <key>        send a key to the focused element
   openwebhands get text|title|url read the active page
+  openwebhands find role button click --name Submit
+  openwebhands is visible <selector> inspect element state
   openwebhands screenshot <path> capture a PNG
-  openwebhands close             close the persistent browser session
+  openwebhands close [--all]     close persistent browser session(s)
+  openwebhands session [list|info] inspect local sessions
 
-  More: type, hover, check, uncheck, select, scroll, back, forward, reload, eval.
+  More: dblclick, focus, type, hover, check, uncheck, select, scroll, back, forward, reload, eval, pdf, upload, download, drag, read.
+  Snapshot flags: -i, -c, -d N, -s CSS, --delta, --full.
   Tab commands: tab list|new|select|close. Wait: wait <ms> or wait --url <substring>.
-  Global flags (before command): --session NAME, --headed, --config PATH, --json.
+  Global flags (before or after command): --session NAME, --headed, --config PATH, --json.
 
-  openwebhands serve              serve HTTP on 127.0.0.1:7373 (what any language calls)
+  openwebhands serve              serve authenticated loopback HTTP (set OPENWEBHANDS_HTTP_TOKEN)
   openwebhands mcp                serve MCP over stdio (what an agent runs)
   openwebhands doctor             check the browser and the tools on this machine
   openwebhands init [--force]     write a starter config.yaml
@@ -225,7 +221,7 @@ func printHelp() {
   serve flags: --addr, --headed, --user-data-dir, --allow-code, --stdio, --config
 
 MCP tools served: run, snapshot, screenshot.
-HTTP endpoints: /health, /v1/goto, /v1/snapshot, /v1/run, /v1/extract,
+HTTP endpoints: /health, /v1/goto, /v1/snapshot, /v1/run, /v1/inspect, /v1/extract,
 /v1/evaluate, /v1/text, /v1/screenshot, /v1/pdf, /v1/sessions.
 
 No key, no account, no model: the caller is the model.

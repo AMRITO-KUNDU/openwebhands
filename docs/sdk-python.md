@@ -64,6 +64,7 @@ browser.shutdown()                          # stop the daemon it started
 Start the daemon yourself when you want a profile that survives restarts:
 
 ```bash
+export OPENWEBHANDS_HTTP_TOKEN="$(openssl rand -hex 32)"
 openwebhands serve --user-data-dir ~/.owh/profile
 ```
 
@@ -89,3 +90,12 @@ openwebhands serve --user-data-dir ~/.owh/profile
 
 Errors: `OpenWebHandsError` (with `.status`), `NoMatchError` (422),
 `ConnectionFailed` (no daemon and none could be started).
+
+### HTTP authentication
+
+The client generates a private bearer token when it starts its own daemon. To
+connect to an existing secured daemon or share it across clients, set the same
+`OPENWEBHANDS_HTTP_TOKEN` in the server and client environments, or pass `token`
+to the Python constructor / JavaScript options. A 401 means the existing daemon
+denied the credentials; the client will not replace it. Remote token-bearing
+URLs require HTTPS. No model-provider key is required.

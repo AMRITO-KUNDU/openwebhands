@@ -43,6 +43,11 @@ $arch = if ([System.Environment]::Is64BitOperatingSystem) {
     exit 1
 }
 
+if ($arch -eq "arm64") {
+    Write-Err "Windows ARM64 release binary is not published; build from source instead."
+    exit 1
+}
+
 $repo = "AMRITO-KUNDU/openwebhands"
 $assetName = "openwebhands-windows-$arch.exe"
 Write-Info "Target system: windows/$arch ($assetName)"
@@ -111,26 +116,23 @@ try {
     exit 1
 }
 
-# 6. Checksum Verification (Optional / Best Effort)
+# 6. Mandatory checksum verification; fail closed before replacing any binary.
+$checksumTemp = Join-Path $InstallDir ("checksum-" + [Guid]::NewGuid().ToString("N") + ".txt")
 try {
-    $checksumTemp = Join-Path $InstallDir "checksum.txt"
-    Invoke-WebRequest -Uri $checksumUrl -OutFile $checksumTemp -Headers $headers -UseBasicParsing -ErrorAction SilentlyContinue
-    if (Test-Path $checksumTemp) {
-        $expectedHash = (Get-Content $checksumTemp | Select-String $assetName).Line.Split(" ")[0].Trim().ToLower()
-        if ($expectedHash) {
-            $actualHash = (Get-FileHash -Path $tempExe -Algorithm SHA256).Hash.ToLower()
-            if ($expectedHash -ne $actualHash) {
-                Remove-Item $tempExe -Force
-                Remove-Item $checksumTemp -Force
-                Write-Err "Checksum mismatch! Expected: $expectedHash, Got: $actualHash"
-                exit 1
-            }
-            Write-Ok "SHA-256 verification passed ($actualHash)"
-        }
-        Remove-Item $checksumTemp -Force
-    }
+    Invoke-WebRequest -Uri $checksumUrl -OutFile $checksumTemp -Headers $headers -UseBasicParsing -ErrorAction Stop
+    $assetPattern = "^\S+\s+\*?" + [regex]::Escape($assetName) + "$"
+    $matchingLines = @(Get-Content -LiteralPath $checksumTemp | Where-Object { $_ -match $assetPattern })
+    if ($matchingLines.Count -ne 1 -or $matchingLines[0] -notmatch "^[0-9a-fA-F]{64}\s+") { throw "Missing, malformed, or duplicate checksum for $assetName" }
+    $expectedHash = ($matchingLines[0] -split '\s+')[0].ToLowerInvariant()
+    $actualHash = (Get-FileHash -LiteralPath $tempExe -Algorithm SHA256 -ErrorAction Stop).Hash.ToLowerInvariant()
+    if ($expectedHash -ne $actualHash) { throw "Checksum mismatch for $assetName" }
+    Write-Ok "SHA-256 verification passed"
 } catch {
-    # Checksum file optional if release omitted it
+    Write-Err "Required checksum verification failed: $_"
+    if (Test-Path -LiteralPath $tempExe) { Remove-Item -LiteralPath $tempExe -Force }
+    exit 1
+} finally {
+    if (Test-Path -LiteralPath $checksumTemp) { Remove-Item -LiteralPath $checksumTemp -Force }
 }
 
 # Move temp binary into place

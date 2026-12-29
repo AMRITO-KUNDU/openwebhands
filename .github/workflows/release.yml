@@ -107,7 +107,7 @@ jobs:
           path: dist
           merge-multiple: true
       - name: Include the project license
-        run: cp LICENSE dist/LICENSE
+        run: cp LICENSE NOTICE dist/
       - name: Publish the release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

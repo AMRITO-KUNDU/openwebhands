@@ -1,6 +1,7 @@
 # HTTP API
 
 ```bash
+export OPENWEBHANDS_HTTP_TOKEN="$(openssl rand -hex 32)"  # keep private
 openwebhands serve                 # http://127.0.0.1:7373
 openwebhands serve --addr 127.0.0.1:9000 --headed --user-data-dir ~/.owh
 ```
@@ -11,10 +12,10 @@ response is the SDK's own result, so what you read here is what Go reads.
 ## The default session
 
 A call that names no session uses **`default`**, launched on the first request and
-kept until you close it. That is why the first curl needs no setup step:
+kept until you close it. After starting the authenticated server, the first call launches the browser:
 
 ```bash
-curl -s localhost:7373/v1/goto -d '{"url":"https://example.com"}'
+curl -s -H "Authorization: Bearer $OPENWEBHANDS_HTTP_TOKEN" localhost:7373/v1/goto -d '{"url":"https://example.com"}'
 ```
 
 Named sessions exist for running several browsers side by side. Pass
@@ -31,6 +32,8 @@ JSON, with the status code repeated in the body:
 
 | Status | Meaning |
 |---|---|
+| 401 | missing or incorrect bearer token |
+| 403 | code mode disabled |
 | 400 | the request is malformed or incomplete |
 | 404 | no such session or route |
 | 422 | the page answered nothing (`ErrNoMatch`) |
@@ -57,7 +60,7 @@ finds by accident.
 ### `POST /v1/goto`
 
 ```bash
-curl -s localhost:7373/v1/goto -d '{"url":"https://example.com","timeout_ms":30000}'
+curl -s -H "Authorization: Bearer $OPENWEBHANDS_HTTP_TOKEN" localhost:7373/v1/goto -d '{"url":"https://example.com","timeout_ms":30000}'
 ```
 
 ```json
@@ -79,7 +82,7 @@ carries a bracketed id; that id is what `run` takes.
 | `ids` | also return the id → live reference map (not a replayable XPath) |
 
 ```bash
-curl -s 'localhost:7373/v1/snapshot?compact=true'
+curl -s -H "Authorization: Bearer $OPENWEBHANDS_HTTP_TOKEN" 'localhost:7373/v1/snapshot?compact=true'
 ```
 
 ```json
@@ -96,16 +99,16 @@ Four shapes, easiest first.
 
 ```bash
 # a sentence — no snapshot, no id
-curl -s localhost:7373/v1/run -d '{"instruction":"fill the email with a@b.com"}'
+curl -s -H "Authorization: Bearer $OPENWEBHANDS_HTTP_TOKEN" localhost:7373/v1/run -d '{"instruction":"fill the email with a@b.com"}'
 
 # one action
-curl -s localhost:7373/v1/run -d '{"op":"click","id":"0-2"}'
+curl -s -H "Authorization: Bearer $OPENWEBHANDS_HTTP_TOKEN" localhost:7373/v1/run -d '{"op":"click","id":"0-2"}'
 
 # several, in order
-curl -s localhost:7373/v1/run -d '{"actions":[{"op":"fill","id":"0-3","value":"a@b.com"},{"op":"click","id":"0-4"}]}'
+curl -s -H "Authorization: Bearer $OPENWEBHANDS_HTTP_TOKEN" localhost:7373/v1/run -d '{"actions":[{"op":"fill","id":"0-3","value":"a@b.com"},{"op":"click","id":"0-4"}]}'
 
 # a script, when a sequence of clicks cannot express it (needs --allow-code)
-curl -s localhost:7373/v1/run -d '{"code":"return document.title"}'
+curl -s -H "Authorization: Bearer $OPENWEBHANDS_HTTP_TOKEN" localhost:7373/v1/run -d '{"code":"return document.title"}'
 ```
 
 Ops: `click`, `fill`, `type`, `press`, `hover`, `check`, `uncheck`, `select`,
@@ -118,7 +121,7 @@ could not find.
 ### `POST /v1/extract`
 
 ```bash
-curl -s localhost:7373/v1/extract -d '{"fields":["invoice number","total","date"]}'
+curl -s -H "Authorization: Bearer $OPENWEBHANDS_HTTP_TOKEN" localhost:7373/v1/extract -d '{"fields":["invoice number","total","date"]}'
 ```
 
 ```json
@@ -131,7 +134,7 @@ Fields the page does not answer are omitted rather than invented. `{"schema":
 ### `POST /v1/evaluate`
 
 ```bash
-curl -s localhost:7373/v1/evaluate -d '{"expression":"document.title"}'
+curl -s -H "Authorization: Bearer $OPENWEBHANDS_HTTP_TOKEN" localhost:7373/v1/evaluate -d '{"expression":"document.title"}'
 ```
 
 Returns the expression's own JSON.
@@ -146,31 +149,28 @@ Bytes, not JSON. `?full_page=true` for the whole scrollable page; `?format=jpeg`
 for the screenshot, `?format=A4` for the PDF.
 
 ```bash
-curl -s 'localhost:7373/v1/screenshot?full_page=true' -o page.png
+curl -s -H "Authorization: Bearer $OPENWEBHANDS_HTTP_TOKEN" 'localhost:7373/v1/screenshot?full_page=true' -o page.png
 ```
 
 ### Sessions
 
 ```bash
-curl -s -X POST localhost:7373/v1/sessions -d '{"name":"work"}'
-curl -s localhost:7373/v1/sessions
-curl -s -X DELETE localhost:7373/v1/sessions/work
-curl -s -X POST localhost:7373/v1/close -d '{"session":"default"}'
+curl -s -H "Authorization: Bearer $OPENWEBHANDS_HTTP_TOKEN" -X POST localhost:7373/v1/sessions -d '{"name":"work"}'
+curl -s -H "Authorization: Bearer $OPENWEBHANDS_HTTP_TOKEN" localhost:7373/v1/sessions
+curl -s -H "Authorization: Bearer $OPENWEBHANDS_HTTP_TOKEN" -X DELETE localhost:7373/v1/sessions/work
+curl -s -H "Authorization: Bearer $OPENWEBHANDS_HTTP_TOKEN" -X POST localhost:7373/v1/close -d '{"session":"default"}'
 ```
 
 ## Security
 
-The default bind is `127.0.0.1`, because this browser carries your cookies and
-your logins. Binding anything else is a deliberate act and prints a warning:
-
-```bash
-openwebhands serve --addr 0.0.0.0:7373     # warned, and you meant it
-```
-
-Put it behind a reverse proxy with authentication if it must be reachable. There
-is no auth of its own — that is the point of a local tool, and the reason it stays
-local.
-
+`serve` accepts only loopback binds. Every route, including health and discovery,
+requires `Authorization: Bearer <token>` by default. Set a private random token
+of at least 32 printable non-space ASCII characters in `OPENWEBHANDS_HTTP_TOKEN`.
+Use an authenticated TLS reverse proxy or SSH tunnel for remote clients; never
+publish the plain HTTP browser port. Legacy anonymous access requires explicitly
+unsetting the token and passing `--insecure-local-http` (loopback only). It gives
+any local process control of the browser; do not use it with sensitive profiles.
+Both `/v1/run` script mode and `/v1/evaluate` are denied when code mode is off.
 
 ### Browser navigation, tabs and metadata
 
@@ -183,3 +183,22 @@ Page-level `POST /v1/run` accepts `{"op":"press","value":"Enter"}`,
 `{"op":"scroll","dx":0,"dy":500}`, `{"op":"back"}`, `{"op":"forward"}`,
 `{"op":"reload"}`, and `{"op":"wait-url","value":"example.com"}` without a
 snapshot or script. The usual per-reference operations still work unchanged.
+
+
+### Agent selectors and inspection
+
+`POST /v1/run` accepts either a live snapshot `id` or a strict `selector`
+(CSS), never both. Optional `kind` accepts role, label, text, placeholder, alt,
+title, testid, first/last/nth; `name` narrows a role and `index` selects nth.
+`POST /v1/inspect` takes the same target plus `property`
+(text, html, value, attr, visible, enabled, checked, box, styles, count).
+`attribute` is required for attr inspection. The implementation uses fixed
+operations, not user-supplied JavaScript. Ambiguity is refused. Native refs
+bind to browser document and backend node identity.
+
+`POST /v1/read` accepts optional `url` and returns visible rendered text.
+An explicit URL is opened in a temporary tab that is closed afterward.
+`POST /v1/download` accepts a strict target, waits for the actual Chrome
+download event (bounded to 25 seconds and 64 MiB), and returns binary bytes.
+`POST /v1/drag` takes `source` and `dest` strict target objects and
+performs a physical pointer drag in the top-level page.
