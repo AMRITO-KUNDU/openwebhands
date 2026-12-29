@@ -156,3 +156,9 @@ launch arguments, profile directory, or proxy. Use an explicit `--config PATH`
 for a file you trust, or set trusted environment variables. Code mode can be
 disabled by project config; it cannot be enabled above the default or trusted
 environment policy by an auto-discovered config.
+
+`eval -b BASE64` and `eval --stdin` accept explicit script input. Use
+`storage local key` as shorthand for `storage local get key`. A `tN` tab
+alias is accepted alongside the native `tab-N` ID and legacy numeric index.
+`diff snapshot` compares with the last ordinary, unfiltered snapshot using
+the same versioned delta mechanism, not a second snapshot engine.

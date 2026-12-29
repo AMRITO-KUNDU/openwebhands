@@ -482,6 +482,15 @@ func (s *Server) handleSnapshot(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	out := map[string]any{"url": url, "title": title, "tree": formatted}
+	if s.opts.CLIExtras && query.Get("selector") == "" && query.Get("filter") == "" && query.Get("max_depth") == "" && query.Get("interactive") == "" && query.Get("compact") == "" && query.Get("full") == "" && !isTrue(query.Get("delta")) {
+		diff := current.snapshotDelta(page.PageID()+"|diff", formatted, url, false)
+		if isTrue(query.Get("diff")) {
+			diff["url"] = url
+			diff["title"] = title
+			writeJSON(w, http.StatusOK, diff)
+			return
+		}
+	}
 	if isTrue(query.Get("delta")) {
 		optsKey := query
 		optsKey.Del("force_full")

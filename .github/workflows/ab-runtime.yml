@@ -22,6 +22,9 @@ jobs:
           cache: false
       - name: Install official pinned CLI
         run: npm install --prefix "$RUNNER_TEMP/ab" --save-exact --no-audit --no-fund agent-browser@0.45.1
+      - name: Install offline tokenizer package
+        continue-on-error: true
+        run: python3 -m pip install --disable-pip-version-check tiktoken==0.9.0
       - name: Build OpenWebHands
         run: CGO_ENABLED=0 go build -trimpath -ldflags '-s -w' -o "$RUNNER_TEMP/openwebhands" ./apps/cli
       - name: Enable normal Chromium sandbox

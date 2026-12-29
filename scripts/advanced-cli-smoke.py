@@ -34,11 +34,17 @@ with tempfile.TemporaryDirectory(prefix="owh-advanced-") as temp:
         call("open",base+"/index.html")
         call("set","viewport","900","700")
         evaluate("[innerWidth,innerHeight]",[900,700])
+        full=pathlib.Path(temp)/"full.png"
+        call("screenshot","--full",str(full))
+        import struct
+        assert struct.unpack(">II",full.read_bytes()[16:24])[1]>700
+        evaluate("[innerWidth,innerHeight]",[900,700])
         call("set","media","dark","reduced-motion")
         evaluate("matchMedia('(prefers-color-scheme: dark)').matches && matchMedia('(prefers-reduced-motion: reduce)').matches",True)
         call("storage","local","set","a","b")
         assert call("storage","local","get","a")["value"]=="b"
         evaluate("localStorage.a","b")
+        assert call("storage","local","a")["value"]=="b"
         call("storage","session","set","z","v")
         assert call("storage","session","get","z")["value"]=="v"
         call("cookies","set","test","123","--path","/")
@@ -79,6 +85,8 @@ with tempfile.TemporaryDirectory(prefix="owh-advanced-") as temp:
         third=call("screenshot","--threshold","0",str(capture))
         assert third["changed"] and third["revision"]==first["revision"]+1
         call("wait","--fn","true")
+        assert call("eval","-b","MSsy")["result"]==3
+        assert call("eval","NaN")["unserializable"]=="NaN"
         call("wait","--load","domcontentloaded")
         call("wait","--fn","false","--timeout","150",fail=True)
         call("frame","iframe")

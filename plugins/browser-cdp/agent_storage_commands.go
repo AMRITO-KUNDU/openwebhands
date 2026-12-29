@@ -195,6 +195,10 @@ func (t *CDPTab) advancedStorage(ctx context.Context, group string, args []strin
 		if len(args) > 1 {
 			op = args[1]
 		}
+		if len(args) == 2 && op != "get" && op != "set" && op != "remove" && op != "delete" && op != "clear" {
+			args = []string{args[0], "get", args[1]}
+			op = "get"
+		}
 		switch op {
 		case "get":
 			if len(args) > 3 {

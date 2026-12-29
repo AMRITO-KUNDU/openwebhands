@@ -21,6 +21,7 @@ import (
 
 var agentID = regexp.MustCompile(`^[0-9]+-[0-9]+$`)
 var shortAgentID = regexp.MustCompile(`^e[0-9]+$`)
+var cliTabID = regexp.MustCompile(`^t[0-9]+$`)
 var treeID = regexp.MustCompile(`^( *)(?:\[([0-9]+-[0-9]+)\]\s*)?(.*)$`)
 var internalNode = regexp.MustCompile(`(?:node|bound):[A-Za-z0-9_-]+`)
 
@@ -452,6 +453,12 @@ func runAgentCLI(args []string) error {
 		}
 		method, path = "POST", "/v1/goto"
 		body = map[string]any{"url": target}
+	case "diff":
+		if len(rest) != 1 || rest[0] != "snapshot" {
+			return fmt.Errorf("usage: diff snapshot")
+		}
+		path = "/v1/snapshot?diff=true"
+		command = "snapshot"
 	case "snapshot":
 		sf := flagset("snapshot")
 		interactive := sf.Bool("i", false, "interactive")
@@ -698,17 +705,17 @@ func runAgentCLI(args []string) error {
 				}
 				p := map[string]any{"op": action}
 				if len(rest) == 2 {
-					p["id"] = rest[1]
+					p["id"] = normalizeTabID(rest[1])
 				}
 				body = p
 			default:
 				if len(rest) != 1 {
 					return fmt.Errorf("usage: tab list|new|select|close|<index>")
 				}
-				if _, e := strconv.Atoi(action); e != nil {
+				if _, e := strconv.Atoi(action); e != nil && !cliTabID.MatchString(action) && !strings.HasPrefix(action, "tab-") {
 					return fmt.Errorf("unknown tab operation")
 				}
-				body = map[string]any{"op": "select", "id": action}
+				body = map[string]any{"op": "select", "id": normalizeTabID(action)}
 			}
 		} else if len(rest) > 1 {
 			return fmt.Errorf("usage: tab list")
@@ -856,11 +863,46 @@ func runAgentCLI(args []string) error {
 		method, path, body = "POST", "/v1/drag", map[string]any{"source": src, "dest": dst}
 
 	case "eval":
-		rest = removeBoundary(rest)
-		if len(rest) != 1 {
-			return fmt.Errorf("usage: eval <javascript-expression>")
+		opts, pos, e := splitOwnOptions(rest, map[string]bool{"--stdin": false, "--base64": true, "-b": true})
+		if e != nil {
+			return e
 		}
-		method, path, body = "POST", "/_cli/advanced", map[string]any{"group": "eval", "args": rest}
+		script := ""
+		if opts["--stdin"] != "" {
+			if len(pos) != 0 || opts["--base64"] != "" || opts["-b"] != "" {
+				return fmt.Errorf("choose one eval input")
+			}
+			raw, e := io.ReadAll(io.LimitReader(os.Stdin, (1<<20)+1))
+			if e != nil {
+				return e
+			}
+			if len(raw) > 1<<20 {
+				return fmt.Errorf("eval input exceeds 1 MiB")
+			}
+			script = string(raw)
+		} else if opts["--base64"] != "" || opts["-b"] != "" {
+			if len(pos) != 0 || (opts["--base64"] != "" && opts["-b"] != "") {
+				return fmt.Errorf("choose one eval input")
+			}
+			value := opts["--base64"]
+			if value == "" {
+				value = opts["-b"]
+			}
+			raw, e := base64.StdEncoding.DecodeString(value)
+			if e != nil || len(raw) > 1<<20 {
+				return fmt.Errorf("invalid or oversized base64 script")
+			}
+			script = string(raw)
+		} else {
+			if len(pos) != 1 {
+				return fmt.Errorf("usage: eval <javascript> | eval -b <base64> | eval --stdin")
+			}
+			script = pos[0]
+		}
+		if strings.TrimSpace(script) == "" {
+			return fmt.Errorf("eval requires a script")
+		}
+		method, path, body = "POST", "/_cli/advanced", map[string]any{"group": "eval", "args": []string{script}}
 	case "screenshot", "pdf":
 		opts, pos, e := splitOwnOptions(rest, map[string]bool{"--full": false, "--if-changed": false, "--threshold": true})
 		if e != nil {
@@ -1111,6 +1153,10 @@ func runAgentCLI(args []string) error {
 	case "read":
 		fmt.Println(result["text"])
 	case "eval":
+		if raw, ok := result["unserializable"].(string); ok {
+			fmt.Println(raw)
+			return nil
+		}
 		if s, ok := result["result"].(string); ok {
 			fmt.Println(s)
 		} else {
@@ -1193,4 +1239,11 @@ func normalizeCDP(value string) (string, error) {
 		return "", fmt.Errorf("CDP requires an explicit 127.0.0.1 HTTP or WebSocket endpoint")
 	}
 	return u.String(), nil
+}
+
+func normalizeTabID(v string) string {
+	if cliTabID.MatchString(v) {
+		return "tab-" + v[1:]
+	}
+	return v
 }

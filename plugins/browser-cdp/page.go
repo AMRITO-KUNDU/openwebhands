@@ -329,5 +329,32 @@ func (t *CDPTab) Screenshot(ctx context.Context, fullPage bool) ([]byte, error) 
 	if err := t.Ensure(ctx); err != nil {
 		return nil, err
 	}
-	return t.Page.Context(ctx).Screenshot(fullPage, nil)
+	// Capture beyond the viewport without temporarily resizing it. Rod's
+	// resize/restore helper can panic when explicitly emulated metrics were
+	// installed via raw CDP, and it also changes responsive layouts.
+	page := t.Page.Context(ctx)
+	req := proto.PageCaptureScreenshot{Format: proto.PageCaptureScreenshotFormatPng, FromSurface: true}
+	if fullPage {
+		metrics, err := (proto.PageGetLayoutMetrics{}).Call(page)
+		if err != nil {
+			return nil, err
+		}
+		if metrics == nil || metrics.CSSContentSize == nil {
+			return nil, fmt.Errorf("page layout metrics unavailable")
+		}
+		box := metrics.CSSContentSize
+		if box.Width <= 0 || box.Height <= 0 || box.Width*box.Height > 40_000_000 || box.Width > 16384 || box.Height > 32768 {
+			return nil, fmt.Errorf("full page screenshot exceeds safe capture dimensions")
+		}
+		req.CaptureBeyondViewport = true
+		req.Clip = &proto.PageViewport{X: box.X, Y: box.Y, Width: box.Width, Height: box.Height, Scale: 1}
+	}
+	shot, err := req.Call(page)
+	if err != nil {
+		return nil, err
+	}
+	if shot == nil || len(shot.Data) == 0 {
+		return nil, fmt.Errorf("empty screenshot")
+	}
+	return shot.Data, nil
 }

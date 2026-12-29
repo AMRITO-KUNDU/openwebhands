@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Pinned real CLI fixture suite. No external websites/accounts/AI or writes outside output and temporary private homes."""
-import argparse, contextlib, hashlib, http.server, json, os, pathlib, re, shutil, socket, statistics, subprocess, tempfile, threading, time
+import argparse, contextlib, hashlib, http.server, json, os, pathlib, re, shutil, socket, statistics, subprocess, tempfile, threading, time, struct
 
 P=pathlib.Path(__file__).resolve().parent
 ap=argparse.ArgumentParser()
@@ -113,6 +113,10 @@ with tempfile.TemporaryDirectory(prefix="ab-ci-") as tmp:
    verify(tool,"close dialog",["click","#dialog button"],"document.querySelector('#dialog').open",False)
    for op,path,header in [(["screenshot"],artifacts/f"{tool}.png",b"\x89PNG\r\n\x1a\n"),(["screenshot","--full"],artifacts/f"{tool}-full.png",b"\x89PNG\r\n\x1a\n"),(["pdf"],artifacts/f"{tool}.pdf",b"%PDF")]:
     shot=call(tool," ".join(op),op+[str(path)]);test(tool," ".join(op),[shot],good(shot) and path.is_file() and path.read_bytes().startswith(header))
+   full=artifacts/f"{tool}-full.png"
+   viewport_after_full=call(tool,"viewport after full screenshot",["eval","[innerWidth,innerHeight]"])
+   valid_full=full.is_file() and full.read_bytes().startswith(b"\x89PNG\r\n\x1a\n") and struct.unpack(">II",full.read_bytes()[16:24])[1]>800
+   test(tool,"full-page capture preserves viewport",[viewport_after_full],good(viewport_after_full) and result(viewport_after_full)==[1280,800] and valid_full)
    for name,args,expected in [("get value",["get","value","#query"],"hello world"),("get attr",["get","attr","#query","placeholder"],"Search items"),("get count",["get","count",".add"],2),("is checked",["is","checked","#flag"],False),("is visible",["is","visible","#query"],True),("is enabled",["is","enabled","#query"],True),("eval object",["eval","({answer:42,ok:true})"],{"answer":42,"ok":True})]:
     r=call(tool,name,args);test(tool,name,[r],good(r) and result(r)==expected,repr(result(r)))
    for name,args,expected in [("navigate second",["open",SECOND],SECOND),("back",["back"],LAB),("forward",["forward"],SECOND),("reload",["reload"],SECOND)]:
@@ -143,6 +147,36 @@ with tempfile.TemporaryDirectory(prefix="ab-ci-") as tmp:
    r=call(tool,"frame main",["frame","main"]);chk=call(tool,"main title",["eval","document.title"]);test(tool,"frame main",[r,chk],good(r) and good(chk) and result(chk)=="Browser command lab")
    download=artifacts/f"{tool}-download.txt"
    r=call(tool,"download",["download","a[download]",str(download)],timeout=20);test(tool,"download",[r],good(r) and download.is_file() and download.read_bytes()==(P/"fixtures/file.txt").read_bytes())
+   call(tool,"reset extended fixture",["open",LAB])
+   verify(tool,"find role",["find","role","button","click","--name","Submit"],"window.last","Submit")
+   verify(tool,"find label",["find","label","Query","fill","semantic"],"document.querySelector('#query').value","semantic")
+   verify(tool,"find placeholder",["find","placeholder","Search items","fill","placeholder"],"document.querySelector('#query').value","placeholder")
+   r=call(tool,"get HTML",["get","html","#query"]);test(tool,"get HTML",[r],good(r))
+   r=call(tool,"read page",["read"]);test(tool,"read page",[r],good(r) and "Command laboratory" in r["stdout"])
+   r=call(tool,"wait load",["wait","--load","load"]);test(tool,"wait load",[r],good(r))
+   verify(tool,"storage session set",["storage","session","set","sessionKey","v"],"sessionStorage.sessionKey","v")
+   r=call(tool,"storage shorthand get",["storage","session","sessionKey"]);test(tool,"storage shorthand get",[r],good(r) and "v" in r["stdout"])
+   call(tool,"focus input",["focus","#query"]);call(tool,"fill empty",["fill","#query",""])
+   kd=call(tool,"keydown",["keydown","a"]);ku=call(tool,"keyup",["keyup","a"]);chk=call(tool,"verify keydown/up",["eval","document.querySelector('#query').value"])
+   test(tool,"keydown/keyup",[kd,ku,chk],good(kd) and good(ku) and good(chk) and result(chk)=="a")
+   r=call(tool,"eval base64",["eval","-b","MSsy"]);test(tool,"eval base64",[r],good(r) and result(r)==3)
+   log=call(tool,"write console",["eval","console.warn('benchmark-console');true"]);time.sleep(.15)
+   r=call(tool,"console",["console"]);test(tool,"console",[log,r],good(log) and good(r) and "benchmark-console" in r["stdout"])
+   clear=call(tool,"console clear",["console","--clear"]);r=call(tool,"console after clear",["console"]);test(tool,"console clear",[clear,r],good(clear) and good(r) and "benchmark-console" not in r["stdout"])
+   err=call(tool,"raise async page error",["eval","setTimeout(()=>{throw Error('benchmark-error')},1);true"]);time.sleep(.15)
+   r=call(tool,"errors",["errors"]);test(tool,"errors",[err,r],good(err) and good(r) and "benchmark-error" in r["stdout"])
+   route=call(tool,"route abort",["network","route",BASE+"/file.txt*","--abort"]);chk=call(tool,"verify route",["eval","fetch('/file.txt?blocked=1').then(()=>false).catch(()=>true)"]);test(tool,"network route abort",[route,chk],good(route) and good(chk) and result(chk)==True)
+   route=call(tool,"unroute",["network","unroute",BASE+"/file.txt*"]);chk=call(tool,"verify unroute",["eval","fetch('/file.txt?unblocked=1').then(r=>r.ok)"]);test(tool,"network unroute",[route,chk],good(route) and good(chk) and result(chk)==True)
+   r=call(tool,"requests",["network","requests","--filter","file.txt"]);test(tool,"network requests",[r],good(r) and "file.txt" in r["stdout"])
+   verify(tool,"state precondition storage",["storage","local","set","savedKey","saveValue"],"localStorage.savedKey","saveValue")
+   st=pathlib.Path(homes[tool])/"fixture-state.json"
+   r=call(tool,"state save",["state","save",str(st)]);test(tool,"state save",[r],good(r) and st.is_file())
+   clear=call(tool,"clear state storage",["storage","local","clear"])
+   r=call(tool,"state load",["state","load",str(st)]);chk=call(tool,"verify state load",["eval","localStorage.savedKey"])
+   test(tool,"state load",[clear,r,chk],good(clear) and good(r) and good(chk) and result(chk)=="saveValue")
+   r=call(tool,"highlight input",["highlight","#query"]);test(tool,"highlight",[r],good(r))
+   batch=call(tool,"batch",["batch","eval 1+1","get title"]);test(tool,"batch",[batch],good(batch) and "Browser command lab" in batch["stdout"])
+   r=call(tool,"get cdp-url",["get","cdp-url"]);test(tool,"get cdp-url",[r],good(r) and "ws://" in r["stdout"])
    call(tool,"close",["close"])
    for i in range(a.repeat):
     s=f"cold{i}"
@@ -162,7 +196,12 @@ for tool in bins:
  for label in ["cold open","warm snapshot","warm eval"]:
   ms=[r["elapsed_ms"] for r in records if r["tool"]==tool and r["label"]==label and good(r)]
   timings[f"{tool} {label}"]={"samples_ms":ms,"median_ms":statistics.median(ms) if ms else None}
-summary={"cases":cases,"timings":timings,"note":"No model trials. Cold open includes native launch defaults; warm fixtures set viewport 1280x800. Compare recorded actual viewport and UA. Tab identifiers are read from native output, not ordinal guesses. Blocked startup is not a product failure."}
+try:
+ import tiktoken
+ enc=tiktoken.get_encoding("cl100k_base")
+ tokens={tool:{label:len(enc.encode(next(r["stdout"] for r in records if r["tool"]==tool and r["label"]==label))) for label in ["snapshot","snapshot interactive"] if any(r["tool"]==tool and r["label"]==label for r in records)} for tool in bins}
+except Exception as exc: tokens={"unavailable":type(exc).__name__}
+summary={"cases":cases,"timings":timings,"snapshot_tokens_cl100k_base":tokens,"note":"No model trials. Cold open includes native launch defaults; warm fixtures set viewport 1280x800. Compare recorded actual viewport and UA. Tab identifiers are read from native output, not ordinal guesses. Blocked startup is not a product failure."}
 write("summary.json",summary)
 print("BENCHMARK_SUMMARY_JSON="+json.dumps(summary,ensure_ascii=False),flush=True)
 if a.require_pass and any(c["status"]!="pass" for c in cases):raise SystemExit(1)

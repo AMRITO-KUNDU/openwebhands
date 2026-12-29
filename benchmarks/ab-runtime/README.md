@@ -29,3 +29,25 @@ capture viewport. The initial results are not a universal performance claim.
 Coverage includes stable references, form input, navigation, visible state,
 files, waits, storage, emulation, and tabs/frames. This is **not** all of upstream's
 many advanced commands, a real-world site leaderboard, or a model benchmark.
+
+## Second measured run
+
+[Run 52482430838](https://github.com/AMRITO-KUNDU/openwebhands/actions/runs/52482430838)
+tested commit `b41f63f` using Google Chrome 159.0.8154.58. Both tools reported
+1280×800, device pixel ratio 1, and the identical HeadlessChrome/159 UA. Vercel
+passed 46/46; OpenWebHands passed 45/46. The one OpenWebHands failure was
+`screenshot --full`: the CLI returned an EOF from its authenticated daemon.
+The native capture implementation was then changed to capture beyond the
+viewport without temporarily resizing it, with a regression that checks PNG
+height and the unchanged viewport.
+
+Median of five fresh sessions (milliseconds):
+
+| Operation | agent-browser 0.45.1 | OpenWebHands b41f63f |
+| --- | ---: | ---: |
+| Cold open | 436.941 | 531.989 |
+| Warm interactive snapshot | 27.791 | 16.115 |
+| Warm eval | 9.325 | 3.833 |
+
+These are local-fixture wall-clock measurements from one hosted runner job,
+not a universal leaderboard. Browser processes and launch defaults differ.

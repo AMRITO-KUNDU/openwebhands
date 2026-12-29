@@ -59,12 +59,18 @@ func (t *CDPTab) advancedEvaluation(ctx context.Context, group string, args []st
 				return nil, fmt.Errorf("evaluation failed: %s", message)
 			}
 			if response.Result.Unserializable != "" {
-				return response.Result.Unserializable, nil
+				return unserializableEvaluation(response.Result.Unserializable), nil
+			}
+			if response.Result.Type == "undefined" {
+				return unserializableEvaluation("undefined"), nil
 			}
 			return response.Result.Value, nil
 		}
 		if group == "eval" {
 			v, e := evaluate()
+			if token, ok := v.(unserializableEvaluation); ok {
+				return map[string]any{"result": nil, "unserializable": string(token)}, e
+			}
 			return map[string]any{"result": v}, e
 		}
 		timer := time.NewTicker(100 * time.Millisecond)
@@ -78,6 +84,8 @@ func (t *CDPTab) advancedEvaluation(ctx context.Context, group string, args []st
 			switch x := v.(type) {
 			case nil:
 				truth = false
+			case unserializableEvaluation:
+				truth = x != "undefined" && x != "NaN" && x != "-0" && x != "0n"
 			case bool:
 				truth = x
 			case float64:
@@ -111,3 +119,5 @@ func (t *CDPTab) advancedEvaluation(ctx context.Context, group string, args []st
 		return nil, fmt.Errorf("unsupported evaluation command %q", group)
 	}
 }
+
+type unserializableEvaluation string
