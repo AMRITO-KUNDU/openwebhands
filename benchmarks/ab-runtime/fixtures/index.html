@@ -1,0 +1,23 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Browser command lab</title><style>
+body{font:16px sans-serif;margin:24px}main{max-width:900px}article{border:1px solid #bbb;padding:10px;margin:8px 0}label{display:block;margin:8px 0}#bottom{margin-top:1400px} #overlay{position:fixed;inset:0;background:white;z-index:5} .hidden{display:none}
+</style></head><body><main><h1>Command laboratory</h1>
+<nav><a href="/second.html">Second page</a> <a href="/file.txt" download>Download sample</a></nav>
+<section aria-label="Catalog"><article id="alpha"><h2>Alpha</h2><button class="add" onclick="last='Alpha'">Add</button></article>
+<article id="beta"><h2>Beta</h2><button class="add" onclick="last='Beta'">Add</button></article></section>
+<form onsubmit="event.preventDefault();last='Submit'">
+<label for="query">Query</label><input id="query" type="search" placeholder="Search items" onkeydown="if(event.key==='Enter'){entered=true;event.preventDefault()}">
+<label for="flag">Toggle</label><input type="checkbox" id="flag">
+<label for="plan">Plan</label><select id="plan"><option value="free">Free</option><option value="pro">Pro</option></select>
+<button id="submit">Submit</button><button type="button" disabled>Disabled button</button>
+<label for="file">Upload file</label><input type="file" id="file"></form>
+<button id="hover" onmouseenter="hovered=true">Hover target</button>
+<button id="dbl" ondblclick="doubleClicked=true">Double target</button>
+<button hidden>Hidden button</button><div style="opacity:0"><button>Transparent button</button></div>
+<div aria-hidden="true"><button>Aria-hidden button</button></div><div inert><button>Inert button</button></div>
+<dialog id="dialog"><h2>Modal</h2><button onclick="document.getElementById('dialog').close()">Close modal</button></dialog>
+<button id="show" onclick="document.getElementById('dialog').showModal()">Show modal</button>
+<iframe title="Child" src="/frame.html"></iframe>
+<div id="shadow"></div><div id="bottom"><button id="lastbtn">Bottom target</button></div>
+</main><script>window.last="none";window.entered=false;window.hovered=false;window.doubleClicked=false;
+document.getElementById('shadow').attachShadow({mode:'open'}).innerHTML='<button onclick="window.last=&quot;Shadow&quot;">Shadow target</button>';
+</script></body></html>
