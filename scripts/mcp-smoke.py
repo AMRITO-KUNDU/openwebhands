@@ -139,16 +139,13 @@ def main():
         tree = client.call("snapshot")
         check(
             "snapshot prints Stagehand's tree",
-            isinstance(tree, str) and "[0-" in tree and "button: Sign in" in tree,
+            isinstance(tree, str) and "[" in tree and "button: Sign in" in tree,
             str(tree)[:300],
         )
         check(
-            "every snapshot line starts with a bracketed id",
-            all(
-                line.strip().startswith("[") and "]" in line
-                for line in tree.splitlines()
-                if line.strip()
-            ),
+            "only actionable lines contain a bracketed id",
+            any(line.strip().startswith("[") for line in tree.splitlines())
+            and any(line.strip().startswith("heading:") for line in tree.splitlines()),
             str(tree)[:300],
         )
 

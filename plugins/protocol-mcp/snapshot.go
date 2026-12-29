@@ -64,10 +64,10 @@ func (s *snapshots) drop(pageID string) {
 
 func snapshotTool() *mcpsdk.Tool {
 	return tool("snapshot",
-		"The page, one line per node, each with a bracketed id. Every actionable line also carries what a screenshot would show: size and position (67×21@187,255), state ([disabled], [checked], [required]), the value a field holds (= billing@acme.test), and anything covering it (covered by div.banner). Act on those ids with run. Call it after every navigation or page change.",
+		"Read the page as a compact accessibility tree. Only actionable controls have bracketed IDs. Use run with an ID to interact; inspect again after page changes. State, labels and groups provide context; use screenshot for visual content.",
 		map[string]any{
 			"format":         prop("string", "tree (default, one line per node), cli (the same drawn with box characters), or markdown (the page as a document, ids kept)."),
-			"full":           prop("boolean", "Keep everything: no element cap, no tree cap, no name truncated, no text cut. A big page becomes a big answer."),
+			"full":           prop("boolean", "Keep all passive text, as well as all actionable controls."),
 			"filter":         prop("string", "Keep only lines matching a substring, or a /regexp/."),
 			"maxDepth":       prop("integer", "Keep lines at this depth or shallower."),
 			"compact":        prop("boolean", "Drop the lines that carry nothing an action can use."),
@@ -80,7 +80,8 @@ func runTool() *mcpsdk.Tool {
 		"Act on the page. Four shapes, easiest first: a sentence ({\"instruction\": \"click the pay now button\"}), one action ({\"op\": \"click\", \"id\": \"0-15\"}), several actions ({\"actions\": [...]}), or a script ({\"code\": \"...\"}) that runs with a Playwright-shaped page in scope. An id-based action returns {completed, url}; a sentence returns the same plus action_description; a script returns its own value.",
 		map[string]any{
 			"instruction": prop("string", "A sentence to carry out against the page, e.g. \"fill the email with a@b.com\". Needs no snapshot and no id. Fails with what it could not find when nothing matches."),
-			"op":          prop("string", "One action without the array: click, fill, type, select, press, hover, check, uncheck or scroll_to. Use with id and value."),
+			"op":          prop("string", "goto (with url), or click, fill, type, select, press, hover, check, uncheck, scroll_to (with id and optional value)."),
+			"url":         prop("string", "URL for op=goto."),
 			"id":          prop("string", "The bracketed id from the latest snapshot, for a flat action."),
 			"value":       prop("string", "The text for fill and type, the key for press, or the option for select, for a flat action."),
 			"actions": map[string]any{
@@ -116,7 +117,7 @@ func (s *Server) handleSnapshot(ctx context.Context, req *mcpsdk.CallToolRequest
 	if v, ok := m["full"].(bool); ok && v {
 		options.Full = &v
 	}
-	tree, err := page.Snapshot(ctx, options)
+	tree, err := page.AgentSnapshot(ctx, options)
 	if err != nil {
 		return nil, err
 	}
@@ -157,6 +158,25 @@ type runAction struct {
 // how many landed, and where the page ended up.
 func (s *Server) handleRun(ctx context.Context, req *mcpsdk.CallToolRequest) (*mcpsdk.CallToolResult, error) {
 	m := args(req)
+	if str(m, "op") == "goto" {
+		url := str(m, "url")
+		if url == "" {
+			return nil, fmt.Errorf("goto: url is required")
+		}
+		page, err := s.activePage(ctx)
+		if err != nil {
+			return nil, err
+		}
+		s.snapshots.drop(page.PageID())
+		if _, err := page.Goto(ctx, url, nil); err != nil {
+			return nil, err
+		}
+		actual, err := page.URL(ctx)
+		if err != nil {
+			return nil, err
+		}
+		return jsonResult(map[string]any{"completed": 1, "url": actual})
+	}
 
 	// Three ways in, easiest first. A sentence needs no lookup and no id — the
 	// deterministic matcher resolves it against the page, and fails loudly when it

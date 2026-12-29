@@ -51,6 +51,7 @@ test-sdks: build
 
 smoke: build
 	python3 scripts/mcp-smoke.py ./$(BINARY)
+	python3 scripts/agent-ref-smoke.py ./$(BINARY)
 
 vet:
 	@for m in $(MODULES); do (cd $$m && go vet ./...) || exit 1; done

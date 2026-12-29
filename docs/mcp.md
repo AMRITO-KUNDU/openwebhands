@@ -30,23 +30,30 @@ paste. `openwebhands instructions` prints the same text for a `CLAUDE.md`.
 
 | Tool | What it is for |
 |---|---|
-| `snapshot` | the page as a tree, one line per node, each with an id |
-| `run` | act — by sentence, by id, by list of ids, or by script |
+| `snapshot` | a compact accessibility tree; IDs only on controls |
+| `run` | navigate or act by ID, batch, sentence, or script |
 | `screenshot` | what structure cannot carry: canvas, charts, maps, layout |
 
-Three tools is a cost decision, not an aesthetic one: every tool is a schema in
-the agent's prompt on **every turn**, before it does anything. These three
-serialise to about 2,000 characters. The Playwright MCP server's 25 tools
-serialise to about 23,000, and the Chrome DevTools one's 37 to about 38,000 —
-roughly 11× more context spent on descriptions before a single page is read.
+Three tools keep the agent surface small. Chrome calculates accessible names
+and roles; the tree keeps meaningful context and state without printing a
+bounding box on every control. Use a screenshot for visual evidence, not before
+every success.
 
 ## The loop
 
 ```
-snapshot                        → [0-12] button "Pay now"
-run {"op":"click","id":"0-12"}  → {"completed":1,"url":"..."}
+run {"op":"goto","url":"https://example.com"}
+snapshot                        → [1-42] button: Pay now
+run {"op":"click","id":"1-42"}  → {"completed":1,"url":"..."}
 snapshot                        → the page after the click
 ```
+
+IDs are tied to a document and a Chrome backend node. A moved node keeps its
+ID; a removed/replaced node or same-URL reload is refused. Never reuse IDs
+across pages. The tree may omit passive text after a budget; request
+`full:true` to see all passive text. An unavailable frame is marked rather
+than silently guessed. This is not a visual layout or pixel-perfect visibility
+guarantee; use screenshots when genuinely needed.
 
 Or without the snapshot, when the page is obvious:
 

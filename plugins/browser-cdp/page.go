@@ -17,10 +17,27 @@ import (
 // Every method here is a CDP command with the same shape — send it, decode it,
 // and say what went wrong in words a caller can act on.
 
-// SendCDP is intentionally not implemented at this layer; use the high-level
-// Browser/Tab API or go-rod directly.
+// SendCDP implements the text insertion primitive used by Page.Type and Locator.Type.
 func (b *CDPBrowser) SendCDP(ctx context.Context, tab contracts.Tab, method string, params any) (any, error) {
-	return nil, fmt.Errorf("SendCDP is not implemented; use the high-level Browser/Tab API")
+	t, ok := tab.(*CDPTab)
+	if !ok {
+		return nil, fmt.Errorf("not a CDP tab")
+	}
+	if method != "Input.insertText" {
+		return nil, fmt.Errorf("unsupported CDP operation %s", method)
+	}
+	values, ok := params.(map[string]any)
+	if !ok {
+		return nil, fmt.Errorf("invalid text insertion parameters")
+	}
+	text, ok := values["text"].(string)
+	if !ok {
+		return nil, fmt.Errorf("text insertion requires text")
+	}
+	if err := t.Ensure(ctx); err != nil {
+		return nil, err
+	}
+	return nil, (proto.InputInsertText{Text: text}).Call(t.Page.Context(ctx))
 }
 
 // Ensure connects (if needed) and opens the page on first use.

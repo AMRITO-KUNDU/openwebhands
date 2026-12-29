@@ -81,7 +81,7 @@ func (s *session) page(ctx context.Context) (*openwebhands.Page, error) {
 
 // snapshot takes a snapshot and remembers what its ids mean.
 func (s *session) snapshot(ctx context.Context, page *openwebhands.Page, options *openwebhands.PageSnapshotOptions) (*openwebhands.SnapshotResult, error) {
-	tree, err := page.Snapshot(ctx, options)
+	tree, err := page.AgentSnapshot(ctx, options)
 	if err != nil {
 		return nil, err
 	}

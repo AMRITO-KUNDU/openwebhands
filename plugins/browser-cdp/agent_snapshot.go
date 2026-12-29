@@ -1,0 +1,380 @@
+package browser
+
+import (
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
+	"strings"
+	"sync/atomic"
+
+	"github.com/AMRITO-KUNDU/openwebhands/contracts"
+	"github.com/go-rod/rod"
+	"github.com/go-rod/rod/lib/proto"
+)
+
+// Browser identities, not DOM positions, back agent references. The loader
+// changes even on same-URL reloads. Never recover by matching duplicate names.
+type agentRef struct {
+	Document string
+	Backend  proto.DOMBackendNodeID
+	Role     string
+	Name     string
+	Frames   []proto.DOMBackendNodeID
+}
+
+var agentEpoch atomic.Uint64
+var agentRefSequence atomic.Uint64
+
+func documentIdentity(page *rod.Page) (string, error) {
+	f, err := (proto.PageGetFrameTree{}).Call(page)
+	if err != nil {
+		return "", err
+	}
+	if f == nil || f.FrameTree == nil || f.FrameTree.Frame == nil {
+		return "", fmt.Errorf("no document identity")
+	}
+	var find func(*proto.PageFrameTree) *proto.PageFrame
+	find = func(tree *proto.PageFrameTree) *proto.PageFrame {
+		if tree == nil || tree.Frame == nil {
+			return nil
+		}
+		if tree.Frame.ID == page.FrameID {
+			return tree.Frame
+		}
+		for _, child := range tree.ChildFrames {
+			if found := find(child); found != nil {
+				return found
+			}
+		}
+		return nil
+	}
+	frame := find(f.FrameTree)
+	if frame == nil {
+		return "", fmt.Errorf("frame document unavailable")
+	}
+	return string(page.TargetID) + ":" + string(frame.ID) + ":" + string(frame.LoaderID), nil
+}
+
+func axString(value *proto.AccessibilityAXValue) string {
+	if value == nil {
+		return ""
+	}
+	return strings.Join(strings.Fields(value.Value.Str()), " ")
+}
+
+func actionableRole(role string) bool {
+	switch role {
+	case "button", "link", "textbox", "searchbox", "combobox", "checkbox", "radio", "switch", "slider", "spinbutton", "tab", "menuitem", "menuitemcheckbox", "menuitemradio", "option", "listbox", "treeitem", "disclosuretriangle", "DisclosureTriangle", "scrollbar":
+		return true
+	}
+	return false
+}
+
+func compactRole(role string) string {
+	switch role {
+	case "RootWebArea":
+		return "page"
+	case "StaticText":
+		return "text"
+	case "Iframe", "IframePresentational":
+		return "iframe"
+	case "DisclosureTriangle":
+		return "button"
+	}
+	return role
+}
+
+func keepRole(role, name string) bool {
+	if actionableRole(role) {
+		return true
+	}
+	switch role {
+	case "RootWebArea", "heading", "navigation", "main", "banner", "contentinfo", "complementary", "region", "form", "dialog", "alertdialog", "alert", "status", "table", "row", "list", "listitem", "article", "group", "Iframe", "IframePresentational":
+		return role != "group" || name != ""
+	case "StaticText", "img", "cell", "columnheader", "rowheader":
+		return name != ""
+	}
+	return false
+}
+
+func refSelector(document string, n *proto.AccessibilityAXNode, frames []proto.DOMBackendNodeID) string {
+	raw, _ := json.Marshal(agentRef{document, n.BackendDOMNodeID, axString(n.Role), axString(n.Name), frames})
+	return contracts.AgentRefPrefix + base64.RawURLEncoding.EncodeToString(raw)
+}
+
+// AgentSnapshot compiles Chrome's accessibility tree rather than guessing ARIA
+// names from the DOM. Passive text has a separate budget; controls are never
+// dropped just because a long article precedes them.
+func (t *CDPTab) AgentSnapshot(ctx context.Context, full bool) (contracts.Snapshot, error) {
+	if err := t.Ensure(ctx); err != nil {
+		return contracts.Snapshot{}, err
+	}
+	page := t.Page.Context(ctx)
+	doc, err := documentIdentity(page)
+	if err != nil {
+		return contracts.Snapshot{}, err
+	}
+
+	// One batched layout read supplies opacity/visibility for AX nodes, including
+	// descendants of an opacity-zero ancestor. AX alone can expose those controls.
+	dom, err := (proto.DOMSnapshotCaptureSnapshot{ComputedStyles: []string{"opacity", "visibility"}}).Call(page)
+	if err != nil {
+		return contracts.Snapshot{}, fmt.Errorf("read visibility: %w", err)
+	}
+	hidden := hiddenAXNodes(dom)
+	end, err := documentIdentity(page)
+	if err != nil || end != doc {
+		return contracts.Snapshot{}, fmt.Errorf("document changed during snapshot; call snapshot again")
+	}
+
+	t.agentMu.Lock()
+	defer t.agentMu.Unlock()
+	if t.agentDocument != doc {
+		t.agentDocument = doc
+		t.agentEpoch = agentEpoch.Add(1)
+		t.agentIDs = nil
+	}
+	epoch := t.agentEpoch
+	nextIDs := make(map[string]uint64)
+
+	snap := contracts.Snapshot{}
+	textBudget := 12000
+	var scan func(*rod.Page, string, []proto.DOMBackendNodeID, int) error
+	scan = func(page *rod.Page, doc string, frames []proto.DOMBackendNodeID, initialDepth int) error {
+		ax, err := (proto.AccessibilityGetFullAXTree{FrameID: page.FrameID}).Call(page)
+		if err != nil {
+			return err
+		}
+		byID := map[proto.AccessibilityAXNodeID]*proto.AccessibilityAXNode{}
+		for _, n := range ax.Nodes {
+			byID[n.NodeID] = n
+		}
+		visited := map[proto.AccessibilityAXNodeID]bool{}
+		var walk func(*proto.AccessibilityAXNode, int, string)
+		walk = func(n *proto.AccessibilityAXNode, depth int, namedAncestor string) {
+			if n == nil || visited[n.NodeID] {
+				return
+			}
+			visited[n.NodeID] = true
+			role, name := axString(n.Role), axString(n.Name)
+			keep := !hidden[n.BackendDOMNodeID] && !n.Ignored && keepRole(role, name)
+			if role == "StaticText" && (name == "" || strings.Contains(namedAncestor, name)) {
+				keep = false
+			}
+			if role == "StaticText" && keep && !full {
+				if len(name) > textBudget {
+					keep = false
+					snap.Truncated = true
+				} else {
+					textBudget -= len(name)
+				}
+			}
+			if keep {
+				node := contracts.TreeNode{Role: compactRole(role), Name: name, Depth: depth}
+				if actionableRole(role) && n.BackendDOMNodeID != 0 {
+					node.Selector = refSelector(doc, n, frames)
+					id := t.agentIDs[node.Selector]
+					if id == 0 {
+						id = agentRefSequence.Add(1)
+					}
+					nextIDs[node.Selector] = id
+					node.ID = fmt.Sprintf("%d-%d", epoch, id)
+					if role == "textbox" || role == "searchbox" || role == "combobox" || role == "spinbutton" {
+						node.Value = axString(n.Value)
+					}
+				}
+				var states []string
+				for _, prop := range n.Properties {
+					v := axString(prop.Value)
+					switch string(prop.Name) {
+					case "disabled":
+						node.Disabled = v == "true"
+					case "checked":
+						node.Checked = v == "true"
+						if v == "mixed" {
+							states = append(states, "checked=mixed")
+						}
+					case "selected":
+						node.Selected = v == "true"
+					case "expanded":
+						if v != "" {
+							states = append(states, "expanded="+v)
+						}
+					case "required", "readonly", "focused", "invalid", "pressed":
+						if v == "true" {
+							states = append(states, string(prop.Name))
+						}
+					case "level":
+						if role == "heading" && v != "" {
+							states = append(states, "level="+v)
+						}
+					}
+				}
+				node.State = strings.Join(states, ",")
+				snap.Tree = append(snap.Tree, node)
+				if node.Role == "iframe" {
+					at := len(snap.Tree) - 1
+					if len(frames) < 4 && n.BackendDOMNodeID != 0 {
+						child, frameErr := frameByBackend(page, n.BackendDOMNodeID)
+						if frameErr == nil {
+							childDoc, e := documentIdentity(child)
+							if e == nil {
+								chain := append(append([]proto.DOMBackendNodeID(nil), frames...), n.BackendDOMNodeID)
+								if err := scan(child, childDoc, chain, depth+1); err == nil {
+									return
+								}
+								snap.Tree = snap.Tree[:at+1]
+							}
+						}
+					}
+					snap.Tree[at].Name += " (frame contents unavailable)"
+				}
+				depth++
+				if name != "" {
+					namedAncestor = name
+				}
+				if node.Value != "" {
+					namedAncestor += " " + node.Value
+				}
+			}
+			for _, child := range n.ChildIDs {
+				walk(byID[child], depth, namedAncestor)
+			}
+		}
+		for _, n := range ax.Nodes {
+			if n.ParentID == "" {
+				walk(n, initialDepth, "")
+			}
+		}
+		return nil
+	}
+	if err := scan(page, doc, nil, 0); err != nil {
+		return contracts.Snapshot{}, err
+	}
+	end, err = documentIdentity(page)
+	if err != nil || end != doc {
+		return contracts.Snapshot{}, fmt.Errorf("document changed during snapshot; call snapshot again")
+	}
+	t.agentIDs = nextIDs
+	return snap, nil
+}
+
+func frameByBackend(page *rod.Page, backend proto.DOMBackendNodeID) (*rod.Page, error) {
+	node, err := (proto.DOMResolveNode{BackendNodeID: backend}).Call(page)
+	if err != nil || node == nil || node.Object == nil {
+		return nil, fmt.Errorf("frame unavailable")
+	}
+	el, err := page.ElementFromObject(node.Object)
+	if err != nil {
+		return nil, err
+	}
+	return el.Frame()
+}
+
+// The layout snapshot stores styles by index and nodes in parent-first order.
+func hiddenAXNodes(dom *proto.DOMSnapshotCaptureSnapshotResult) map[proto.DOMBackendNodeID]bool {
+	result := map[proto.DOMBackendNodeID]bool{}
+	if dom == nil {
+		return result
+	}
+	for _, d := range dom.Documents {
+		if d.Nodes == nil || d.Layout == nil {
+			continue
+		}
+		nodes := d.Nodes
+		hidden := make([]bool, len(nodes.BackendNodeID))
+		opacity := make([]bool, len(hidden))
+		for i, idx := range d.Layout.NodeIndex {
+			if idx < 0 || idx >= len(hidden) || i >= len(d.Layout.Styles) {
+				continue
+			}
+			styles := d.Layout.Styles[i]
+			for j, sid := range styles {
+				if int(sid) < 0 || int(sid) >= len(dom.Strings) {
+					continue
+				}
+				v := dom.Strings[sid]
+				if j == 0 && v == "0" {
+					opacity[idx] = true
+				}
+				if j == 1 && (v == "hidden" || v == "collapse") {
+					hidden[idx] = true
+				}
+			}
+		}
+		for i, id := range nodes.BackendNodeID {
+			if i < len(nodes.ParentIndex) {
+				p := nodes.ParentIndex[i]
+				if p >= 0 && p < i && opacity[p] {
+					opacity[i] = true
+				}
+			}
+			if hidden[i] || opacity[i] {
+				result[id] = true
+			}
+		}
+	}
+	return result
+}
+
+func (t *CDPTab) resolveAgentRef(ctx context.Context, identifier string) (*rod.Element, error) {
+	stale := func() (*rod.Element, error) {
+		return nil, fmt.Errorf("snapshot reference is stale or not actionable; call snapshot again")
+	}
+	data, err := base64.RawURLEncoding.DecodeString(strings.TrimPrefix(identifier, contracts.AgentRefPrefix))
+	if err != nil {
+		return stale()
+	}
+	var r agentRef
+	if json.Unmarshal(data, &r) != nil || r.Backend == 0 {
+		return stale()
+	}
+	page := t.Page.Context(ctx)
+	for _, backend := range r.Frames {
+		page, err = frameByBackend(page, backend)
+		if err != nil {
+			return stale()
+		}
+	}
+	doc, err := documentIdentity(page)
+	if err != nil || doc != r.Document {
+		return stale()
+	}
+	ax, err := (proto.AccessibilityGetPartialAXTree{BackendNodeID: r.Backend, FetchRelatives: false}).Call(page)
+	if err != nil || len(ax.Nodes) == 0 {
+		return stale()
+	}
+	valid := false
+	for _, n := range ax.Nodes {
+		if n.BackendDOMNodeID == r.Backend && !n.Ignored && axString(n.Role) == r.Role && axString(n.Name) == r.Name {
+			valid = true
+			break
+		}
+	}
+	if !valid {
+		return stale()
+	}
+	node, err := (proto.DOMResolveNode{BackendNodeID: r.Backend}).Call(page)
+	if err != nil || node == nil || node.Object == nil {
+		return stale()
+	}
+	el, err := page.ElementFromObject(node.Object)
+	if err != nil {
+		return stale()
+	}
+	visible, err := el.Eval(`() => {
+  if (!this.isConnected || this.ownerDocument !== document || !this.getClientRects().length) return false;
+  for (let n=this; n; n=n.parentElement || n.getRootNode().host) {
+   if (n.inert || n.getAttribute('aria-hidden') === 'true' || n.getAttribute('aria-disabled') === 'true') return false;
+   const s=getComputedStyle(n);
+   if (s.opacity === '0' || s.display === 'none') return false;
+   if (n === this && (s.visibility === 'hidden' || s.visibility === 'collapse')) return false;
+  }
+  return true;
+ }`)
+	if err != nil || visible == nil || !visible.Value.Bool() {
+		return stale()
+	}
+	return el, nil
+}

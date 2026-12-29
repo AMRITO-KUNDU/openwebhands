@@ -83,6 +83,25 @@ func (p *Page) Snapshot(ctx context.Context, options *PageSnapshotOptions) (*Sna
 	return &SnapshotResult{FormattedTree: tree, XPathMap: xpaths, URLMap: urls}, nil
 }
 
+// AgentSnapshot is the compact, accessibility-first view used by agent transports.
+// Legacy Page.Snapshot retains its replayable XPath response shape.
+func (p *Page) AgentSnapshot(ctx context.Context, options *PageSnapshotOptions) (*SnapshotResult, error) {
+	provider, ok := p.tab.(contracts.AgentSnapshotter)
+	if !ok {
+		return nil, fmt.Errorf("driver does not support safe agent snapshots")
+	}
+	full := options != nil && options.Full != nil && *options.Full
+	snap, err := provider.AgentSnapshot(ctx, full)
+	if err != nil {
+		return nil, err
+	}
+	tree, refs := formatTree(snap.Tree)
+	if snap.Truncated {
+		tree += "\nnotice: some passive text omitted; use full=true for all text."
+	}
+	return &SnapshotResult{FormattedTree: tree, XPathMap: refs}, nil
+}
+
 // formatTree renders nodes as their lines, two spaces per level, and returns the
 // id → locator map beside it.
 func formatTree(nodes []contracts.TreeNode) (string, map[string]string) {
@@ -93,7 +112,10 @@ func formatTree(nodes []contracts.TreeNode) (string, map[string]string) {
 			b.WriteString("\n")
 		}
 		b.WriteString(strings.Repeat("  ", maxInt(n.Depth, 0)))
-		fmt.Fprintf(&b, "[%s] %s", n.ID, n.Role)
+		if n.ID != "" {
+			fmt.Fprintf(&b, "[%s] ", n.ID)
+		}
+		b.WriteString(n.Role)
 		if name := cleanText(n.Name); name != "" {
 			b.WriteString(": " + name)
 		}

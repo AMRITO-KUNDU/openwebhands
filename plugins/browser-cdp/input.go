@@ -29,6 +29,9 @@ func (t *CDPTab) Hover(ctx context.Context, el contracts.Actable) error {
 	if !ok {
 		return fmt.Errorf("element is not one this driver produced")
 	}
+	if a.agentRef {
+		return a.el.Context(ctx).Hover()
+	}
 	if err := a.el.ScrollIntoView(); err != nil {
 		return err
 	}

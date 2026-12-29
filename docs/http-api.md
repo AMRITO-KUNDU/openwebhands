@@ -72,11 +72,11 @@ carries a bracketed id; that id is what `run` takes.
 | Query | What it does |
 |---|---|
 | `format` | `tree` (default), `cli` (box characters), `markdown` (the page as a document, ids kept) |
-| `full` | keep everything: no element cap, no tree cap, no truncation |
+| `full` | keep all passive text as well as controls |
 | `max_depth` | keep lines at this depth or shallower |
 | `filter` | keep lines matching a substring, or `/regexp/` |
 | `compact` | drop lines nothing can act on |
-| `ids` | also return the id → selector map |
+| `ids` | also return the id → live reference map (not a replayable XPath) |
 
 ```bash
 curl -s 'localhost:7373/v1/snapshot?compact=true'
@@ -86,9 +86,9 @@ curl -s 'localhost:7373/v1/snapshot?compact=true'
 {"url":"https://example.com/","title":"Example Domain","tree":"[0-1] heading \"Example Domain\"\n[0-2] link \"More information...\""}
 ```
 
-Ids are only valid for the page they were taken from. Act on one after the page
-navigated and you get `call snapshot again` rather than a click on the wrong
-element.
+IDs bind to a document and a real Chrome node, not its DOM position. After a
+replacement or navigation (even to the same URL), an old ID fails; take a fresh
+snapshot. Text and grouping lines are not action references.
 
 ### `POST /v1/run`
 

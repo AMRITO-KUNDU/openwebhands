@@ -61,12 +61,19 @@ func Markdown(tree string) string {
 			}
 			emit(strings.Join(parts, sep), "")
 
-		case "textbox", "checkbox", "radio", "combobox", "slider":
+		case "textbox", "searchbox", "checkbox", "radio", "combobox", "slider", "switch", "tab", "spinbutton", "listbox", "menuitem", "menuitemcheckbox", "menuitemradio", "treeitem", "scrollbar":
 			// A control block starts a paragraph of its own when it follows a list.
 			if len(out) > 0 && strings.HasPrefix(out[len(out)-1], "- ") {
 				emit("")
 			}
-			emit("`" + n.role + "` " + n.name)
+			line := "`" + n.role + "` " + n.name
+			if n.id != "" {
+				line += " (id:" + n.id + ")"
+			}
+			if n.facts != "" {
+				line += " " + n.facts
+			}
+			emit(line)
 
 		case "option":
 			// part of its select, not a line of its own
@@ -124,7 +131,11 @@ func CLITree(tree string) string {
 		if n.facts != "" {
 			line += " " + n.facts
 		}
-		fmt.Fprintf(&b, "%s[%s] %s\n", prefix.String(), n.id, line)
+		if n.id != "" {
+			fmt.Fprintf(&b, "%s[%s] %s\n", prefix.String(), n.id, line)
+		} else {
+			fmt.Fprintf(&b, "%s%s\n", prefix.String(), line)
+		}
 	}
 	return strings.TrimRight(b.String(), "\n")
 }
@@ -151,7 +162,7 @@ type treeNode struct {
 	depth int
 }
 
-var treeLine = regexp.MustCompile(`^(\s*)\[([0-9]+-[0-9]+)\]\s*([a-z]+)(?::\s*(.*))?$`)
+var treeLine = regexp.MustCompile(`^(\s*)(?:\[([0-9]+-[0-9]+)\]\s*)?([a-zA-Z]+)(?::\s*(.*))?$`)
 
 func parseTreeNode(line string) (treeNode, bool) {
 	m := treeLine.FindStringSubmatch(line)

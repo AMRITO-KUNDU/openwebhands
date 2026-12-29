@@ -100,12 +100,15 @@ func DecodeAXQuery(identifier string) (AXQuery, bool) {
 	return q, true
 }
 
+// AgentRefPrefix denotes live browser-node references used by agent transports.
+const AgentRefPrefix = "node:"
+
 // IsPlainSelector reports whether an identifier is a CSS selector or an XPath —
 // something a page script can resolve on its own. Everything else (a text
 // locator, an accessibility query, a stepped locator, a frame path) has to be
 // collapsed first.
 func IsPlainSelector(identifier string) bool {
-	for _, prefix := range []string{TextPrefix, AXQueryPrefix, ChainPrefix, DeepPrefix, "ax:"} {
+	for _, prefix := range []string{TextPrefix, AXQueryPrefix, ChainPrefix, DeepPrefix, AgentRefPrefix, "ax:"} {
 		if strings.HasPrefix(identifier, prefix) {
 			return false
 		}

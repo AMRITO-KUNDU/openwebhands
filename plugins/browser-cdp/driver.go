@@ -87,6 +87,10 @@ type CDPBrowser struct {
 // CDPTab wraps rod.Page to implement contracts.Tab. Page is populated on
 // first use (see Ensure).
 type CDPTab struct {
+	agentMu        sync.Mutex
+	agentDocument  string
+	agentEpoch     uint64
+	agentIDs       map[string]uint64
 	Page           *rod.Page // Exported for action plugins to access
 	fallbackPage   *rod.Page
 	id             string

@@ -117,3 +117,8 @@ type Snapshotter interface {
 type Runner interface {
 	Run(ctx context.Context, tab Tab, a Action) (string, error)
 }
+
+// AgentSnapshotter provides an accessibility-first snapshot with live node identities.
+type AgentSnapshotter interface {
+	AgentSnapshot(context.Context, bool) (Snapshot, error)
+}

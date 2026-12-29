@@ -91,7 +91,7 @@ openwebhands mcp
 ```
 
 ```json
-{ "code": "await page.goto('https://app.example.com/login'); return await page.title();" }
+{"op":"goto","url":"https://app.example.com/login"}
 ```
 
 </details>
@@ -243,7 +243,7 @@ Full walkthrough: [DEMO.md](DEMO.md).
   </tr>
   <tr>
     <td><strong>Replayable selectors</strong></td>
-    <td>An id resolves to an absolute XPath, so a workflow can be recorded once and replayed with no model in the loop.</td>
+    <td>Agent IDs bind to Chrome's document and DOM node, so reordered controls keep their identity and replaced nodes fail instead of clicking the wrong target. Explicit SDK selectors remain replayable.</td>
   </tr>
 </table>
 
@@ -315,7 +315,9 @@ claude mcp add openwebhands -- openwebhands mcp
 ```
 
 The server sends its instructions in the MCP handshake, so there is no prompt to
-paste. `openwebhands instructions` prints the same text for a `CLAUDE.md`.
+paste. Open with `run {"op":"goto","url":"https://example.com"}`, read with
+`snapshot {}`, and act with `run {"op":"click","id":"1-42"}` using an ID actually
+returned by the snapshot. Re-snapshot to verify; use screenshots for visual content. `openwebhands instructions` prints the same text for a `CLAUDE.md`.
 
 </details>
 
@@ -339,8 +341,10 @@ format := "A4"
 pdf, _ := page.PDF(ctx, &openwebhands.PagePDFOptions{Format: &format})
 ```
 
-A snapshot includes controls inside iframes — cross-origin ones included — and
-open shadow roots, nested under the `iframe` line they came from.
+Agent snapshots use Chrome's accessibility tree, with embedded frame controls
+nested under their frame when Chrome exposes them. Unavailable frame contents
+are marked explicitly. The SDK's original DOM snapshots and selectors remain
+available for existing callers.
 
 ## Docs and resources
 

@@ -17,7 +17,7 @@ import (
 
 func serve(t *testing.T) *httptest.Server {
 	t.Helper()
-	server := New(Options{Headless: true, Logf: func(string, ...any) {}})
+	server := New(Options{Headless: true, ExecutablePath: os.Getenv("OPENWEBHANDS_EXECUTABLE_PATH"), Args: strings.Fields(os.Getenv("OPENWEBHANDS_ARGS")), Logf: func(string, ...any) {}})
 	front := httptest.NewServer(server.Handler())
 	t.Cleanup(func() {
 		front.Close()
@@ -273,7 +273,7 @@ func TestLiveEndToEnd(t *testing.T) {
 
 	// 4. Act by id, from the snapshot taken in step 2 — the way the tree is meant
 	// to be read: find the line, take the id it carries, act on that id.
-	buttonID := idOnLineContaining(snapshot.Tree, "Sign in")
+	buttonID := idOnLineContaining(snapshot.Tree, "button: Sign in")
 	if buttonID == "" {
 		t.Fatalf("no id on the Sign in line of:\n%s", snapshot.Tree)
 	}

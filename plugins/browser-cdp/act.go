@@ -29,8 +29,9 @@ import (
 // it is one line per method on purpose - anything clever here would be somewhere for
 // a driver detail to leak.
 type actable struct {
-	el     *rod.Element
-	frames []string
+	el       *rod.Element
+	frames   []string
+	agentRef bool
 }
 
 func actionFrames(identifier string) []string {
@@ -66,7 +67,7 @@ func (t *CDPTab) Act(ctx context.Context, identifier string, fn func(contracts.A
 		if err := t.waitActionable(el); err != nil {
 			return err
 		}
-		return fn(actable{el: el, frames: frames})
+		return fn(actable{el: el, frames: frames, agentRef: strings.HasPrefix(identifier, contracts.AgentRefPrefix)})
 	})
 }
 
@@ -90,7 +91,7 @@ func (t *CDPTab) ActLight(ctx context.Context, identifier string, fn func(contra
 		if err := t.scrollFramePathIntoView(actx, frames); err != nil {
 			return err
 		}
-		return fn(actable{el: el.Timeout(defaultActionTimeout), frames: frames})
+		return fn(actable{el: el.Timeout(defaultActionTimeout), frames: frames, agentRef: strings.HasPrefix(identifier, contracts.AgentRefPrefix)})
 	})
 }
 
@@ -191,6 +192,8 @@ func (t *CDPTab) ResolveElement(ctx context.Context, identifier string) (contrac
 
 func (t *CDPTab) resolveRod(ctx context.Context, identifier string) (*rod.Element, error) {
 	switch {
+	case strings.HasPrefix(identifier, contracts.AgentRefPrefix):
+		return t.resolveAgentRef(ctx, identifier)
 	case strings.HasPrefix(identifier, "/"):
 		return t.Page.ElementX(identifier)
 	case strings.HasPrefix(identifier, "ax:"):
