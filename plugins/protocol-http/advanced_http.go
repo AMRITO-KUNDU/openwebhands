@@ -25,6 +25,9 @@ func (s *Server) handleAdvanced(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	timeout := 15 * time.Second
+	if body.Group == "trace" || body.Group == "profiler" {
+		timeout = 60 * time.Second
+	}
 	if body.Group == "wait-fn" || body.Group == "wait-load" {
 		timeout = 25 * time.Second
 		if value := body.Options["--timeout"]; value != "" {

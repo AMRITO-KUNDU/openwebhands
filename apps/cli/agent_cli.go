@@ -430,6 +430,7 @@ func runAgentCLI(args []string) error {
 	fileOutput := false
 	privateStatePath := ""
 	conditionalScreenshot := false
+	diagnosticPath := ""
 	switch command {
 	case "connect":
 		rest = removeBoundary(rest)
@@ -775,6 +776,18 @@ func runAgentCLI(args []string) error {
 			return fmt.Errorf("usage: wait <ms|selector> | wait --url <pattern> | wait --text <text>")
 		}
 		method, path, body = "POST", "/v1/run", p
+	case "trace", "profiler":
+		rest = removeBoundary(rest)
+		if len(rest) == 0 || len(rest) > 2 || (rest[0] != "start" && rest[0] != "stop") || (rest[0] == "start" && len(rest) != 1) {
+			return fmt.Errorf("usage: %s start | %s stop [path]", command, command)
+		}
+		if rest[0] == "stop" {
+			diagnosticPath = command + ".json"
+			if len(rest) == 2 {
+				diagnosticPath = rest[1]
+			}
+		}
+		method, path, body = "POST", "/_cli/advanced", map[string]any{"group": command, "args": rest[:1]}
 	case "state":
 		rest = removeBoundary(rest)
 		if len(rest) != 2 || (rest[0] != "save" && rest[0] != "load") {
@@ -808,6 +821,9 @@ func runAgentCLI(args []string) error {
 			if command == "network" {
 				known["--filter"] = true
 				known["--abort"] = false
+				known["--body"] = true
+				known["--allow-origin"] = true
+				known["--resource-type"] = true
 			}
 		}
 		opts, pos, e := splitOwnOptions(rest, known)
@@ -1012,6 +1028,26 @@ func runAgentCLI(args []string) error {
 			time.Sleep(100 * time.Millisecond)
 		}
 		return fmt.Errorf("shutdown requested but the session did not finish closing")
+	}
+	if diagnosticPath != "" {
+		var result struct {
+			Artifact json.RawMessage `json:"artifact"`
+		}
+		if e := json.Unmarshal(data, &result); e != nil {
+			return e
+		}
+		if len(result.Artifact) == 0 || !json.Valid(result.Artifact) {
+			return fmt.Errorf("missing diagnostics artifact")
+		}
+		if e := writePrivateState(diagnosticPath, result.Artifact); e != nil {
+			return e
+		}
+		if flags.json {
+			respond(map[string]any{"path": diagnosticPath})
+		} else {
+			fmt.Println(diagnosticPath)
+		}
+		return nil
 	}
 	if privateStatePath != "" {
 		if err := writePrivateState(privateStatePath, data); err != nil {

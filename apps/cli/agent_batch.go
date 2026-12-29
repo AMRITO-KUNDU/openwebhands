@@ -99,7 +99,7 @@ func runBatch(flags cliFlags, args []string) error {
 	results := []map[string]any{}
 	failed := false
 	allowed := map[string]bool{}
-	for _, name := range strings.Fields("open goto navigate read snapshot click dblclick fill type press keyboard key keydown keyup focus hover check uncheck select scroll scrollintoview scroll-to get is find back forward reload wait screenshot pdf upload download drag eval tab frame set mouse cookies storage state console errors network highlight session close quit exit") {
+	for _, name := range strings.Fields("open goto navigate read snapshot click dblclick fill type press keyboard key keydown keyup focus hover check uncheck select scroll scrollintoview scroll-to get is find back forward reload wait screenshot pdf upload download drag eval tab frame set mouse cookies storage state console errors network highlight trace profiler diff session close quit exit") {
 		allowed[name] = true
 	}
 	for i, line := range commands {

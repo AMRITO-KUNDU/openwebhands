@@ -86,7 +86,7 @@ openwebhands --json get title
 JSON mode uses a stable success/data or error/code envelope. Refused
 operations have a nonzero exit code. Rendered reads on a provided URL use a temporary browser tab, not an
 HTTP Markdown-first fetch. Downloads are bounded and use the caller's explicit
-output path. A growing subset of advanced agent-browser commands is implemented below. JavaScript dialog management, remote browser/provider integrations, recording, HAR, credential vault, plugins, and flow replay are not yet implemented. This is not a claim of exact upstream parity. Existing MCP and SDK surfaces remain available.
+output path. A growing subset of advanced agent-browser commands is implemented below. JavaScript dialog management, remote browser/provider integrations, video recording, HAR, credential vault, plugins, and flow replay are not yet implemented. This is not a claim of exact upstream parity. Existing MCP and SDK surfaces remain available.
 
 ## Advanced native commands
 
@@ -104,7 +104,7 @@ output path. A growing subset of advanced agent-browser commands is implemented 
 | `state save <path>` / `state load <path>` | Save cookies plus current origin localStorage in a private JSON file; open the saved origin before loading. No partitioned cookies or multi-origin restore. |
 | `console [--clear]` / `errors [--clear]` | Bounded native browser event logs |
 | `network requests [--clear] [--filter substring]` | Bounded request history |
-| `network route <pattern> --abort` / `network unroute [pattern]` | Native URL blocking on active tab only; response mocking is not supported yet |
+| `network route <pattern> --abort` / `network unroute [pattern]` | Native request interception on active tab; also accepts --body, --allow-origin and --resource-type. Resource type follows Chrome Fetch classification (Chromium may classify JavaScript fetch as XHR). |
 | `highlight <selector|ref>` | Highlight a bound element via Chrome Overlay |
 | `eval <javascript>` | Native page evaluation with promise resolution and errors, behind code policy |
 | `connect <port|local CDP URL>` / `--cdp <port> snapshot` | Explicit loopback attach; closing the CLI leaves the existing browser running |
@@ -112,6 +112,7 @@ output path. A growing subset of advanced agent-browser commands is implemented 
 | `batch "command ..." ... [--bail] [--omit-command]` | Sequential CLI operations using the same daemon; no shell substitution |
 | `screenshot --if-changed [path]` / `--threshold 0..1` | Skip unchanged images using per-tab pixel history |
 | `plugin list` / `plugin show <name>` | Inspect the compiled engine providers |
+| `trace start\|stop [path]` / `profiler start\|stop [path]` | Native Chrome trace and CPU profile; explicit files, max 16 MiB. Trace is browser-wide; keep unrelated private tabs out of a traced attached browser. |
 
 Cookie and state output can contain credentials. Treat state files as secrets. The browser is no longer forced to impersonate Rod's default desktop device; its actual installed UA is retained by default. Browser settings are per active tab and should not be mistaken for persistent browser-wide settings.
 

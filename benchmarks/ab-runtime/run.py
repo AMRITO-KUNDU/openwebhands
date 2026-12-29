@@ -177,6 +177,22 @@ with tempfile.TemporaryDirectory(prefix="ab-ci-") as tmp:
    r=call(tool,"highlight input",["highlight","#query"]);test(tool,"highlight",[r],good(r))
    batch=call(tool,"batch",["batch","eval 1+1","get title"]);test(tool,"batch",[batch],good(batch) and "Browser command lab" in batch["stdout"])
    r=call(tool,"get cdp-url",["get","cdp-url"]);test(tool,"get cdp-url",[r],good(r) and "ws://" in r["stdout"])
+   r=call(tool,"network mock",["network","route",BASE+"/file.txt*","--body",'{"mock":true}',"--resource-type","xhr"])
+   chk=call(tool,"verify network mock",["eval","fetch('/file.txt?mock=1').then(r=>r.json()).then(v=>v.mock)"])
+   test(tool,"network mock",[r,chk],good(r) and good(chk) and result(chk)==True)
+   call(tool,"remove mock",["network","unroute"])
+   cpu=artifacts/f"{tool}-cpu.json";r=call(tool,"profiler start",["profiler","start"])
+   work=call(tool,"profile work",["eval","Array.from({length:10000},(_,i)=>i).length"])
+   stop=call(tool,"profiler stop",["profiler","stop",str(cpu)],timeout=60)
+   try: cpu_ok=bool(json.loads(cpu.read_text()).get("nodes"))
+   except (ValueError,OSError):cpu_ok=False
+   test(tool,"CPU profile",[r,work,stop],good(r) and good(work) and good(stop) and cpu_ok)
+   trace=artifacts/f"{tool}-trace.json";r=call(tool,"trace start",["trace","start"]);work=call(tool,"trace click",["click","#hover"])
+   stop=call(tool,"trace stop",["trace","stop",str(trace)],timeout=70)
+   try: trace_ok=bool(json.loads(trace.read_text()).get("traceEvents"))
+   except (ValueError,OSError):trace_ok=False
+   test(tool,"Chrome trace",[r,work,stop],good(r) and good(work) and good(stop) and trace_ok)
+
    call(tool,"close",["close"])
    for i in range(a.repeat):
     s=f"cold{i}"

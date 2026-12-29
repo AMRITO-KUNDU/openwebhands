@@ -21,10 +21,7 @@ jobs:
           go-version: '1.25.5'
           cache: false
       - name: Install official pinned CLI
-        run: npm install --prefix "$RUNNER_TEMP/ab" --save-exact --no-audit --no-fund agent-browser@0.45.1
-      - name: Install offline tokenizer package
-        continue-on-error: true
-        run: python3 -m pip install --disable-pip-version-check tiktoken==0.9.0
+        run: npm install --prefix "$RUNNER_TEMP/ab" --save-exact --no-audit --no-fund agent-browser@0.45.1 js-tiktoken@1.0.21
       - name: Build OpenWebHands
         run: CGO_ENABLED=0 go build -trimpath -ldflags '-s -w' -o "$RUNNER_TEMP/openwebhands" ./apps/cli
       - name: Enable normal Chromium sandbox
@@ -39,6 +36,10 @@ jobs:
           "$chrome" --version
           git rev-parse HEAD
           python3 benchmarks/ab-runtime/run.py --ab "$RUNNER_TEMP/ab/node_modules/.bin/agent-browser" --owh "$RUNNER_TEMP/openwebhands" --chrome "$chrome" --out "$RUNNER_TEMP/evidence"
+      - name: Count actual snapshot tokens
+        if: always()
+        continue-on-error: true
+        run: node benchmarks/ab-runtime/tokens.mjs "$RUNNER_TEMP/evidence" "$RUNNER_TEMP/ab"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:

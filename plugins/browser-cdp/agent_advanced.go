@@ -57,6 +57,7 @@ func (t *CDPTab) CommandPlugins() []contracts.CommandPlugin {
 		nativePlugin("emulation", (*CDPTab).advancedEmulation, spec("set")),
 		nativePlugin("storage", (*CDPTab).advancedStorage, spec("state-save"), spec("state-load"), spec("cookies"), spec("storage")),
 		nativePlugin("observation", (*CDPTab).advancedObservation, spec("console"), spec("errors"), spec("network")),
+		nativePlugin("diagnostics", (*CDPTab).advancedDiagnostics, spec("trace"), spec("profiler")),
 		nativePlugin("input", (*CDPTab).advancedInput, spec("mouse"), spec("keydown"), spec("keyup"), spec("highlight")),
 	}
 }

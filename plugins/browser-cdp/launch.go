@@ -156,7 +156,14 @@ func (b *CDPBrowser) Close(ctx context.Context) error {
 	b.client, b.tabs, b.current = nil, nil, nil
 	b.mu.Unlock()
 
+	if !launched && client != nil && b.agentTraceActive {
+		_ = (proto.TracingEnd{}).Call(client.Context(ctx))
+	}
 	for _, tab := range tabs {
+		tab.stopRoutes(ctx)
+		if !launched && tab.agentProfilerActive && tab.Page != nil {
+			_ = (proto.ProfilerDisable{}).Call(tab.Page.Context(ctx))
+		}
 		if tab.isolated {
 			_ = tab.Close(ctx)
 		} else {
@@ -196,6 +203,7 @@ func newIsolatedBrowserContext(browser *rod.Browser) (*rod.Browser, error) {
 }
 
 func (t *CDPTab) Close(ctx context.Context) error {
+	t.stopRoutes(ctx)
 	var page *rod.Page
 	var contextBrowser *rod.Browser
 	if t.browser != nil {

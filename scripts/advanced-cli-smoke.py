@@ -104,6 +104,16 @@ with tempfile.TemporaryDirectory(prefix="owh-advanced-") as temp:
         evaluate("fetch('/file.txt').then(()=>false).catch(()=>true)",True)
         call("network","unroute","*file.txt")
         evaluate("fetch('/file.txt').then(r=>r.ok)",True)
+        call("network","route","*file.txt*","--body",'{"mock":true}',"--resource-type","xhr")
+        evaluate("fetch('/file.txt?mock=1').then(r=>r.json()).then(v=>v.mock)",True)
+        call("network","unroute")
+        evaluate("fetch('/file.txt?mock=2').then(r=>r.text()).then(v=>v.includes('original')||v.length>0)",True)
+        call("profiler","start")
+        evaluate("Array.from({length:10000},(_,i)=>i).length",10000)
+        cpu=pathlib.Path(temp)/"cpu.json";call("profiler","stop",str(cpu))
+        assert json.loads(cpu.read_text())["nodes"]
+        call("trace","start");call("click","#hover");trace=pathlib.Path(temp)/"trace.json";call("trace","stop",str(trace))
+        assert json.loads(trace.read_text())["traceEvents"]
         url=call("get","cdp-url")["cdp-url"]
         call("connect",url,name="attached")
         assert call("get","title",name="attached")["title"]=="Browser command lab"

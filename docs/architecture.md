@@ -19,7 +19,7 @@ shell CLI   MCP (3 tools)   HTTP    Go SDK
 
              capability registry
     evaluation | frames | emulation | storage
-    observation/network | input
+    observation/network | input | diagnostics
 ```
 
 ## The contract
@@ -29,7 +29,7 @@ shell CLI   MCP (3 tools)   HTTP    Go SDK
 - `sdk/engine_plugins.go` is the composition root. `EnginePlugins` can replace
   browser construction, perception, actions, image capture/comparison and
   command providers. The default is the compiled native implementation.
-- `plugins/browser-cdp/` supplies the browser/tab backend and six small
+- `plugins/browser-cdp/` supplies the browser/tab backend and seven small
   registered command providers. Each provider owns one coherent set of operations
   and uses the same browser and session. No command starts another browser.
 - `plugins/mapper-dom/` supplies the perception contract. Structured legacy SDK

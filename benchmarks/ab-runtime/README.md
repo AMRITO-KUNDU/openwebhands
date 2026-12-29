@@ -51,3 +51,22 @@ Median of five fresh sessions (milliseconds):
 
 These are local-fixture wall-clock measurements from one hosted runner job,
 not a universal leaderboard. Browser processes and launch defaults differ.
+
+## Third measured run (extended fixture)
+
+[Run 52482944229](https://github.com/AMRITO-KUNDU/openwebhands/actions/runs/52482944229)
+tested commit `b1e8ea5` and expanded the suite to **69/69 passed on both CLIs**
+including full capture, browser-state roundtrip, logging, semantic selectors,
+network blocking and batch. Both tools had matching actual normalized viewport,
+DPR and UA. Full artifacts contain every invocation. The exact measured latencies:
+
+| Operation (median of 5) | agent-browser 0.45.1 | OpenWebHands b1e8ea5 |
+| --- | ---: | ---: |
+| Cold open | 564.132 ms | 622.523 ms |
+| Warm interactive snapshot | 31.598 ms | 24.088 ms |
+| Warm eval | 9.560 ms | 7.054 ms |
+
+Independent offline token counts of unmodified output using js-tiktoken 1.0.21
+and cl100k_base: full snapshot 381 vs 325 (AB vs OWH); interactive 302 vs 306;
+modal 30 vs 40. Do not infer a universal token or latency win. Later runs test
+additional diagnostic and response-mocking providers independently.

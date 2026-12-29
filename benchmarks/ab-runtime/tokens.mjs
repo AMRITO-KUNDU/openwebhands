@@ -1,0 +1,11 @@
+import fs from 'node:fs';
+import {createRequire} from 'node:module';
+import path from 'node:path';
+const dir=process.argv[2];
+const require=createRequire(path.resolve(process.argv[3],"package.json"));
+const {getEncoding}=require("js-tiktoken");
+const enc=getEncoding("cl100k_base");
+const rows=fs.readFileSync(path.join(dir,"commands.jsonl"),"utf8").trim().split("\n").map(JSON.parse);
+const tokens=rows.filter(r=>["snapshot","snapshot interactive","modal snapshot","warm snapshot"].includes(r.label)).map(r=>({tool:r.tool,label:r.label,id:r.id,tokens:enc.encode(r.stdout).length,characters:r.stdout.length,exit:r.exit}));
+fs.writeFileSync(path.join(dir,"token-counts.json"),JSON.stringify({tokenizer:"js-tiktoken@1.0.21 cl100k_base",tokens},null,2));
+console.log("BENCHMARK_TOKEN_COUNTS="+JSON.stringify(tokens));

@@ -78,10 +78,11 @@ type CDPBrowser struct {
 	// Browser.Close is not enough: it disposes a browser CONTEXT when one exists
 	// and leaves the browser running, which is why browsers outlived the daemon,
 	// never flushed their profiles, and piled up.
-	launcher   *launcher.Launcher
-	userAgent  string
-	extraArgs  []string
-	extensions []string
+	launcher         *launcher.Launcher
+	userAgent        string
+	extraArgs        []string
+	extensions       []string
+	agentTraceActive bool
 }
 
 // CDPTab wraps rod.Page to implement contracts.Tab. Page is populated on
@@ -131,9 +132,12 @@ type CDPTab struct {
 	errors                            []contracts.ConsoleMessage
 	agentMouseX, agentMouseY          float64
 	agentMouseButtons, agentModifiers int
-	agentBlockedURLs                  []string
+	agentRoutes                       []nativeRoute
+	agentRoutePage                    *rod.Page
+	agentRouteCancel                  context.CancelFunc
 	agentFrameChain                   []proto.DOMBackendNodeID
 	agentFrameDocument                string
+	agentProfilerActive               bool
 	network                           []contracts.NetworkEvent
 	dialogs                           []contracts.Dialog
 	maxEvents                         int
