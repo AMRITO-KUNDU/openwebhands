@@ -1,0 +1,49 @@
+name: Live website snapshot comparison
+# Public standard Linux hosted runner; runs on benchmark changes or manual dispatch.
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - benchmarks/ab-runtime/live-sites.py
+      - benchmarks/ab-runtime/live-tokens.mjs
+      - .github/workflows/ab-live-sites.yml
+permissions:
+  contents: read
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version: '1.25.5'
+          cache: false
+      - name: Install official pinned CLI
+        run: npm install --prefix "$RUNNER_TEMP/ab" --save-exact --no-audit --no-fund agent-browser@0.45.1 js-tiktoken@1.0.21
+      - name: Build OpenWebHands
+        run: CGO_ENABLED=0 go build -trimpath -ldflags '-s -w' -o "$RUNNER_TEMP/openwebhands" ./apps/cli
+      - name: Enable normal Chromium sandbox
+        run: |
+          if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          fi
+      - name: Capture live snapshots
+        run: |
+          set -eu
+          chrome="$(command -v google-chrome || command -v chromium || command -v google-chrome-stable)"
+          "$chrome" --version
+          git rev-parse HEAD
+          python3 benchmarks/ab-runtime/live-sites.py --ab "$RUNNER_TEMP/ab/node_modules/.bin/agent-browser" --owh "$RUNNER_TEMP/openwebhands" --chrome "$chrome" --out "$RUNNER_TEMP/evidence"
+      - name: Count actual snapshot tokens
+        if: always()
+        continue-on-error: true
+        run: node benchmarks/ab-runtime/live-tokens.mjs "$RUNNER_TEMP/evidence" "$RUNNER_TEMP/ab"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: live-website-snapshot-evidence
+          path: ${{ runner.temp }}/evidence
+          retention-days: 7
