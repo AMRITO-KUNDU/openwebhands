@@ -59,7 +59,7 @@ for i,(site,url) in enumerate(sites):
     if tool=="OWH":
      call(tool,site,home,env,"read-markdown-main",["read","--format","markdown","--main"],45)
     else:
-     # This is a distinct native read command, not an equivalent mode score.
+     # This is a distinct native read command, not an equivalent mode score. The OWH reader uses compact table options.
      call(tool,site,home,env,"read-native",["read"],45)
    finally:
     call(tool,site,home,env,"close",["close"],15)

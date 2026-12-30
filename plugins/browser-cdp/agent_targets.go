@@ -205,7 +205,33 @@ func (t *CDPTab) AgentInspect(ctx context.Context, identifier, property, attribu
 	if err != nil {
 		return nil, err
 	}
-	result, err := el.Context(ctx).Eval(`(property,attribute)=>{
+	args := []any{property, attribute}
+	if property == "read-html" {
+		// Use Chrome's own layout-table classification, not a heuristic based
+		// on missing headers. Pass resolved DOM objects to the inert serializer
+		// so data tables retain their structure and layout tables flatten.
+		page, pageErr := t.agentPage(ctx)
+		if pageErr == nil {
+			if ax, axErr := (proto.AccessibilityGetFullAXTree{FrameID: page.FrameID}).Call(page); axErr == nil && ax != nil {
+				for _, n := range ax.Nodes {
+					if len(args) >= 258 {
+						break
+					}
+					if n.BackendDOMNodeID == 0 || axString(n.Role) != "LayoutTable" {
+						continue
+					}
+					resolved, e := (proto.DOMResolveNode{BackendNodeID: n.BackendDOMNodeID}).Call(page)
+					if e != nil || resolved == nil || resolved.Object == nil || resolved.Object.ObjectID == "" {
+						continue
+					}
+					obj := resolved.Object
+					args = append(args, obj)
+					defer func() { _ = (proto.RuntimeReleaseObject{ObjectID: obj.ObjectID}).Call(page) }()
+				}
+			}
+		}
+	}
+	result, err := el.Context(ctx).Eval(`(property,attribute,...layoutTables)=>{
   const visible=(el)=>{
    if(!el||!el.isConnected||!el.getClientRects().length)return false;
    for(let n=el;n;n=n.parentElement||n.getRootNode().host){
@@ -239,7 +265,9 @@ func (t *CDPTab) AgentInspect(ctx context.Context, identifier, property, attribu
     // attributes, read form values or load resources. Preserve visible prose,
     // headings, lists, tables, code and actual HTTP(S) link destinations.
     const d=document.implementation.createHTMLDocument("");
-    const tags=new Set("H1 H2 H3 H4 H5 H6 P UL OL LI DL DT DD TABLE THEAD TBODY TFOOT TR TH TD A EM STRONG B I S DEL STRIKE CODE PRE BLOCKQUOTE BR HR FIGURE FIGCAPTION DIV SECTION ARTICLE MAIN HEADER FOOTER NAV ASIDE SPAN SUB SUP".split(" "));
+    const presentationTables=new Set(layoutTables);
+    const isPresentation=(table)=>table&&(presentationTables.has(table)||["presentation","none"].includes(table.getAttribute("role")));
+    const tags=new Set("H1 H2 H3 H4 H5 H6 P UL OL LI DL DT DD TABLE CAPTION THEAD TBODY TFOOT TR TH TD A EM STRONG B I S DEL STRIKE CODE PRE BLOCKQUOTE BR HR FIGURE FIGCAPTION DIV SECTION ARTICLE MAIN HEADER FOOTER NAV ASIDE SPAN SUB SUP".split(" "));
     const omit=new Set("SCRIPT STYLE NOSCRIPT TEMPLATE SVG CANVAS IFRAME OBJECT EMBED INPUT TEXTAREA SELECT OPTION".split(" "));
     let count=0;
     const visit=(node,out,depth)=>{
@@ -258,6 +286,9 @@ func (t *CDPTab) AgentInspect(ctx context.Context, identifier, property, attribu
      let dest=out;
      if(tags.has(tag)&&visible(node)){
       dest=d.createElement(tag.toLowerCase());
+      // Let the upstream table plugin flatten explicit layout tables; keep
+      // actual data tables and captions. Do not guess from row count.
+      if(tag==="TABLE"&&isPresentation(node))dest.setAttribute("role","presentation");
       if(tag==="A"){
        try{const u=new URL(node.getAttribute("href")||"",node.baseURI);if(node.hasAttribute("href")&&["http:","https:"].includes(u.protocol)&&!u.username&&!u.password)dest.setAttribute("href",u.href)}catch{}
       }
@@ -265,6 +296,9 @@ func (t *CDPTab) AgentInspect(ctx context.Context, identifier, property, attribu
       out.appendChild(dest);
      }
      for(const child of node.childNodes)visit(child,dest,depth+1);
+     // The converter flattens layout rows; keep neighboring cells legible.
+     if((tag==="TD"||tag==="TH")&&isPresentation(node.closest("table"))&&node.nextElementSibling)dest.appendChild(d.createElement("br"));
+     if(tag==="A"&&node.nextSibling?.nodeType===Node.ELEMENT_NODE&&node.nextSibling.tagName==="A")out.appendChild(d.createTextNode(" "));
     };
     visit(this,d.body,0);
     const html=d.body.innerHTML;
@@ -281,7 +315,7 @@ func (t *CDPTab) AgentInspect(ctx context.Context, identifier, property, attribu
    case "styles":{const s=getComputedStyle(this),out={};for(let i=0;i<s.length;i++){const n=s.item(i);out[n]=s.getPropertyValue(n);}return out;}
   }
   return null;
- }`, property, attribute)
+ }`, args...)
 	if err != nil {
 		return nil, err
 	}

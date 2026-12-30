@@ -174,7 +174,7 @@ openwebhands snapshot -i
 
 The content reader converts visible rendered HTML with the upstream native Go
 HTML-to-Markdown library. It preserves headings, lists, links, emphasis, code,
-and tables, excludes scripts, hidden/inert content and input values, and does
+and tables (minimal padding, empty rows omitted), flattens Chrome-identified layout tables and explicitly marked presentation tables, excludes scripts, hidden/inert content and input values, and does
 not download image resources. `--main` uses a unique visible main landmark,
 else one article, else the body; JSON reports the chosen `scope`. It is not a
 general-purpose article-extraction heuristic and does not carry action refs,

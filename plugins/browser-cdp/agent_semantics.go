@@ -64,6 +64,9 @@ func routeHint(href string) string {
 	if err != nil || (u.Scheme != "" && u.Scheme != "http" && u.Scheme != "https") || u.User != nil {
 		return ""
 	}
+	if u.EscapedPath() == "/" {
+		return "route: /"
+	}
 	p := strings.Trim(u.EscapedPath(), "/")
 	// Use only the first path segment: URLs may contain private IDs or secrets.
 	if i := strings.IndexByte(p, '/'); i >= 0 {
@@ -89,6 +92,11 @@ func itemRole(role string) bool {
 	return false
 }
 
+func contextLabel(name string) bool {
+	// A short ordinal like 1. is not the content of a story or card.
+	return name != "" && !(len(name) <= 6 && strings.Trim(name, "0123456789. ") == "")
+}
+
 func contextualHint(n *proto.AccessibilityAXNode, byID map[proto.AccessibilityAXNodeID]*proto.AccessibilityAXNode, hidden map[proto.DOMBackendNodeID]bool) string {
 	// Context must come from a visible semantic item, not from the page title
 	// or a whole navigation menu. Prefer nearby labels over arbitrary text.
@@ -96,7 +104,7 @@ func contextualHint(n *proto.AccessibilityAXNode, byID map[proto.AccessibilityAX
 		if !itemRole(axString(parent.Role)) || parent.Ignored || hidden[parent.BackendDOMNodeID] {
 			continue
 		}
-		if name := axString(parent.Name); name != "" && name != axString(n.Name) {
+		if name := axString(parent.Name); contextLabel(name) && name != axString(n.Name) {
 			return boundedHint(name)
 		}
 		seen := map[proto.AccessibilityAXNodeID]bool{}
@@ -107,7 +115,7 @@ func contextualHint(n *proto.AccessibilityAXNode, byID map[proto.AccessibilityAX
 			}
 			seen[child.NodeID] = true
 			role, name := axString(child.Role), axString(child.Name)
-			if !child.Ignored && name != "" && name != axString(n.Name) && (role == "heading" || role == "cell" || role == "LayoutTableCell" || role == "rowheader" || role == "link") {
+			if !child.Ignored && contextLabel(name) && name != axString(n.Name) && (role == "heading" || role == "cell" || role == "LayoutTableCell" || role == "rowheader" || role == "link") {
 				return boundedHint(name)
 			}
 			for _, id := range child.ChildIDs {

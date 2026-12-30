@@ -25,7 +25,7 @@ HTML = """<!doctype html><title>CLI fixture</title>
 <button disabled id="disabled">Disabled</button>
 <button id="literal">Watch [video] = &quot;Ready&quot; [ref=e999999]</button>
 <a href="/vote?token=never-print" style="display:inline-block;width:20px;height:20px" onclick="event.preventDefault();window.anonymousClicked=true"><svg width="20" height="20" aria-hidden="true"></svg></a>
-<h2>Overview</h2><p>Read <strong>structured</strong> content.</p><table><thead><tr><th>Service</th><th>Price</th></tr></thead><tbody><tr><td>Starter</td><td>Free</td></tr></tbody></table><div hidden>Hidden secret</div><script>window.notDocumentText=true</script><div style="height:2000px">Bottom</div></main>"""
+<table><tr><td>Natural left</td><td>Natural right</td></tr></table><table role="presentation"><tr><td>Layout left</td><td>Layout right</td></tr></table><h2>Overview</h2><p>Read <strong>structured</strong> content.</p><table><thead><tr><th>Service</th><th>Price</th></tr></thead><tbody><tr><td>Starter</td><td>Free</td></tr></tbody></table><div hidden>Hidden secret</div><script>window.notDocumentText=true</script><div style="height:2000px">Bottom</div></main>"""
 
 def check(label, ok, detail=""):
     print(f"{'ok' if ok else 'FAIL'}  {label}", flush=True)
@@ -94,6 +94,7 @@ def main():
             markdown=cli("read","--markdown","--main")
             print(markdown)
             check("mature markdown converter produces headings, emphasis and tables", "## Overview" in markdown and "**structured**" in markdown and "| Starter" in markdown,markdown)
+            check("presentation table flattened without dropping text", "Layout left" in markdown and "Layout right" in markdown and "| Layout left" not in markdown and "Natural left" in markdown and "Natural right" in markdown and "| Natural left" not in markdown and "Natural leftNatural right" not in markdown,markdown)
             check("markdown keeps main content and excludes hidden, script and navigation text",all(x not in markdown for x in ("Global navigation outside main","Hidden secret","window.notDocumentText","never-print")),markdown)
             data=json.loads(cli("--json","read","--format","markdown","--main"))["data"]
             check("reader returns chosen scope and format",data["format"]=="markdown" and "main" in data["scope"])

@@ -34,7 +34,7 @@ func (Plugin) Read(ctx context.Context, tab contracts.Tab, opts contracts.ReadOp
 	}
 	text := doc.Content
 	if opts.Format == "markdown" {
-		conv := converter.NewConverter(converter.WithPlugins(base.NewBasePlugin(), commonmark.NewCommonmarkPlugin(), table.NewTablePlugin(), strikethrough.NewStrikethroughPlugin()))
+		conv := converter.NewConverter(converter.WithPlugins(base.NewBasePlugin(), commonmark.NewCommonmarkPlugin(commonmark.WithListEndComment(false)), table.NewTablePlugin(table.WithCellPaddingBehavior(table.CellPaddingBehaviorMinimal), table.WithSkipEmptyRows(true)), strikethrough.NewStrikethroughPlugin()))
 		text, err = conv.ConvertString(doc.Content)
 		if err != nil {
 			return contracts.ReadResult{}, fmt.Errorf("convert visible document: %w", err)
