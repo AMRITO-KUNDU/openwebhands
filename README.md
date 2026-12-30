@@ -10,7 +10,7 @@
 <p align="center">
   <a href="#install"><strong>Install</strong></a> ·
   <a href="#local-mcp-browser-tools-with-nothing-to-install"><strong>Quickstart</strong></a> ·
-  <a href="https://github.com/AMRITO-KUNDO/openwebhands"><strong>⭐ Star this repo</strong></a>
+  <a href="https://github.com/AMRITO-KUNDU/openwebhands"><strong>⭐ Star this repo</strong></a>
 </p>
 
 <p align="center">
@@ -218,10 +218,12 @@ All four share the same browser engine. Full docs:
 
 ## Install
 
+The new CLI and Markdown reader are currently available from the main branch. The installer below downloads the latest published release; use the source build for the new features until a fresh release is published.
+
 One line, no Go toolchain needed:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/AMRITO-KUNDO/openwebhands/main/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/AMRITO-KUNDU/openwebhands/main/install.sh | sh
 ```
 
 It picks the build for your platform from the latest release, checks the published
@@ -232,7 +234,7 @@ that). Linux and macOS amd64/arm64, and Windows amd64, are published. Windows AR
 <summary><b>From source</b></summary>
 
 ```bash
-git clone https://github.com/AMRITO-KUNDO/openwebhands.git
+git clone https://github.com/AMRITO-KUNDU/openwebhands.git
 cd openwebhands
 go build -o ~/bin/openwebhands ./apps/cli
 ```
@@ -442,9 +444,9 @@ available for existing callers.
 
 openwebhands is built in the open, and the fastest way to shape it is to show up.
 
-- **[⭐ Star this repo](https://github.com/AMRITO-KUNDO/openwebhands)** — it is how most people find it
-- **[🐛 Open an issue](https://github.com/AMRITO-KUNDO/openwebhands/issues)** — bug reports are the most useful contribution
-- **[💬 Ask in an issue](https://github.com/AMRITO-KUNDO/openwebhands/issues/new)** — questions are welcome there too, and they stay searchable
+- **[⭐ Star this repo](https://github.com/AMRITO-KUNDU/openwebhands)** — it is how most people find it
+- **[🐛 Open an issue](https://github.com/AMRITO-KUNDU/openwebhands/issues)** — bug reports are the most useful contribution
+- **[💬 Ask in an issue](https://github.com/AMRITO-KUNDU/openwebhands/issues/new)** — questions are welcome there too, and they stay searchable
 
 ### Contributing
 
@@ -454,7 +456,7 @@ mapper — those are the best way to start. For anything larger, open an issue f
 so the shape can be agreed before the code is written.
 
 ```bash
-git clone https://github.com/AMRITO-KUNDO/openwebhands.git
+git clone https://github.com/AMRITO-KUNDU/openwebhands.git
 cd openwebhands
 go build all
 go run ./apps/demo
