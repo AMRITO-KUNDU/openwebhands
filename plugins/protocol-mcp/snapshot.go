@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"sync"
 
+	"github.com/AMRITO-KUNDU/openwebhands/contracts"
 	"github.com/AMRITO-KUNDU/openwebhands/sdk"
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -79,8 +80,10 @@ func runTool() *mcpsdk.Tool {
 		"Act on the page. Four shapes, easiest first: a sentence ({\"instruction\": \"click the pay now button\"}), one action ({\"op\": \"click\", \"id\": \"0-15\"}), several actions ({\"actions\": [...]}), or a script ({\"code\": \"...\"}) that runs with a Playwright-shaped page in scope. An id-based action returns {completed, url}; a sentence returns the same plus action_description; a script returns its own value.",
 		map[string]any{
 			"instruction": prop("string", "A sentence to carry out against the page, e.g. \"fill the email with a@b.com\". Needs no snapshot and no id. Fails with what it could not find when nothing matches."),
-			"op":          prop("string", "goto (with url), or click, fill, type, select, press, hover, check, uncheck, scroll_to (with id and optional value)."),
+			"op":          prop("string", "goto (with url), read (active page, optional format and main), or click, fill, type, select, press, hover, check, uncheck, scroll_to (with id and optional value)."),
 			"url":         prop("string", "URL for op=goto."),
+			"format":      prop("string", "For op=read: text (default) or markdown."),
+			"main":        prop("boolean", "For op=read: prefer a unique visible main/article landmark."),
 			"id":          prop("string", "The bracketed id from the latest snapshot, for a flat action."),
 			"value":       prop("string", "The text for fill and type, the key for press, or the option for select, for a flat action."),
 			"actions": map[string]any{
@@ -157,6 +160,17 @@ type runAction struct {
 // how many landed, and where the page ended up.
 func (s *Server) handleRun(ctx context.Context, req *mcpsdk.CallToolRequest) (*mcpsdk.CallToolResult, error) {
 	m := args(req)
+	if str(m, "op") == "read" {
+		page, err := s.activePage(ctx)
+		if err != nil {
+			return nil, err
+		}
+		result, err := page.ReadContent(ctx, contracts.ReadOptions{Format: str(m, "format"), Main: boolean(m, "main", false)})
+		if err != nil {
+			return nil, err
+		}
+		return jsonResult(result)
+	}
 	if str(m, "op") == "goto" {
 		url := str(m, "url")
 		if url == "" {

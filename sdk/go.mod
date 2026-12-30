@@ -8,6 +8,7 @@ require (
 	github.com/AMRITO-KUNDU/openwebhands/plugins/browser-cdp v0.0.0
 	github.com/AMRITO-KUNDU/openwebhands/plugins/mapper-dom v0.0.0
 	github.com/AMRITO-KUNDU/openwebhands/plugins/visual v0.0.0
+	github.com/AMRITO-KUNDU/openwebhands/plugins/reader-markdown v0.0.0
 )
 
 require (
@@ -29,3 +30,5 @@ replace github.com/AMRITO-KUNDU/openwebhands/plugins/mapper-dom => ../plugins/ma
 replace github.com/AMRITO-KUNDU/openwebhands/plugins/visual => ../plugins/visual
 
 replace github.com/AMRITO-KUNDU/openwebhands/plugins/actions-native => ../plugins/actions-native
+
+replace github.com/AMRITO-KUNDU/openwebhands/plugins/reader-markdown => ../plugins/reader-markdown

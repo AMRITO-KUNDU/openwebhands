@@ -203,6 +203,7 @@ func printHelp() {
   openwebhands fill <ref> <text>  fill a control
   openwebhands press <key>        send a key to the focused element
   openwebhands get text|title|url read the active page
+  openwebhands read [url] --markdown --main  read clean document Markdown
   openwebhands find role button click --name Submit
   openwebhands is visible <selector> inspect element state
   openwebhands screenshot <path> capture a PNG

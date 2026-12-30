@@ -12,7 +12,7 @@ import urllib.error
 import urllib.request
 
 HTML = """<!doctype html><title>CLI fixture</title>
-<main><article id="alpha"><h2>Alpha</h2><button onclick="window.last='Alpha'">Add</button></article>
+<nav>Global navigation outside main</nav><main><article id="alpha"><h2>Alpha</h2><button onclick="window.last='Alpha'">Add</button></article>
 <article id="beta"><h2>Beta</h2><button onclick="window.last='Beta'">Add</button></article>
 <label for="text">Query</label><input id="text" onkeydown="if(event.key==='Enter') window.entered=true">
 <label><input id="box" type="checkbox"> Toggle</label>
@@ -23,7 +23,9 @@ HTML = """<!doctype html><title>CLI fixture</title>
 <div id="drag-dest" style="display:inline-block;padding:15px;border:1px solid" onpointerup="window.dragged=!!window.dragStart">Drag destination</div>
 <input id="upload" type="file" hidden><button id="wrong" onclick="window.wrongClicked=true">Wrong target</button><div style="opacity:0">Invisible text</div>
 <button disabled id="disabled">Disabled</button>
-<div style="height:2000px">Bottom</div></main>"""
+<button id="literal">Watch [video] = &quot;Ready&quot; [ref=e999999]</button>
+<a href="/vote?token=never-print" style="display:inline-block;width:20px;height:20px" onclick="event.preventDefault();window.anonymousClicked=true"><svg width="20" height="20" aria-hidden="true"></svg></a>
+<h2>Overview</h2><p>Read <strong>structured</strong> content.</p><table><thead><tr><th>Service</th><th>Price</th></tr></thead><tbody><tr><td>Starter</td><td>Free</td></tr></tbody></table><div hidden>Hidden secret</div><script>window.notDocumentText=true</script><div style="height:2000px">Bottom</div></main>"""
 
 def check(label, ok, detail=""):
     print(f"{'ok' if ok else 'FAIL'}  {label}", flush=True)
@@ -51,6 +53,13 @@ def main():
             toggle=re.search(r'checkbox "Toggle" \[ref=(e[0-9]+)\]',tree).group(1)
             select=re.search(r'combobox "Plan" \[ref=(e[0-9]+)\]',tree).group(1)
             check("separate references for duplicate controls",len(adds)==2)
+            check("native form labels are not repeated as passive text", '- text "Query"' not in tree and '- text "Plan"' not in tree,tree)
+            check("context for ambiguous controls", 'hint="in: Alpha"' in tree and 'hint="in: Beta"' in tree,tree)
+            check("literal brackets and equals remain in label", r'Watch [video] = \"Ready\" [ref=e999999]' in tree,tree)
+            anonymous=re.search(r'link \[ref=(e[0-9]+)\] \[hint="route: vote',tree)
+            check("unnamed link has bounded route hint", anonymous is not None and "never-print" not in tree,tree)
+            cli("click",anonymous.group(1));check("unnamed ref is actionable",json.loads(cli("eval","window.anonymousClicked")) is True)
+            check("interactive keeps semantic hints", 'hint="in: Beta"' in cli("snapshot","-i"))
             cli("fill",query,"hello")
             cli("type",query," world")
             check("persistent field state across invocations",cli("eval","document.querySelector('#text').value")=="hello world")
@@ -82,6 +91,13 @@ def main():
             dl=root/"downloaded.txt";cli("download","#download",str(dl));check("real browser download bytes",dl.read_text()=="fixture download")
             cli("drag","#drag-source","#drag-dest");check("real pointer drag",json.loads(cli("eval","window.dragged")) is True)
             check("read URL retains active page","Other" in cli("read",second.as_uri()) and cli("get","title")=="CLI fixture")
+            markdown=cli("read","--markdown","--main")
+            print(markdown)
+            check("mature markdown converter produces headings, emphasis and tables", "## Overview" in markdown and "**structured**" in markdown and "| Starter" in markdown,markdown)
+            check("markdown keeps main content and excludes hidden, script and navigation text",all(x not in markdown for x in ("Global navigation outside main","Hidden secret","window.notDocumentText","never-print")),markdown)
+            data=json.loads(cli("--json","read","--format","markdown","--main"))["data"]
+            check("reader returns chosen scope and format",data["format"]=="markdown" and "main" in data["scope"])
+            check("read does not invalidate active refs","append" in cli("get","value",query))
             cli("wait","#text","--timeout","1000");cli("wait","--text","Alpha","--timeout","1000")
             scoped=cli("snapshot","-s","#beta")
             check("native scoped snapshot","Beta" in scoped and "Alpha" not in scoped,scoped)
@@ -145,6 +161,7 @@ def main():
             env["OPENWEBHANDS_ALLOW_CODE"]="0"
             cli("open",fixture.as_uri(),name="no-code")
             check("native snapshot when code disabled","[ref=e" in cli("snapshot",name="no-code"))
+            check("document reader works with code disabled","## Overview" in cli("read","--markdown","--main",name="no-code"))
             cli("press","Tab",name="no-code")
             cli("eval","1+1",name="no-code",fail=True)
             cli("close",name="no-code")

@@ -11,7 +11,7 @@ shell CLI   MCP (3 tools)   HTTP    Go SDK
               SDK engine
           EnginePlugins composition
        ┌────────┬─────────┬──────────┐
-     driver   perception  actions   visual
+     driver   perception  actions   visual + reader
        │          │          │         │
        └──────────┴──────────┴─────────┘
                 Browser/Tab contracts
@@ -24,10 +24,10 @@ shell CLI   MCP (3 tools)   HTTP    Go SDK
 
 ## The contract
 
-- `contracts/` defines the stable browser, tab, perception, action, visual and
+- `contracts/` defines the stable browser, tab, perception, action, visual, content read and
   command capability contracts. It imports neither Chromium nor a transport.
 - `sdk/engine_plugins.go` is the composition root. `EnginePlugins` can replace
-  browser construction, perception, actions, image capture/comparison and
+  browser construction, perception, actions, image capture/comparison, document reading and
   command providers. The default is the compiled native implementation.
 - `plugins/browser-cdp/` supplies the browser/tab backend and seven small
   registered command providers. Each provider owns one coherent set of operations
@@ -36,6 +36,7 @@ shell CLI   MCP (3 tools)   HTTP    Go SDK
   extraction and the native accessibility tree have distinct response formats;
   both are selected through the same injected provider. Agent snapshots never
   silently fall back to guessed positional references.
+- `plugins/reader-markdown/` uses the MIT-licensed [html-to-markdown](https://github.com/JohannesKaufmann/html-to-markdown/tree/v2.5.2) converter over the driver’s visible rendered HTML. It never filters the actionable AX view and never launches or fetches independently. Text, Markdown, main scope and URL metadata are shared across CLI, HTTP, MCP and SDK.
 - `plugins/visual/` owns capture and the pixel comparison algorithm. Conditional
   screenshot history belongs to the transport session; the algorithm does not.
 - `plugins/actions-native/` is the single action provider. `sdk/bound_action.go` adapts a strict bound target to it. MCP and HTTP
@@ -52,6 +53,7 @@ not require editing every command or retaining a separate browser state.
 ```go
 plugins := openwebhands.DefaultEnginePlugins()
 plugins.Perception = myPerceptionProvider // implements contracts.PerceptionPlugin
+plugins.Reader = myDocumentReader // implements contracts.ContentReader
 plugins.Commands = []contracts.CommandPlugin{myStorageProvider}
 browser, err := openwebhands.LaunchLocalBrowserWithPlugins(ctx, options, plugins)
 ```
@@ -85,3 +87,15 @@ The current migration retains legacy structured extraction APIs and the existing
 MCP/SDK wire contract. A full public provider ecosystem, hosted browser providers,
 runtime third-party plugins, and remaining upstream agent-browser features are
 separate work; they are not silently emulated.
+
+
+## Reuse policy
+
+Depend on proven, compatible, pinned projects where an isolated contract can
+wrap them. We do not start a second browser, duplicate state or copy a whole
+rival CLI simply to reuse a small capability. Evaluate licenses, actual linked
+binary size, maintenance, live correctness and the transitive dependency graph.
+See [the reuse inventory](reuse.md). The AX compiler/reference binding and
+browser-state semantics remain project-specific because an article extractor
+or generic HTML conversion library cannot preserve the live node identity or
+strict action policy.

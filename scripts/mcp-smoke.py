@@ -136,6 +136,9 @@ def main():
         )
         check("run code opens a page and acts on it", ran == "hi@example.com", ran)
 
+        doc=client.call("run", {"op":"read","format":"markdown","main":True})
+        check("read via shared content plugin", isinstance(doc,dict) and doc.get("format")=="markdown" and "Sign in" in doc.get("text",""),doc)
+
         tree = client.call("snapshot")
         check(
             "snapshot prints Stagehand's tree",

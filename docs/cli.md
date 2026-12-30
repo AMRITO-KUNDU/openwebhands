@@ -55,7 +55,7 @@ by snapshot bind to a live node and its semantic context.
 | `upload <target> <files...>` | Set local files on an actual enabled file input |
 | `download <target> <path>` | Click and wait for a real download (up to 64 MiB) |
 | `drag <source> <dest>` | Physical pointer drag between interactable nodes in the top document |
-| `read [url]` | Rendered visible text; URL opens a disposable tab and restores the active tab |
+| `read [url] [--format text\|markdown] [--main]` | Read visible document text or clean Markdown; URL uses a disposable tab; `--main` prefers a unique visible main/article |
 | `eval <expression>` | Evaluate JS only when permitted |
 | `session [list\|info]` | List active local sessions or inspect one |
 | `close [--all]` / `quit` / `exit` | Shut down a private session or all sessions in the configured state directory |
@@ -163,3 +163,23 @@ environment policy by an auto-discovered config.
 alias is accepted alongside the native `tab-N` ID and legacy numeric index.
 `diff snapshot` compares with the last ordinary, unfiltered snapshot using
 the same versioned delta mechanism, not a second snapshot engine.
+
+
+### Reading content vs choosing actions
+
+```sh
+openwebhands read https://example.com --markdown --main
+openwebhands snapshot -i
+```
+
+The content reader converts visible rendered HTML with the upstream native Go
+HTML-to-Markdown library. It preserves headings, lists, links, emphasis, code,
+and tables, excludes scripts, hidden/inert content and input values, and does
+not download image resources. `--main` uses a unique visible main landmark,
+else one article, else the body; JSON reports the chosen `scope`. It is not a
+general-purpose article-extraction heuristic and does not carry action refs,
+cross-frame content or canvas pixels. Use `snapshot` and `snapshot -i` for live
+controls and semantic context. Hints are bounded evidence, not guessed names
+or locator inputs. The default text format remains available.
+
+The same reader is available as HTTP `POST /v1/read` with `{"format":"markdown","main":true}` and MCP `run` with `{"op":"read","format":"markdown","main":true}`. The SDK uses `Page.ReadContent` with `contracts.ReadOptions`.

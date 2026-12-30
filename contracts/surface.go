@@ -90,6 +90,8 @@ type TreeNode struct {
 	Covered string `json:"covered,omitempty"`
 	// State is a short list: checked, expanded, required, readonly, invalid, focused.
 	State string `json:"state,omitempty"`
+	// Hint is bounded visible/contextual evidence, never a locator or an accessible name.
+	Hint string `json:"hint,omitempty"`
 }
 
 // SnapshotOptions narrows a look at a page.

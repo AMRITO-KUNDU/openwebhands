@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/AMRITO-KUNDU/openwebhands/contracts"
 	"github.com/AMRITO-KUNDU/openwebhands/sdk"
 )
 
@@ -210,6 +211,11 @@ func refsOf(tree string) map[string]string {
 	for _, match := range treeRefLine.FindAllStringSubmatch(tree, -1) {
 		refs[match[1]] = match[2]
 	}
+	for _, line := range strings.Split(tree, "\n") {
+		if match := openwebhands.AgentCLIRef.FindStringSubmatch(line); match != nil {
+			refs[match[1]] = strings.TrimSpace(line)
+		}
+	}
 	return refs
 }
 
@@ -309,6 +315,8 @@ func (s *Server) handleAgentRead(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		URL     string `json:"url"`
 		Session string `json:"session"`
+		Format  string `json:"format"`
+		Main    bool   `json:"main"`
 	}
 	if err := decode(r, &body); err != nil {
 		writeError(w, err)
@@ -351,19 +359,14 @@ func (s *Server) handleAgentRead(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	target, err := page.BindAgentTarget(ctx, "css", "body", "", 0)
+	result, err := page.ReadContent(ctx, contracts.ReadOptions{Format: body.Format, Main: body.Main})
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	value, err := page.InspectAgentTarget(ctx, target, "text", "")
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	u, _ := page.URL(ctx)
-	writeJSON(w, http.StatusOK, map[string]any{"text": value, "url": u})
+	writeJSON(w, http.StatusOK, result)
 }
+
 func (s *Server) handleAgentDownload(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		agentTarget

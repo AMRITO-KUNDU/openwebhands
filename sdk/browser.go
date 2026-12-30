@@ -20,6 +20,7 @@ type Browser struct {
 	snapshot         contracts.PerceptionPlugin
 	actions          ActionPlugin
 	visual           contracts.VisualPlugin
+	reader           contracts.ContentReader
 	commandOverrides []contracts.CommandPlugin
 
 	mu     sync.Mutex

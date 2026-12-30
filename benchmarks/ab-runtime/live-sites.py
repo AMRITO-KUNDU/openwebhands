@@ -56,5 +56,10 @@ for i,(site,url) in enumerate(sites):
     call(tool,site,home,env,"snapshot",["snapshot"],45)
     call(tool,site,home,env,"snapshot-interactive",["snapshot","-i"],45)
     call(tool,site,home,env,"final-url",["get","url"])
+    if tool=="OWH":
+     call(tool,site,home,env,"read-markdown-main",["read","--format","markdown","--main"],45)
+    else:
+     # This is a distinct native read command, not an equivalent mode score.
+     call(tool,site,home,env,"read-native",["read"],45)
    finally:
     call(tool,site,home,env,"close",["close"],15)

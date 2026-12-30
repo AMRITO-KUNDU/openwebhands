@@ -92,7 +92,7 @@ func keepRole(role, name string) bool {
 		return true
 	}
 	switch role {
-	case "RootWebArea", "heading", "navigation", "main", "banner", "contentinfo", "complementary", "region", "form", "dialog", "alertdialog", "alert", "status", "table", "row", "list", "listitem", "article", "group", "Iframe", "IframePresentational":
+	case "RootWebArea", "heading", "navigation", "main", "banner", "contentinfo", "complementary", "region", "form", "dialog", "alertdialog", "alert", "status", "table", "row", "list", "listitem", "article", "group", "search", "toolbar", "menu", "menubar", "tablist", "tree", "radiogroup", "feed", "Iframe", "IframePresentational":
 		return role != "group" || name != ""
 	case "StaticText", "img", "cell", "columnheader", "rowheader":
 		return name != ""
@@ -177,6 +177,7 @@ func (t *CDPTab) AgentSnapshotScoped(ctx context.Context, full bool, selector st
 		return contracts.Snapshot{}, fmt.Errorf("read visibility: %w", err)
 	}
 	hidden := hiddenAXNodes(dom)
+	domIndex := semanticDOMIndex(dom)
 	var scope map[proto.DOMBackendNodeID]bool
 	if strings.TrimSpace(selector) != "" {
 		elements, err := page.Elements(selector)
@@ -229,6 +230,15 @@ func (t *CDPTab) AgentSnapshotScoped(ctx context.Context, full bool, selector st
 		}
 		visited := map[proto.AccessibilityAXNodeID]bool{}
 		contextCache := map[proto.AccessibilityAXNodeID]string{}
+		names := map[string]int{}
+		labels := map[proto.DOMBackendNodeID]map[string]bool{}
+		for _, n := range ax.Nodes {
+			role, name := axString(n.Role), axString(n.Name)
+			if (scope == nil || len(frames) > len(t.agentFrameChain) || scope[n.BackendDOMNodeID]) && !n.Ignored && !hidden[n.BackendDOMNodeID] && actionableRole(role) && name != "" {
+				names[role+"\x00"+name]++
+				nativeLabelSources(n, labels)
+			}
+		}
 		var walk func(*proto.AccessibilityAXNode, int, string)
 		walk = func(n *proto.AccessibilityAXNode, depth int, namedAncestor string) {
 			if n == nil || visited[n.NodeID] {
@@ -237,7 +247,7 @@ func (t *CDPTab) AgentSnapshotScoped(ctx context.Context, full bool, selector st
 			visited[n.NodeID] = true
 			role, name := axString(n.Role), axString(n.Name)
 			keep := (scope == nil || len(frames) > len(t.agentFrameChain) || scope[n.BackendDOMNodeID]) && !hidden[n.BackendDOMNodeID] && !n.Ignored && keepRole(role, name)
-			if role == "StaticText" && (name == "" || strings.Contains(namedAncestor, name)) {
+			if role == "StaticText" && (name == "" || strings.Contains(namedAncestor, name) || redundantNativeLabel(domIndex[n.BackendDOMNodeID], name, labels)) {
 				keep = false
 			}
 			if role == "StaticText" && keep && !full {
@@ -252,6 +262,9 @@ func (t *CDPTab) AgentSnapshotScoped(ctx context.Context, full bool, selector st
 				node := contracts.TreeNode{Role: compactRole(role), Name: name, Depth: depth}
 				if actionableRole(role) && n.BackendDOMNodeID != 0 {
 					node.Selector = refSelector(doc, n, frames, itemContext(n, byID, contextCache))
+					// The existing batched DOM snapshot already contains attributes.
+					// No JS evaluation or CDP request per element is needed for hints.
+					node.Hint = controlHint(n, names[role+"\x00"+name] > 1, byID, hidden, domIndex[n.BackendDOMNodeID], dom.Strings)
 					id := t.agentIDs[node.Selector]
 					if id == 0 {
 						id = agentRefSequence.Add(1)
@@ -309,8 +322,10 @@ func (t *CDPTab) AgentSnapshotScoped(ctx context.Context, full bool, selector st
 					snap.Tree[at].Name += " (frame contents unavailable)"
 				}
 				depth++
-				if name != "" {
+				if aggregatesText(role) {
 					namedAncestor = name
+				} else {
+					namedAncestor = ""
 				}
 				if node.Value != "" {
 					namedAncestor += " " + node.Value

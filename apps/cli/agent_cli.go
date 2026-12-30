@@ -22,7 +22,6 @@ import (
 var agentID = regexp.MustCompile(`^[0-9]+-[0-9]+$`)
 var shortAgentID = regexp.MustCompile(`^e[0-9]+$`)
 var cliTabID = regexp.MustCompile(`^t[0-9]+$`)
-var treeID = regexp.MustCompile(`^( *)(?:\[([0-9]+-[0-9]+)\]\s*)?(.*)$`)
 var internalNode = regexp.MustCompile(`(?:node|bound):[A-Za-z0-9_-]+`)
 
 func displayRef(id string) string {
@@ -30,40 +29,6 @@ func displayRef(id string) string {
 		return "e" + id[i+1:]
 	}
 	return strings.TrimPrefix(id, "@")
-}
-func displayRefs(tree string) string {
-	lines := strings.Split(tree, "\n")
-	for i, line := range lines {
-		if line == "" {
-			continue
-		}
-		match := treeID.FindStringSubmatch(line)
-		if match == nil {
-			continue
-		}
-		text := match[3]
-		role, name, hasName := strings.Cut(text, ": ")
-		suffix := ""
-		if hasName {
-			if j := strings.Index(name, " ["); j >= 0 {
-				suffix = name[j:]
-				name = name[:j]
-			}
-			if j := strings.Index(name, " = "); j >= 0 {
-				suffix = name[j:] + suffix
-				name = name[:j]
-			}
-			text = role
-			if name != "" {
-				text += " " + strconv.Quote(name)
-			}
-		}
-		if match[2] != "" {
-			text += " [ref=" + displayRef(match[2]) + "]"
-		}
-		lines[i] = match[1] + "- " + text + suffix
-	}
-	return strings.Join(lines, "\n")
 }
 
 type cliFlags struct {
@@ -843,12 +808,27 @@ func runAgentCLI(args []string) error {
 		}
 		method, path, body = "POST", "/_cli/advanced", p
 	case "read":
-		if len(rest) > 1 {
-			return fmt.Errorf("usage: read [url]")
+		options, pos, e := splitOwnOptions(rest, map[string]bool{"--format": true, "--markdown": false, "--main": false})
+		if e != nil {
+			return e
 		}
-		payload := map[string]any{}
-		if len(rest) == 1 {
-			payload["url"] = targetURL(rest[0])
+		if len(pos) > 1 {
+			return fmt.Errorf("usage: read [url] [--format text|markdown] [--main]")
+		}
+		format := options["--format"]
+		if options["--markdown"] != "" {
+			if format != "" && format != "markdown" {
+				return fmt.Errorf("conflicting read formats")
+			}
+			format = "markdown"
+		}
+		if format != "" && format != "text" && format != "markdown" {
+			return fmt.Errorf("read format must be text or markdown")
+		}
+		rest = pos
+		payload := map[string]any{"format": format, "main": options["--main"] != ""}
+		if len(pos) == 1 {
+			payload["url"] = targetURL(pos[0])
 		}
 		method, path, body = "POST", "/v1/read", payload
 	case "download":
@@ -1122,17 +1102,10 @@ func runAgentCLI(args []string) error {
 	}
 	if command == "snapshot" {
 		if tree, ok := result["tree"].(string); ok {
-			result["snapshot"] = displayRefs(tree)
+			result["snapshot"] = tree
 			delete(result, "tree")
-		} else if change, ok := result["treeChange"].(map[string]any); ok {
-			if raw, ok := change["lines"].([]any); ok {
-				for i, v := range raw {
-					if line, ok := v.(string); ok {
-						raw[i] = displayRefs(line)
-					}
-				}
-				change["lines"] = raw
-			}
+		} else if _, ok := result["treeChange"].(map[string]any); ok {
+
 			if changes, ok := result["changes"].([]any); ok {
 				for _, item := range changes {
 					if change, ok := item.(map[string]any); ok {

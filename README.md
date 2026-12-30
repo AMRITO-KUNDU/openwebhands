@@ -30,6 +30,14 @@ openwebhands snapshot
 openwebhands close
 ```
 
+Read content as clean Markdown without changing the current tab:
+
+```sh
+openwebhands read https://example.com --markdown --main
+```
+
+The [reader plugin](docs/reuse.md) uses a mature native Go HTML-to-Markdown converter. Snapshots separately preserve live controls and stable refs.
+
 One private browser session persists across commands. Read the compact native
 accessibility tree, click by stable reference, and screenshot only when the task
 needs visual evidence. Use `--session NAME` for independent browsers, `--json`

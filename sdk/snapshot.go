@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -33,6 +34,9 @@ type SnapshotResult struct {
 	XPathMap map[string]string `json:"xpathMap"`
 	// URLMap is the document URL of each frame the tree covers.
 	URLMap map[string]string `json:"urlMap"`
+	// AgentNodes is the typed source for agent renderers; not a new wire field.
+	AgentNodes     []contracts.TreeNode `json:"-"`
+	AgentTruncated bool                 `json:"-"`
 }
 
 // PageSnapshotOptions configures a snapshot.
@@ -104,7 +108,7 @@ func (p *Page) AgentSnapshotScoped(ctx context.Context, options *PageSnapshotOpt
 	if snap.Truncated {
 		tree += "\nnotice: some passive text omitted; use full=true for all text."
 	}
-	return &SnapshotResult{FormattedTree: tree, XPathMap: refs}, nil
+	return &SnapshotResult{FormattedTree: tree, XPathMap: refs, AgentNodes: snap.Tree, AgentTruncated: snap.Truncated}, nil
 }
 
 // formatTree renders nodes as their lines, two spaces per level, and returns the
@@ -124,47 +128,89 @@ func formatTree(nodes []contracts.TreeNode) (string, map[string]string) {
 		if name := cleanText(n.Name); name != "" {
 			b.WriteString(": " + name)
 		}
-		// Flags once each, in one place, so a checkbox does not say [checked] twice.
-		flags := make([]string, 0, 4)
-		if n.Selected {
-			flags = append(flags, "selected")
-		}
-		if n.Checked {
-			flags = append(flags, "checked")
-		}
-		if n.Disabled {
-			flags = append(flags, "disabled")
-		}
-		if n.State != "" {
-			for _, flag := range strings.Split(n.State, ",") {
-				if flag != "" && !contains(flags, flag) {
-					flags = append(flags, flag)
-				}
-			}
-		}
-		if len(flags) > 0 {
-			b.WriteString(" [" + strings.Join(flags, ",") + "]")
-		}
-		// What the control holds — not for an option, whose name already is its
-		// value, nor for a checkbox, whose value is always "on".
-		switch n.Role {
-		case "option", "checkbox", "radio":
-		default:
-			if v := cleanText(n.Value); v != "" {
-				b.WriteString(" = " + v)
-			}
-		}
-		if len(n.Box) == 4 && (n.Box[2] > 0 || n.Box[3] > 0) {
-			fmt.Fprintf(&b, " · %d×%d@%d,%d", n.Box[2], n.Box[3], n.Box[0], n.Box[1])
-		}
-		if n.Covered != "" {
-			b.WriteString(" · covered by " + n.Covered)
-		}
+		b.WriteString(nodeFacts(n, false))
 		if n.Selector != "" {
 			xpaths[n.ID] = n.Selector
 		}
 	}
 	return b.String(), xpaths
+}
+
+// nodeFacts renders the same states, values and bounded hints for all views.
+func nodeFacts(n contracts.TreeNode, quoteValue bool) string {
+	var b strings.Builder
+	// Flags once each, in one place, so a checkbox does not say [checked] twice.
+	flags := make([]string, 0, 4)
+	if n.Selected {
+		flags = append(flags, "selected")
+	}
+	if n.Checked {
+		flags = append(flags, "checked")
+	}
+	if n.Disabled {
+		flags = append(flags, "disabled")
+	}
+	if n.State != "" {
+		for _, flag := range strings.Split(n.State, ",") {
+			if flag != "" && !contains(flags, flag) {
+				flags = append(flags, flag)
+			}
+		}
+	}
+	if len(flags) > 0 {
+		b.WriteString(" [" + strings.Join(flags, ",") + "]")
+	}
+	// What the control holds — not for an option, whose name already is its
+	// value, nor for a checkbox, whose value is always "on".
+	switch n.Role {
+	case "option", "checkbox", "radio":
+	default:
+		if v := cleanText(n.Value); v != "" {
+			if quoteValue {
+				v = strconv.Quote(v)
+			}
+			b.WriteString(" = " + v)
+		}
+	}
+	if len(n.Box) == 4 && (n.Box[2] > 0 || n.Box[3] > 0) {
+		fmt.Fprintf(&b, " · %d×%d@%d,%d", n.Box[2], n.Box[3], n.Box[0], n.Box[1])
+	}
+	if n.Covered != "" {
+		b.WriteString(" · covered by " + n.Covered)
+	}
+
+	if hint := cleanText(n.Hint); hint != "" {
+		b.WriteString(" [hint=" + strconv.Quote(hint) + "]")
+	}
+	return b.String()
+}
+
+// AgentCLI renders directly from the typed perception result. Names with
+// brackets, equal signs or quotes are page data, never parsed as state or IDs.
+func (s *SnapshotResult) AgentCLI() string {
+	var b strings.Builder
+	for i, n := range s.AgentNodes {
+		if i > 0 {
+			b.WriteByte('\n')
+		}
+		b.WriteString(strings.Repeat("  ", maxInt(n.Depth, 0)))
+		b.WriteString("- " + n.Role)
+		if name := cleanText(n.Name); name != "" {
+			b.WriteString(" " + strconv.Quote(name))
+		}
+		if n.ID != "" {
+			id := n.ID
+			if i := strings.LastIndex(id, "-"); i >= 0 {
+				id = "e" + id[i+1:]
+			}
+			b.WriteString(" [ref=" + id + "]")
+		}
+		b.WriteString(nodeFacts(n, true))
+	}
+	if s.AgentTruncated {
+		b.WriteString("\nnotice: some passive text omitted; use --full for all text.")
+	}
+	return b.String()
 }
 
 // FormatSnapshotTree filters a tree: by depth, by a substring or /regexp/, and
@@ -202,11 +248,17 @@ func lineDepth(line string) int {
 
 var bracketedID = regexp.MustCompile(`\[\d+-\d+]`)
 
+// AgentCLIRef matches a ref only after the role and optional complete quoted
+// name. A literal [ref=e42] inside a page label is not an actual reference.
+var AgentCLIRef = regexp.MustCompile(`^\s*- [a-zA-Z]+(?: "(?:[^"\\]|\\.)*")? \[ref=(e[0-9]+)\]`)
+var agentNamedLine = regexp.MustCompile(`^\s*- [a-zA-Z]+ "`)
+var usefulRole = regexp.MustCompile(`(?i)\b(button|link|textbox|checkbox|radio|combobox)\b`)
+
 // usefulLine reports whether a line says something an agent can use.
 func usefulLine(line string) bool {
-	return bracketedID.MatchString(line) ||
+	return bracketedID.MatchString(line) || AgentCLIRef.MatchString(line) || agentNamedLine.MatchString(line) ||
 		strings.Contains(line, ": ") ||
-		regexp.MustCompile(`(?i)\b(button|link|textbox|checkbox|radio|combobox)\b`).MatchString(line)
+		usefulRole.MatchString(line)
 }
 
 // matcher builds a predicate from a substring or a /regexp/.
@@ -241,22 +293,26 @@ func parseRegex(pattern string) *regexp.Regexp {
 // keepLinesWithAncestors keeps the matching lines and the lines above them that
 // they sit under, so a filtered tree still shows where each match lives.
 func keepLinesWithAncestors(lines []string, keep func(string) bool) []string {
+	// Maintain the nearest preceding shallower line. Propagate selection to
+	// parents once, avoiding a backwards scan for every ref in a large tree.
+	parent := make([]int, len(lines))
 	kept := make([]bool, len(lines))
+	stack := make([]int, 0, 32)
 	for i, line := range lines {
-		if !keep(line) {
-			continue
-		}
-		kept[i] = true
 		depth := lineDepth(line)
-		for ancestor := i - 1; ancestor >= 0; ancestor-- {
-			ancestorDepth := lineDepth(lines[ancestor])
-			if ancestorDepth < depth {
-				kept[ancestor] = true
-				depth = ancestorDepth
-				if ancestorDepth == 0 {
-					break
-				}
-			}
+		for len(stack) > 0 && lineDepth(lines[stack[len(stack)-1]]) >= depth {
+			stack = stack[:len(stack)-1]
+		}
+		parent[i] = -1
+		if len(stack) > 0 {
+			parent[i] = stack[len(stack)-1]
+		}
+		stack = append(stack, i)
+		kept[i] = keep(line)
+	}
+	for i := len(lines) - 1; i >= 0; i-- {
+		if kept[i] && parent[i] >= 0 {
+			kept[parent[i]] = true
 		}
 	}
 	out := make([]string, 0, len(lines))
@@ -266,6 +322,17 @@ func keepLinesWithAncestors(lines []string, keep func(string) bool) []string {
 		}
 	}
 	return out
+}
+
+// FilterAgentInteractive preserves actionable references and headings with
+// their ancestor context. Quoted names containing fake refs are not actions.
+func FilterAgentInteractive(tree string) string {
+	lines := strings.Split(tree, "\n")
+	lines = keepLinesWithAncestors(lines, func(line string) bool {
+		t := strings.TrimSpace(line)
+		return AgentCLIRef.MatchString(line) || strings.HasPrefix(t, "- heading ") || strings.HasPrefix(t, "notice:")
+	})
+	return strings.TrimSpace(strings.Join(lines, "\n"))
 }
 
 // cleanText strips what a page uses for spacing tricks and normalises the

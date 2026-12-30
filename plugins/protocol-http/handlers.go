@@ -450,6 +450,12 @@ func (s *Server) handleSnapshot(w http.ResponseWriter, r *http.Request) {
 	}
 
 	formatted := tree.FormattedTree
+	// The private CLI daemon renders directly from typed nodes. Public HTTP/MCP
+	// keep their existing wire formats and share the same perception provider.
+	nativeCLI := s.opts.CLIExtras && (query.Get("format") == "" || query.Get("format") == "agent")
+	if nativeCLI {
+		formatted = tree.AgentCLI()
+	}
 	format := openwebhands.SnapshotFormatOptions{MaxDepth: -1, Compact: isTrue(query.Get("compact")), Filter: query.Get("filter")}
 	if raw := query.Get("max_depth"); raw != "" {
 		if depth, err := strconv.Atoi(raw); err == nil {
@@ -467,7 +473,11 @@ func (s *Server) handleSnapshot(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if isTrue(query.Get("interactive")) {
-		formatted = openwebhands.FormatSnapshotTree(formatted, openwebhands.SnapshotFormatOptions{MaxDepth: -1, Filter: `/^\s*(\[[0-9]+-[0-9]+\]|heading:|notice:)/`})
+		if nativeCLI {
+			formatted = openwebhands.FilterAgentInteractive(formatted)
+		} else {
+			formatted = openwebhands.FormatSnapshotTree(formatted, openwebhands.SnapshotFormatOptions{MaxDepth: -1, Filter: `/^\s*(\[[0-9]+-[0-9]+\]|heading:|notice:)/`})
+		}
 	}
 	url, _ := page.URL(ctx)
 	title, _ := page.Title(ctx)

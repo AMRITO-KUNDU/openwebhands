@@ -233,6 +233,44 @@ func (t *CDPTab) AgentInspect(ctx context.Context, identifier, property, attribu
     }
     return out.join(" ");
    }
+   case "read-html":{
+    if(!visible(this))return "";
+    // Build inert markup, never execute page-provided scripts, copy arbitrary
+    // attributes, read form values or load resources. Preserve visible prose,
+    // headings, lists, tables, code and actual HTTP(S) link destinations.
+    const d=document.implementation.createHTMLDocument("");
+    const tags=new Set("H1 H2 H3 H4 H5 H6 P UL OL LI DL DT DD TABLE THEAD TBODY TFOOT TR TH TD A EM STRONG B I S DEL STRIKE CODE PRE BLOCKQUOTE BR HR FIGURE FIGCAPTION DIV SECTION ARTICLE MAIN HEADER FOOTER NAV ASIDE SPAN SUB SUP".split(" "));
+    const omit=new Set("SCRIPT STYLE NOSCRIPT TEMPLATE SVG CANVAS IFRAME OBJECT EMBED INPUT TEXTAREA SELECT OPTION".split(" "));
+    let count=0;
+    const visit=(node,out,depth)=>{
+     if(++count>180000||depth>256)throw new Error("visible document is too large or deeply nested");
+     if(node.nodeType===Node.TEXT_NODE){
+      if(node.parentElement&&visible(node.parentElement))out.appendChild(d.createTextNode(node.textContent));
+      return;
+     }
+     if(node.nodeType!==Node.ELEMENT_NODE)return;
+     const tag=node.tagName,s=getComputedStyle(node);
+     if(omit.has(tag)||node.hasAttribute("hidden")||node.hasAttribute("inert")||node.getAttribute("aria-hidden")==="true"||s.display==="none"||s.opacity==="0")return;
+     if(tag==="IMG"){
+      if(visible(node)&&node.getAttribute("alt"))out.appendChild(d.createTextNode("[Image: "+node.getAttribute("alt")+"]"));
+      return;
+     }
+     let dest=out;
+     if(tags.has(tag)&&visible(node)){
+      dest=d.createElement(tag.toLowerCase());
+      if(tag==="A"){
+       try{const u=new URL(node.getAttribute("href")||"",node.baseURI);if(node.hasAttribute("href")&&["http:","https:"].includes(u.protocol)&&!u.username&&!u.password)dest.setAttribute("href",u.href)}catch{}
+      }
+      for(const k of ["colspan","rowspan","start"]){const v=node.getAttribute(k);if(v&&/^\d{1,4}$/.test(v))dest.setAttribute(k,v)}
+      out.appendChild(dest);
+     }
+     for(const child of node.childNodes)visit(child,dest,depth+1);
+    };
+    visit(this,d.body,0);
+    const html=d.body.innerHTML;
+    if(html.length>4*1024*1024)throw new Error("visible document exceeds 4 MiB");
+    return html;
+   }
    case "html":return this.innerHTML;
    case "value":return "value" in this?String(this.value):null;
    case "attr":return this.getAttribute(attribute);

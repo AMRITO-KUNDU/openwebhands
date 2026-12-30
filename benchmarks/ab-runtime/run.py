@@ -184,7 +184,15 @@ with tempfile.TemporaryDirectory(prefix="ab-ci-") as tmp:
    cpu=artifacts/f"{tool}-cpu.json";r=call(tool,"profiler start",["profiler","start"])
    work=call(tool,"profile work",["eval","Array.from({length:10000},(_,i)=>i).length"])
    stop=call(tool,"profiler stop",["profiler","stop",str(cpu)],timeout=60)
-   try: cpu_ok=bool(json.loads(cpu.read_text()).get("nodes"))
+   try:
+    profile=json.loads(cpu.read_text())
+    # Pinned AB v0.45.1 writes a trace-event CPU profile, while OWH
+    # writes the native CDP Profiler.Profile. Check each native schema.
+    if tool=="AB":
+     events=profile.get("traceEvents",[])
+     cpu_ok=any(isinstance(x,dict) and x.get("name")=="Profile" for x in events)
+    else:
+     cpu_ok=bool(profile.get("nodes")) and "startTime" in profile and "endTime" in profile
    except (ValueError,OSError):cpu_ok=False
    test(tool,"CPU profile",[r,work,stop],good(r) and good(work) and good(stop) and cpu_ok)
    trace=artifacts/f"{tool}-trace.json";r=call(tool,"trace start",["trace","start"]);work=call(tool,"trace click",["click","#hover"])
