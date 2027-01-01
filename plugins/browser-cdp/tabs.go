@@ -64,14 +64,30 @@ func (b *CDPBrowser) CurrentTab(ctx context.Context) (contracts.Tab, error) {
 // SwitchTab makes the tab with the given id current.
 func (b *CDPBrowser) SwitchTab(ctx context.Context, id string) error {
 	b.mu.Lock()
-	defer b.mu.Unlock()
+	var target *CDPTab
 	for _, t := range b.tabs {
 		if t.id == id {
-			b.current = t
-			return nil
+			target = t
+			break
 		}
 	}
-	return fmt.Errorf("no tab with id %q", id)
+	b.mu.Unlock()
+	if target == nil {
+		return fmt.Errorf("no tab with id %q", id)
+	}
+	if err := target.Ensure(ctx); err != nil {
+		return err
+	}
+	if err := (proto.PageBringToFront{}).Call(target.Page.Context(ctx)); err != nil {
+		return fmt.Errorf("activate tab %q: %w", id, err)
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if target.closed {
+		return fmt.Errorf("tab %q is closed", id)
+	}
+	b.current = target
+	return nil
 }
 
 // CloseTab closes the tab with the given id.

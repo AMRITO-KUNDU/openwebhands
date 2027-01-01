@@ -3,6 +3,8 @@ package browser
 import (
 	"context"
 	"fmt"
+	"github.com/go-rod/rod/lib/proto"
+	"strings"
 	"sync/atomic"
 
 	"github.com/AMRITO-KUNDU/openwebhands/contracts"
@@ -16,23 +18,42 @@ func (b *CDPBrowser) AttachExisting(ctx context.Context) error {
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	pages, err := b.client.Pages()
+	targets, err := (proto.TargetGetTargets{}).Call(b.client.Context(ctx))
 	if err != nil {
 		return err
 	}
-	for _, p := range pages {
-		if p == nil {
+	for _, target := range targets.TargetInfos {
+		if !attachableUserTarget(target) {
 			continue
 		}
-		t := &CDPTab{id: fmt.Sprintf("tab-%d", atomic.AddInt64(&tabCounter, 1)), browser: b, Page: p, maxEvents: 500}
-		t.installChangeWatch()
-		t.startWatchers()
-		b.tabs = append(b.tabs, t)
+		b.tabs = append(b.tabs, &CDPTab{id: fmt.Sprintf("tab-%d", atomic.AddInt64(&tabCounter, 1)), browser: b, existingTarget: target.TargetID, maxEvents: 500})
 	}
 	if len(b.tabs) > 0 {
 		b.current = b.tabs[0]
 	}
 	return nil
+}
+
+func attachableUserTarget(target *proto.TargetTargetInfo) bool {
+	if target == nil || target.Type != proto.TargetTargetInfoTypePage {
+		return false
+	}
+	u := strings.ToLower(target.URL)
+	return strings.HasPrefix(u, "https://") || strings.HasPrefix(u, "http://") || strings.HasPrefix(u, "file://") || u == "about:blank" || u == ""
+}
+
+func (t *CDPTab) lazyTargetInfo(ctx context.Context) (*proto.TargetTargetInfo, bool, error) {
+	t.browser.mu.Lock()
+	id, page, client, closed := t.existingTarget, t.Page, t.browser.client, t.closed
+	t.browser.mu.Unlock()
+	if id == "" || page != nil {
+		return nil, false, nil
+	}
+	if closed {
+		return nil, true, fmt.Errorf("tab is closed")
+	}
+	info, err := targetInfo(ctx, client, id)
+	return info, true, err
 }
 
 func (t *CDPTab) AgentCDPURL(ctx context.Context) (string, error) {

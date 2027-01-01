@@ -51,8 +51,8 @@ func TestPopupAttachContextBoundsSetupWithoutExpiringPage(t *testing.T) {
 	if _, err := client.Call(pageContext, "", "Page.enable", nil); err != nil {
 		t.Fatal(err)
 	}
-	if recorder.lastContext != pageContext {
-		t.Fatal("later page call did not use its own live context")
+	if _, ok := recorder.lastContext.Deadline(); !ok {
+		t.Fatal("later page call was not bounded")
 	}
 
 	cancelRoot()

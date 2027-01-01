@@ -93,6 +93,7 @@ type CDPTab struct {
 	agentEpoch     uint64
 	agentIDs       map[string]uint64
 	Page           *rod.Page // Exported for action plugins to access
+	existingTarget proto.TargetTargetID
 	fallbackPage   *rod.Page
 	id             string
 	browser        *CDPBrowser

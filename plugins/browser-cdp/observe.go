@@ -105,7 +105,9 @@ func (t *CDPTab) startWatchers() {
 		func(e *proto.PageJavascriptDialogOpening) {
 			t.recordDialog(string(e.Type), e.Message)
 			// Auto-dismiss: a dialog with no handler stalls page execution.
-			_ = proto.PageHandleJavaScriptDialog{Accept: false, PromptText: ""}.Call(page)
+			if t.existingTarget == "" {
+				_ = proto.PageHandleJavaScriptDialog{Accept: false, PromptText: ""}.Call(page)
+			}
 		},
 	)()
 }

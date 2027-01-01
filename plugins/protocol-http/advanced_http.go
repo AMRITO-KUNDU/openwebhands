@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
-	"strings"
 	"time"
 )
 
@@ -71,11 +70,7 @@ func (s *Server) handleAdvanced(w http.ResponseWriter, r *http.Request) {
 	}
 	if body.Group == "frame" {
 		delete(current.hydration, page.PageID())
-		for key := range current.delta {
-			if strings.HasPrefix(key, page.PageID()+"|") {
-				delete(current.delta, key)
-			}
-		}
+		current.delta.ResetPrefix(page.PageID() + "|")
 	}
 	writeJSON(w, http.StatusOK, result)
 }

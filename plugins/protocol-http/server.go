@@ -228,6 +228,10 @@ func (s *Server) closeAll() error {
 // or two, and two requests arriving together would otherwise both decide the
 // default session does not exist yet and start two browsers.
 func (s *Server) session(name string, create bool) (*session, error) {
+	return s.sessionContext(context.Background(), name, create)
+}
+
+func (s *Server) sessionContext(parent context.Context, name string, create bool) (*session, error) {
 	if name == "" {
 		name = DefaultSession
 	}
@@ -239,7 +243,11 @@ func (s *Server) session(name string, create bool) (*session, error) {
 	if !create {
 		return nil, fmt.Errorf("%w: no session named %q", errNotFound, name)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	startBudget := 60 * time.Second
+	if s.opts.CLIOnlyCDP != "" {
+		startBudget = 35 * time.Second
+	}
+	ctx, cancel := context.WithTimeout(parent, startBudget)
 	defer cancel()
 	created, err := newSession(ctx, name, s.opts)
 	if err != nil {

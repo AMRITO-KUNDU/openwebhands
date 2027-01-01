@@ -3,6 +3,7 @@ package openwebhands
 import (
 	"context"
 	"github.com/AMRITO-KUNDU/openwebhands/contracts"
+	"time"
 )
 
 type BoundAction = contracts.BoundAction
@@ -10,6 +11,8 @@ type BoundAction = contracts.BoundAction
 // RunBoundAction is the shared transport entry point. The SDK adapts its strict
 // locator to the provider's transport-neutral target interface.
 func (p *Page) RunBoundAction(ctx context.Context, selector string, a BoundAction) error {
+	ctx, cancel := context.WithTimeout(ctx, 12*time.Second)
+	defer cancel()
 	return p.browser.actions.RunBound(ctx, boundLocator{p.Locator(selector)}, a)
 }
 

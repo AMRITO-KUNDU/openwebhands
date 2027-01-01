@@ -91,7 +91,11 @@ func (t *CDPTab) Ensure(ctx context.Context) error {
 	}
 	var page *rod.Page
 	var err error
-	if t.isolated {
+	if t.existingTarget != "" {
+		attachCtx := &popupAttachContext{Context: t.browser.client.GetContext(), request: ctx}
+		page, err = t.browser.client.Context(attachCtx).PageFromTarget(t.existingTarget)
+		attachCtx.clearRequest()
+	} else if t.isolated {
 		contextBrowser, contextErr := newIsolatedBrowserContext(t.browser.client)
 		if contextErr != nil {
 			return contextErr
@@ -162,6 +166,12 @@ func (t *CDPTab) Navigate(ctx context.Context, url string) error {
 // the caller uses to decide where it is, so it comes from the document, and the
 // target is only the fallback for a page with no document yet.
 func (t *CDPTab) URL(ctx context.Context) (string, error) {
+	if info, lazy, err := t.lazyTargetInfo(ctx); lazy {
+		if err != nil {
+			return "", err
+		}
+		return info.URL, nil
+	}
 	if err := t.Ensure(ctx); err != nil {
 		return "", err
 	}
@@ -212,6 +222,12 @@ func (t *CDPTab) CallCDP(ctx context.Context, method string, params map[string]a
 // until the browser updates it — on a file:// page it never did, so a caller was
 // told the title of a page it had already left.
 func (t *CDPTab) Title(ctx context.Context) (string, error) {
+	if info, lazy, err := t.lazyTargetInfo(ctx); lazy {
+		if err != nil {
+			return "", err
+		}
+		return info.Title, nil
+	}
 	if err := t.Ensure(ctx); err != nil {
 		return "", err
 	}

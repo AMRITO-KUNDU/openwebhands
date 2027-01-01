@@ -23,12 +23,20 @@
 ## Quick start: shell agents
 
 ```sh
-openwebhands open https://example.com
-openwebhands snapshot -i
-openwebhands click @e2   # use the actual ref from your snapshot
-openwebhands snapshot
+openwebhands open https://example.com --observe
+openwebhands click @e1 --observe   # use the actual ref from the returned tree
 openwebhands close
 ```
+
+Open and observe in one command; click and observe the resulting change in one more. The same three-tool MCP interface supports `observe: true` on `run`.
+
+To reuse your existing signed-in Chrome, enable Remote Debugging at `chrome://inspect/#remote-debugging` and approve Chrome's connection prompt:
+
+```sh
+openwebhands connect auto https://example.com --observe
+```
+
+This opens a new tab in that browser without copying cookies. Close the agent session when finished; Chrome stays open.
 
 Read content as clean Markdown without changing the current tab:
 

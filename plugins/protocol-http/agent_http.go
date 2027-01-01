@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"net/http"
 	"regexp"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -198,93 +197,8 @@ func waitForAgentCondition(ctx context.Context, session *session, page *openwebh
 	}
 }
 
-type deltaBaseline struct {
-	Tree, URL string
-	Revision  int
-	Refs      map[string]string
-}
-
-var treeRefLine = regexp.MustCompile(`(?m)^\s*\[([0-9]+-[0-9]+)\]\s*(.*)$`)
-
-func refsOf(tree string) map[string]string {
-	refs := map[string]string{}
-	for _, match := range treeRefLine.FindAllStringSubmatch(tree, -1) {
-		refs[match[1]] = match[2]
-	}
-	for _, line := range strings.Split(tree, "\n") {
-		if match := openwebhands.AgentCLIRef.FindStringSubmatch(line); match != nil {
-			refs[match[1]] = strings.TrimSpace(line)
-		}
-	}
-	return refs
-}
-
-// Structural delta over one previous tree per tab/format/scope. A large
-// change, missing baseline or URL change returns the full tree.
 func (s *session) snapshotDelta(key, tree, url string, force bool) map[string]any {
-	if s.delta == nil {
-		s.delta = map[string]deltaBaseline{}
-	}
-	if len(s.delta) >= 32 {
-		if _, ok := s.delta[key]; !ok {
-			for k := range s.delta {
-				delete(s.delta, k)
-				break
-			}
-		}
-	}
-	prior, exists := s.delta[key]
-	refs := refsOf(tree)
-	revision := prior.Revision + 1
-	s.delta[key] = deltaBaseline{Tree: tree, URL: url, Revision: revision, Refs: refs}
-	if !exists || force || prior.URL != url {
-		return map[string]any{"kind": "full", "revision": revision, "tree": tree}
-	}
-	if prior.Tree == tree {
-		s.delta[key] = prior
-		return map[string]any{"kind": "unchanged", "revision": prior.Revision, "baseRevision": prior.Revision}
-	}
-	a, b := strings.Split(prior.Tree, "\n"), strings.Split(tree, "\n")
-	start := 0
-	for start < len(a) && start < len(b) && a[start] == b[start] {
-		start++
-	}
-	endA, endB := len(a), len(b)
-	for endA > start && endB > start && a[endA-1] == b[endB-1] {
-		endA--
-		endB--
-	}
-	lines := append([]string{}, b[start:endB]...)
-	// Sending a large replacement isn't useful compression.
-	if len(strings.Join(lines, "\n")) > len(tree)*3/4 {
-		return map[string]any{"kind": "full", "revision": revision, "tree": tree}
-	}
-	changes := []map[string]any{}
-	keys := make([]string, 0, len(refs)+len(prior.Refs))
-	seen := map[string]bool{}
-	for id := range refs {
-		keys = append(keys, id)
-		seen[id] = true
-	}
-	for id := range prior.Refs {
-		if !seen[id] {
-			keys = append(keys, id)
-		}
-	}
-	sort.Strings(keys)
-	for _, id := range keys {
-		old, was := prior.Refs[id]
-		now, is := refs[id]
-		switch {
-		case was && !is:
-			changes = append(changes, map[string]any{"op": "remove", "ref": id})
-		case !was && is:
-			changes = append(changes, map[string]any{"op": "add", "ref": id, "value": now})
-		case was && is && old != now:
-			changes = append(changes, map[string]any{"op": "replace", "ref": id, "value": now})
-		}
-	}
-	return map[string]any{"kind": "delta", "revision": revision, "baseRevision": prior.Revision, "changes": changes, "treeChange": map[string]any{"startLine": start, "deleteCount": endA - start, "lines": lines}}
+	return s.delta.Delta(key, tree, url, force)
 }
 
 func (s *session) snapshotScope(ctx context.Context, page *openwebhands.Page, options *openwebhands.PageSnapshotOptions, scope string) (*openwebhands.SnapshotResult, error) {

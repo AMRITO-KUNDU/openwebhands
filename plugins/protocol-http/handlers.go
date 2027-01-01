@@ -116,7 +116,7 @@ func (s *Server) sessionFor(r *http.Request, body string) (*session, error) {
 	if name == "" {
 		name = r.URL.Query().Get("session")
 	}
-	return s.session(name, true)
+	return s.sessionContext(r.Context(), name, true)
 }
 
 // withTimeout bounds one call. A page that never settles must not hold a

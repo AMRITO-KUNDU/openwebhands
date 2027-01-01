@@ -80,7 +80,15 @@ func (a actable) AgentClick(ctx context.Context, button string, count int) error
 	if err := el.ScrollIntoView(); err != nil {
 		return err
 	}
-	if _, err := el.Interactable(); err != nil {
+	page := el.Page().Context(el.GetContext())
+	if a.tab != nil && a.tab.Page != nil {
+		page = a.tab.Page.Context(el.GetContext())
+	}
+	if err := (proto.PageBringToFront{}).Call(page); err != nil {
+		return fmt.Errorf("activate click target: %w", err)
+	}
+	point, err := el.Interactable()
+	if err != nil {
 		var covered *rod.CoveredError
 		if errors.As(err, &covered) {
 			// Rod tests one interior point. If only that point is covered,
@@ -93,7 +101,20 @@ func (a actable) AgentClick(ctx context.Context, button string, count int) error
 		}
 		return &actionabilityError{stage: "not interactable", detail: shortErr(err)}
 	}
-	return el.Click(b, count)
+	// Rod's Mouse object retains its original page context even when the
+	// Element is deadline-bound. Dispatch the checked physical point directly
+	// through the active, bounded page instead.
+	if point == nil {
+		return fmt.Errorf("click target has no point")
+	}
+	if err := (proto.InputDispatchMouseEvent{Type: proto.InputDispatchMouseEventTypeMouseMoved, X: point.X, Y: point.Y}).Call(page); err != nil {
+		return fmt.Errorf("pointer move: %w", err)
+	}
+	checked, err := el.Interactable()
+	if err != nil || checked == nil || checked.X != point.X || checked.Y != point.Y {
+		return fmt.Errorf("click target changed after pointer movement; refresh snapshot")
+	}
+	return dispatchCheckedClick(page, *point, b, count)
 }
 
 // Strict fallback for partly occluded controls. The hit must be the very
@@ -138,6 +159,10 @@ func clickExposedPoint(el *rod.Element, button proto.InputMouseButton, count int
 	if err != nil || checked == nil || len(checked.Value.Arr()) != 2 {
 		return false, nil
 	}
+	return true, dispatchCheckedClick(page, pt, button, count)
+}
+
+func dispatchCheckedClick(page *rod.Page, pt proto.Point, button proto.InputMouseButton, count int) error {
 	buttons := 1
 	switch button {
 	case proto.InputMouseButtonRight:
@@ -145,11 +170,14 @@ func clickExposedPoint(el *rod.Element, button proto.InputMouseButton, count int
 	case proto.InputMouseButtonMiddle:
 		buttons = 4
 	}
-	if err = (proto.InputDispatchMouseEvent{Type: proto.InputDispatchMouseEventTypeMousePressed, X: pt.X, Y: pt.Y, Button: button, Buttons: &buttons, ClickCount: count}).Call(page); err != nil {
-		return true, err
+	if err := (proto.InputDispatchMouseEvent{Type: proto.InputDispatchMouseEventTypeMousePressed, X: pt.X, Y: pt.Y, Button: button, Buttons: &buttons, ClickCount: count}).Call(page); err != nil {
+		return fmt.Errorf("click press outcome unverified: %w", err)
 	}
 	zero := 0
-	return true, (proto.InputDispatchMouseEvent{Type: proto.InputDispatchMouseEventTypeMouseReleased, X: pt.X, Y: pt.Y, Button: button, Buttons: &zero, ClickCount: count}).Call(page)
+	if err := (proto.InputDispatchMouseEvent{Type: proto.InputDispatchMouseEventTypeMouseReleased, X: pt.X, Y: pt.Y, Button: button, Buttons: &zero, ClickCount: count}).Call(page); err != nil {
+		return fmt.Errorf("click release outcome unverified: %w", err)
+	}
+	return nil
 }
 
 // describeCover exposes only bounded, human-readable identifying text of the

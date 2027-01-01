@@ -29,6 +29,7 @@ import (
 // it is one line per method on purpose - anything clever here would be somewhere for
 // a driver detail to leak.
 type actable struct {
+	tab      *CDPTab
 	el       *rod.Element
 	frames   []string
 	agentRef bool
@@ -68,7 +69,7 @@ func (t *CDPTab) Act(ctx context.Context, identifier string, fn func(contracts.A
 		if err := t.waitActionable(el); err != nil {
 			return err
 		}
-		return fn(actable{el: el, ctx: actx, frames: frames, agentRef: strings.HasPrefix(identifier, contracts.AgentRefPrefix)})
+		return fn(actable{tab: t, el: el, ctx: actx, frames: frames, agentRef: strings.HasPrefix(identifier, contracts.AgentRefPrefix)})
 	})
 }
 
@@ -92,7 +93,7 @@ func (t *CDPTab) ActLight(ctx context.Context, identifier string, fn func(contra
 		if err := t.scrollFramePathIntoView(actx, frames); err != nil {
 			return err
 		}
-		return fn(actable{el: el.Context(actx), ctx: actx, frames: frames, agentRef: strings.HasPrefix(identifier, contracts.AgentRefPrefix)})
+		return fn(actable{tab: t, el: el.Context(actx), ctx: actx, frames: frames, agentRef: strings.HasPrefix(identifier, contracts.AgentRefPrefix)})
 	})
 }
 

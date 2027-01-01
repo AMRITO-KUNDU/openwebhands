@@ -55,6 +55,12 @@ func (c *BrowserContext) SetActivePage(ctx context.Context, page *Page) error {
 	if page == nil {
 		return fmt.Errorf("set active page: nil page")
 	}
+	if page.browser != c.browser {
+		return fmt.Errorf("set active page: page belongs to a different browser")
+	}
+	if err := c.browser.inner.SwitchTab(ctx, page.PageID()); err != nil {
+		return err
+	}
 	c.browser.mu.Lock()
 	c.browser.active = page
 	c.browser.mu.Unlock()

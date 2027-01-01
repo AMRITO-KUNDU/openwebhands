@@ -140,6 +140,9 @@ func connectRodBrowser(ctx context.Context, controlURL string) (*rod.Browser, er
 	// Supplying a client skips Rod's own connection step; clear its default URL
 	// so Connect initializes events without trying to open a second transport.
 	client := rod.New().NoDefaultDevice().ControlURL("").Client(&requestContextCDPClient{CDPClient: transport})
+	setup := &popupAttachContext{Context: client.GetContext(), request: ctx}
+	defer setup.clearRequest()
+	client = client.Context(setup)
 	if err := client.Connect(); err != nil {
 		return nil, err
 	}
@@ -222,7 +225,9 @@ func (t *CDPTab) Close(ctx context.Context) error {
 	t.cancelLatePopupWatch()
 	var closeErr error
 	if page != nil {
-		closeErr = page.Close()
+		closeErr = page.Context(ctx).Close()
+	} else if t.existingTarget != "" && t.browser != nil && t.browser.client != nil {
+		_, closeErr = (proto.TargetCloseTarget{TargetID: t.existingTarget}).Call(t.browser.client.Context(ctx))
 	}
 	if contextBrowser != nil {
 		if err := contextBrowser.Close(); closeErr == nil {

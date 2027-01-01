@@ -215,7 +215,9 @@ func printHelp() {
   cookies, storage, state save|load, console, errors, network requests|route|unroute, highlight, connect, batch.
   Snapshot flags: -i, -c, -d N, -s CSS, --delta, --full.
   Tab commands: tab list|new|select|close. Wait: wait <ms> or wait --url <substring>.
-  Global flags (before or after command): --session NAME, --headed, --config PATH, --json.
+  Global flags: --session NAME, --headed, --config PATH, --json, --observe.
+  --observe returns the action result and fresh snapshot/diff in one command.
+  connect [auto|port|CDP URL] [page-url] opens an optional new tab in existing Chrome.
 
   openwebhands serve              serve authenticated loopback HTTP (set OPENWEBHANDS_HTTP_TOKEN)
   openwebhands mcp                serve MCP over stdio (what an agent runs)

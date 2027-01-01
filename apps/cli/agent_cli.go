@@ -33,7 +33,7 @@ func displayRef(id string) string {
 
 type cliFlags struct {
 	session, config, cdpEndpoint string
-	headed, json                 bool
+	headed, json, observe        bool
 }
 
 func parseGlobal(args []string) (cliFlags, []string, error) {
@@ -43,6 +43,9 @@ func parseGlobal(args []string) (cliFlags, []string, error) {
 	}
 	if v := os.Getenv("OPENWEBHANDS_JSON"); v == "1" || v == "true" {
 		f.json = true
+	}
+	if v := os.Getenv("OPENWEBHANDS_OBSERVE"); v == "1" || v == "true" {
+		f.observe = true
 	}
 	out := []string{}
 	for i := 0; i < len(args); i++ {
@@ -68,7 +71,7 @@ func parseGlobal(args []string) (cliFlags, []string, error) {
 			} else {
 				f.config = val
 			}
-		case "--headed", "--json":
+		case "--headed", "--json", "--observe":
 			b := true
 			if eq {
 				var err error
@@ -82,6 +85,8 @@ func parseGlobal(args []string) (cliFlags, []string, error) {
 			}
 			if key == "--headed" {
 				f.headed = b
+			} else if key == "--observe" {
+				f.observe = b
 			} else {
 				f.json = b
 			}
@@ -399,11 +404,18 @@ func runAgentCLI(args []string) error {
 	switch command {
 	case "connect":
 		rest = removeBoundary(rest)
-		if len(rest) != 1 || flags.cdpEndpoint != "" {
-			return fmt.Errorf("usage: connect <port|loopback CDP url>")
+		if len(rest) > 2 || flags.cdpEndpoint != "" {
+			return fmt.Errorf("usage: connect [auto|port|loopback CDP url] [page-url]")
 		}
-		flags.cdpEndpoint = rest[0]
+		flags.cdpEndpoint = "auto"
+		if len(rest) >= 1 {
+			flags.cdpEndpoint = rest[0]
+		}
 		method, path = "GET", "/v1/page"
+		if len(rest) == 2 {
+			method, path = "POST", "/v1/tabs"
+			body = map[string]any{"op": "new", "url": targetURL(rest[1])}
+		}
 	case "open":
 		rest = removeBoundary(rest)
 		if len(rest) > 1 {
@@ -988,10 +1000,29 @@ func runAgentCLI(args []string) error {
 	} else if command == "connect" || flags.cdpEndpoint != "" || (flags.headed || flags.config != "") && command == "open" {
 		return fmt.Errorf("session already running; close it before changing launch settings")
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 190*time.Second)
+	budget := 190 * time.Second
+	switch command {
+	case "connect":
+		budget = 40 * time.Second
+		if !flags.json {
+			fmt.Fprintln(os.Stderr, "Connecting to Chrome; if prompted, click Allow remote debugging.")
+		}
+	case "click", "dblclick", "fill", "type", "press", "check", "uncheck", "scroll", "scrollintoview", "hover", "focus", "select", "find":
+		budget = 18 * time.Second
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), budget)
 	defer cancel()
 	data, err := state.call(ctx, method, path, body)
 	if err != nil {
+		if command == "connect" {
+			cleanup, stop := context.WithTimeout(context.Background(), 2*time.Second)
+			_, _ = state.call(cleanup, "POST", "/_cli/close", nil)
+			stop()
+			return fmt.Errorf("Chrome connection failed; enable Remote Debugging and approve Chrome's prompt: %w", err)
+		}
+		if ctx.Err() != nil {
+			return fmt.Errorf("%s timed out; the action may be unverified, inspect current state before retrying", command)
+		}
 		return err
 	}
 	if command == "close" {
@@ -1099,6 +1130,36 @@ func runAgentCLI(args []string) error {
 	var result map[string]any
 	if err := json.Unmarshal(data, &result); err != nil {
 		return fmt.Errorf("invalid daemon response: %w", err)
+	}
+	if command == "connect" && path == "/v1/tabs" {
+		if tabs, ok := result["tabs"].([]any); ok {
+			for _, v := range tabs {
+				if tab, ok := v.(map[string]any); ok && tab["active"] == true {
+					result = map[string]any{"title": tab["title"], "url": tab["url"], "tab": tab["id"]}
+					break
+				}
+			}
+		}
+	}
+	if flags.observe && supportsAutoObserve(command, method, path) {
+		observeCtx, stop := context.WithTimeout(context.Background(), 8*time.Second)
+		raw, obsErr := state.call(observeCtx, "GET", "/v1/snapshot?delta=true", nil)
+		stop()
+		var after map[string]any
+		if obsErr == nil {
+			obsErr = json.Unmarshal(raw, &after)
+		}
+		if obsErr != nil {
+			result["snapshot_error"] = cleanError(obsErr)
+			if !flags.json {
+				defer fmt.Fprintln(os.Stderr, "Observation unavailable; inspect current state before retrying.")
+			}
+		} else {
+			result["snapshot_observation"] = after
+			if !flags.json {
+				defer fmt.Println(openwebhands.FormatSnapshotChange(after))
+			}
+		}
 	}
 	if command == "snapshot" {
 		if tree, ok := result["tree"].(string); ok {
@@ -1212,6 +1273,23 @@ func runAgentCLI(args []string) error {
 
 // Keep ordinary dispatch output compact; surface actual document problems and
 // URL changes without implying completion of the user goal.
+func supportsAutoObserve(command, method, path string) bool {
+	if command == "connect" {
+		return path == "/v1/tabs"
+	}
+	if command == "tab" {
+		return method == "POST"
+	}
+	switch command {
+	case "open", "click", "dblclick", "fill", "type", "press", "keyboard", "keydown", "keyup", "focus", "hover", "check", "uncheck", "select", "scroll", "scroll-to", "back", "forward", "reload", "frame", "drag":
+		return true
+	case "find":
+		return method == "POST" && path == "/v1/run"
+	default:
+		return false
+	}
+}
+
 func printObservation(result map[string]any) {
 	o, ok := result["observation"].(map[string]any)
 	if !ok {
@@ -1259,9 +1337,15 @@ func writePrivateState(path string, data []byte) error {
 // The single-binary CLI supports trusted local Chromium CDP only; arbitrary
 // remote providers need explicit authentication and a separate implementation.
 func normalizeCDP(value string) (string, error) {
+	if value == "auto" {
+		return autoChromeEndpoint(0)
+	}
 	if p, e := strconv.Atoi(value); e == nil {
 		if p < 1 || p > 65535 {
 			return "", fmt.Errorf("invalid CDP port")
+		}
+		if endpoint, err := autoChromeEndpoint(p); err == nil {
+			return endpoint, nil
 		}
 		return fmt.Sprintf("http://127.0.0.1:%d", p), nil
 	}

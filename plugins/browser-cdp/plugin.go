@@ -35,6 +35,11 @@ func (c *requestContextCDPClient) Call(ctx context.Context, sessionID, method st
 	if request, ok := ctx.Value(popupAttachContextKey{}).(context.Context); ok && request != nil {
 		ctx = request
 	}
+	if _, bounded := ctx.Deadline(); !bounded {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, defaultActionTimeout)
+		defer cancel()
+	}
 	return c.CDPClient.Call(ctx, sessionID, method, params)
 }
 
@@ -130,7 +135,10 @@ func (b *CDPBrowser) connect(ctx context.Context) error {
 
 	client, err := connectRodBrowser(ctx, control)
 	if err != nil {
-		return fmt.Errorf("failed to connect to CDP server at %s: %w", control, err)
+		if b.mode == "attach-local" {
+			return fmt.Errorf("could not connect to local Chrome debugging server; ensure Chrome is running and approve its permission prompt")
+		}
+		return fmt.Errorf("failed to connect to CDP server: %w", err)
 	}
 	b.client = client
 	b.cdpURL = control

@@ -107,12 +107,16 @@ output path. A growing subset of advanced agent-browser commands is implemented 
 | `network route <pattern> --abort` / `network unroute [pattern]` | Native request interception on active tab; also accepts --body, --allow-origin and --resource-type. Resource type follows Chrome Fetch classification (Chromium may classify JavaScript fetch as XHR). |
 | `highlight <selector|ref>` | Highlight a bound element via Chrome Overlay |
 | `eval <javascript>` | Native page evaluation with promise resolution and errors, behind code policy |
-| `connect <port|local CDP URL>` / `--cdp <port> snapshot` | Explicit loopback attach; closing the CLI leaves the existing browser running |
+| `connect [auto\|port\|local CDP URL] [page-url]` / `--cdp <port> snapshot` | Consent-gated local Chrome attach; closing the CLI leaves the existing browser running |
 | `get cdp-url` | Get the local debugging endpoint; treat it like a credential |
 | `batch "command ..." ... [--bail] [--omit-command]` | Sequential CLI operations using the same daemon; no shell substitution |
 | `screenshot --if-changed [path]` / `--threshold 0..1` | Skip unchanged images using per-tab pixel history |
 | `plugin list` / `plugin show <name>` | Inspect the compiled engine providers |
 | `trace start\|stop [path]` / `profiler start\|stop [path]` | Native Chrome trace and CPU profile; explicit files, max 16 MiB. Trace is browser-wide; keep unrelated private tabs out of a traced attached browser. |
+
+For agent workflows, `open URL --observe` returns the initial accessibility tree, and `click @eN --observe` returns the action receipt plus a compact diff. `OPENWEBHANDS_OBSERVE=1` enables this for supported actions by default. JSON mode includes `snapshot_observation` separately from the action result. An observation failure never replays the action.
+
+For Chrome 144+, open `chrome://inspect/#remote-debugging`, enable Remote Debugging, and run `openwebhands connect auto` (or simply `openwebhands connect`). Approve the Chrome prompt if shown. Use `openwebhands connect auto https://example.com --observe` to connect, open a new tab and inspect it in one command. The command uses Chrome's local connection record, not copied cookies or a new profile. Existing tabs are discovered without attaching to every document; select the intended tab or create a new one explicitly. A timeout is not a successful click; inspect current state before retrying.
 
 Cookie and state output can contain credentials. Treat state files as secrets. The browser is no longer forced to impersonate Rod's default desktop device; its actual installed UA is retained by default. Browser settings are per active tab and should not be mistaken for persistent browser-wide settings.
 

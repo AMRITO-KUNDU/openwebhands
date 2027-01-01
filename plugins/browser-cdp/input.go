@@ -100,10 +100,17 @@ func (t *CDPTab) Scroll(ctx context.Context, dx, dy float64) error {
 		}
 	}
 	before := t.scrollOffset(ctx)
-	if err := (proto.InputDispatchMouseEvent{
+	wheelCtx, cancelWheel := context.WithTimeout(ctx, 2*time.Second)
+	wheelErr := (proto.InputDispatchMouseEvent{
 		Type: proto.InputDispatchMouseEventTypeMouseWheel,
 		X:    cx, Y: cy, DeltaX: dx, DeltaY: dy,
-	}).Call(t.Page); err == nil {
+	}).Call(t.Page.Context(wheelCtx))
+	wheelDeadlineErr := wheelCtx.Err()
+	cancelWheel()
+	if wheelErr != nil && wheelDeadlineErr != nil {
+		return fmt.Errorf("scroll wheel outcome unverified: %w", wheelDeadlineErr)
+	}
+	if wheelErr == nil {
 		// A synthetic wheel goes through the compositor, so it lands a frame or
 		// two after the call returns. Reporting success before the page has
 		// moved makes a caller read the old position and conclude the scroll
@@ -113,9 +120,16 @@ func (t *CDPTab) Scroll(ctx context.Context, dx, dy float64) error {
 		}
 	}
 	xd, yd := -dx, -dy
-	if err := (proto.InputSynthesizeScrollGesture{
+	gestureCtx, cancelGesture := context.WithTimeout(ctx, 2*time.Second)
+	gestureErr := (proto.InputSynthesizeScrollGesture{
 		X: cx, Y: cy, XDistance: &xd, YDistance: &yd,
-	}).Call(t.Page); err == nil {
+	}).Call(t.Page.Context(gestureCtx))
+	gestureDeadlineErr := gestureCtx.Err()
+	cancelGesture()
+	if gestureErr != nil && gestureDeadlineErr != nil {
+		return fmt.Errorf("scroll gesture outcome unverified: %w", gestureDeadlineErr)
+	}
+	if gestureErr == nil {
 		return nil
 	}
 	_, err := t.Eval(ctx, fmt.Sprintf("window.scrollBy(%g, %g); 'ok'", dx, dy))
@@ -154,7 +168,7 @@ func (t *CDPTab) Keys(ctx context.Context, spec string) error {
 	if !ok {
 		return fmt.Errorf("unknown key %q", main)
 	}
-	page := t.Page
+	page := t.Page.Context(ctx)
 	send := func(kind proto.InputDispatchKeyEventType, k, c string, v int, txt string, m int) error {
 		return proto.InputDispatchKeyEvent{
 			Type: kind, Key: k, Code: c, WindowsVirtualKeyCode: v, Text: txt, Modifiers: m,

@@ -38,7 +38,7 @@ type session struct {
 	browser   *openwebhands.Browser
 	client    *openwebhands.Client
 	hydration map[string]hydration
-	delta     map[string]deltaBaseline
+	delta     openwebhands.SnapshotHistory
 	visual    map[string]screenshotBaseline
 	created   time.Time
 	lastUsed  time.Time

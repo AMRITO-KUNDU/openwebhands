@@ -41,6 +41,16 @@ every success.
 
 ## The loop
 
+For fewer calls, ask `run` to return the action receipt and a freshly hydrated observation:
+
+```
+run {"op":"goto","url":"https://example.com","observe":true}
+run {"op":"click","id":"1-42","observe":true}
+```
+
+The first includes the initial tree; subsequent observations return readable structural differences or the full tree when navigation or a large change invalidates the baseline. Refs stay bound to the live document. An action remains unverified until the resulting state shows the intended outcome. If the observation fails, the action is not replayed. The existing four-step loop still works:
+
+
 ```
 run {"op":"goto","url":"https://example.com"}
 snapshot                        → [1-42] button: Pay now
