@@ -225,6 +225,7 @@ func printHelp() {
   Tab commands: tab list|new|select|close. Wait: wait <ms> or wait --url <substring>.
   Global flags: --session NAME, --headed, --config PATH, --json, --observe.
   --observe returns the action result and fresh snapshot/diff in one command.
+  --observe-filter TEXT --observe-context N --observe-wait-ms N return a focused result after an action.
   agent <command> enables observations by default; agent alone starts MCP.
   --expect-text TEXT / --expect-url PART verify caller-supplied conditions.
   verify --expect-text TEXT checks current state without acting.

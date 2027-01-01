@@ -84,7 +84,10 @@ func runTool() *mcpsdk.Tool {
 	return tool("run",
 		"Act on the page. Four shapes, easiest first: a sentence ({\"instruction\": \"click the pay now button\"}), one action ({\"op\": \"click\", \"id\": \"0-15\"}), several actions ({\"actions\": [...]}), or a script ({\"code\": \"...\"}) that runs with a Playwright-shaped page in scope. An id-based action returns {completed, url, observation}; completed counts dispatched actions, not verified goals; a sentence returns the same plus action_description; a script returns its own value.",
 		map[string]any{
-			"observe": prop("boolean", "Return a fresh hydrated tree or structural diff after an action. Defaults to true in agent mode."),
+			"observe":         prop("boolean", "Return a fresh hydrated tree or structural diff after an action. Defaults to true in agent mode."),
+			"observe_filter":  prop("string", "After the action, wait for matching snapshot content, with nearby context. Never replays the action."),
+			"observe_context": prop("integer", "Neighboring lines per observation filter match, 0-12 (default 4)."),
+			"observe_wait_ms": prop("integer", "Observation filter wait in milliseconds, 0-30000 (default 10000)."),
 			"expect": map[string]any{"type": "object", "description": "Optional explicit visible-text or URL-substring condition; checked without replaying input.", "properties": map[string]any{
 				"text":         prop("string", "Expected visible page text."),
 				"url_contains": prop("string", "Expected substring of the active URL."),
@@ -186,6 +189,22 @@ type runAction struct {
 // how many landed, and where the page ended up.
 func (s *Server) handleRun(ctx context.Context, req *mcpsdk.CallToolRequest) (*mcpsdk.CallToolResult, error) {
 	m := args(req)
+	focusedFilter := str(m, "observe_filter")
+	focusedFormat := openwebhands.SnapshotFormatOptions{MaxDepth: -1, Filter: focusedFilter, Context: 4}
+	focusedWait := 10000
+	for _, opt := range []struct {
+		key string
+		max int
+		dst *int
+	}{{"observe_context", 12, &focusedFormat.Context}, {"observe_wait_ms", 30000, &focusedWait}} {
+		if raw, exists := m[opt.key]; exists {
+			n, ok := raw.(float64)
+			if focusedFilter == "" || !ok || n < 0 || n > float64(opt.max) || n != float64(int(n)) {
+				return nil, fmt.Errorf("%s requires observe_filter and an integer in 0..%d", opt.key, opt.max)
+			}
+			*opt.dst = int(n)
+		}
+	}
 	var expectation *openwebhands.AgentExpectation
 	if raw, exists := m["expect"]; exists {
 		encoded, err := json.Marshal(raw)
@@ -202,6 +221,9 @@ func (s *Server) handleRun(ctx context.Context, req *mcpsdk.CallToolRequest) (*m
 		expectation = &e
 	}
 	if str(m, "op") == "verify" {
+		if focusedFilter != "" {
+			return nil, fmt.Errorf("use snapshot to perform a read-only filtered observation")
+		}
 		if expectation == nil {
 			return nil, fmt.Errorf("verify requires expect")
 		}
@@ -215,9 +237,12 @@ func (s *Server) handleRun(ctx context.Context, req *mcpsdk.CallToolRequest) (*m
 		}
 		return jsonResult(v)
 	}
-	observe := boolean(m, "observe", s.observeDefault)
+	observe := boolean(m, "observe", s.observeDefault) || focusedFilter != ""
 	switch str(m, "op") {
 	case "tabs", "get-href", "read":
+		if focusedFilter != "" {
+			return nil, fmt.Errorf("use snapshot to perform a read-only filtered observation")
+		}
 		if expectation != nil {
 			return nil, fmt.Errorf("use op=verify for a read-only condition")
 		}
@@ -243,22 +268,49 @@ func (s *Server) handleRun(ctx context.Context, req *mcpsdk.CallToolRequest) (*m
 	if !observe {
 		return result, nil
 	}
-	obsCtx, cancel := context.WithTimeout(ctx, 8*time.Second)
+	obsBudget := 8 * time.Second
+	if focusedFilter != "" {
+		obsBudget += time.Duration(focusedWait) * time.Millisecond
+	}
+	obsCtx, cancel := context.WithTimeout(ctx, obsBudget)
 	defer cancel()
 	page, obsErr := s.activePage(obsCtx)
 	if obsErr == nil {
-		tree, e := page.AgentSnapshot(obsCtx, &openwebhands.PageSnapshotOptions{})
+		var tree *openwebhands.SnapshotResult
+		var e error
+		if focusedFilter != "" {
+			tree, e = page.AwaitAgentSnapshot(obsCtx, time.Duration(focusedWait)*time.Millisecond, func(c context.Context) (*openwebhands.SnapshotResult, error) {
+				return page.AgentSnapshot(c, &openwebhands.PageSnapshotOptions{})
+			}, func(t *openwebhands.SnapshotResult) bool {
+				return openwebhands.FormatSnapshotTree(t.FormattedTree, focusedFormat) != ""
+			})
+		} else {
+			tree, e = page.AgentSnapshot(obsCtx, &openwebhands.PageSnapshotOptions{})
+		}
 		if e == nil {
 			url, e := page.URL(obsCtx)
 			if e == nil {
 				s.snapshots.put(page.PageID(), hydration{url: url, xpathByID: tree.XPathMap})
+				if focusedFilter != "" {
+					snippet := openwebhands.FormatSnapshotTree(tree.FormattedTree, focusedFormat)
+					if snippet == "" {
+						result.Content = append(result.Content, &mcpsdk.TextContent{Text: "Action returned, but no matching observation was found. Inspect current state before retrying."})
+					} else {
+						result.Content = append(result.Content, &mcpsdk.TextContent{Text: "Focused observation:\n" + snippet})
+					}
+					return result, nil
+				}
 				diff := s.snapshots.history.Delta(page.PageID()+"|mcp", tree.FormattedTree, url, false)
 				result.Content = append(result.Content, &mcpsdk.TextContent{Text: openwebhands.FormatSnapshotChange(diff)})
 				return result, nil
 			}
 		}
 	}
-	result.Content = append(result.Content, &mcpsdk.TextContent{Text: "Action returned, but observation was unavailable. Inspect current state before retrying."})
+	message := "Action returned, but observation was unavailable. Inspect current state before retrying."
+	if focusedFilter != "" {
+		message = "Action returned, but the requested focused observation was not observed. Inspect current state before retrying."
+	}
+	result.Content = append(result.Content, &mcpsdk.TextContent{Text: message})
 	return result, nil
 }
 

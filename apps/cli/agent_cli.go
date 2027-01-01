@@ -32,13 +32,15 @@ func displayRef(id string) string {
 }
 
 type cliFlags struct {
-	session, config, cdpEndpoint string
-	headed, json, observe        bool
-	expect                       openwebhands.AgentExpectation
+	session, config, cdpEndpoint  string
+	headed, json, observe         bool
+	expect                        openwebhands.AgentExpectation
+	observeFilter                 string
+	observeContext, observeWaitMS int
 }
 
 func parseGlobal(args []string) (cliFlags, []string, error) {
-	f := cliFlags{session: os.Getenv("OPENWEBHANDS_SESSION")}
+	f := cliFlags{session: os.Getenv("OPENWEBHANDS_SESSION"), observeContext: 4, observeWaitMS: 10000}
 	if f.session == "" {
 		f.session = "default"
 	}
@@ -49,6 +51,7 @@ func parseGlobal(args []string) (cliFlags, []string, error) {
 		f.observe = true
 	}
 	out := []string{}
+	observationOptions := false
 	for i := 0; i < len(args); i++ {
 		a := args[i]
 		if a == "--" {
@@ -57,7 +60,7 @@ func parseGlobal(args []string) (cliFlags, []string, error) {
 		}
 		key, val, eq := strings.Cut(a, "=")
 		switch key {
-		case "--session", "--config", "--cdp", "--expect-text", "--expect-url":
+		case "--session", "--config", "--cdp", "--expect-text", "--expect-url", "--observe-filter", "--observe-context", "--observe-wait-ms":
 			if !eq {
 				if i+1 >= len(args) {
 					return f, nil, fmt.Errorf("%s requires a value", key)
@@ -69,6 +72,26 @@ func parseGlobal(args []string) (cliFlags, []string, error) {
 				f.session = val
 			} else if key == "--cdp" {
 				f.cdpEndpoint = val
+			} else if key == "--observe-filter" {
+				if strings.TrimSpace(val) == "" {
+					return f, nil, fmt.Errorf("--observe-filter requires nonempty text")
+				}
+				f.observeFilter = val
+			} else if key == "--observe-context" || key == "--observe-wait-ms" {
+				observationOptions = true
+				n, e := strconv.Atoi(val)
+				max := 12
+				if key == "--observe-wait-ms" {
+					max = 30000
+				}
+				if e != nil || n < 0 || n > max {
+					return f, nil, fmt.Errorf("%s requires integer 0..%d", key, max)
+				}
+				if key == "--observe-context" {
+					f.observeContext = n
+				} else {
+					f.observeWaitMS = n
+				}
 			} else if key == "--expect-text" {
 				if strings.TrimSpace(val) == "" {
 					return f, nil, fmt.Errorf("--expect-text requires nonempty text")
@@ -104,6 +127,12 @@ func parseGlobal(args []string) (cliFlags, []string, error) {
 		default:
 			out = append(out, a)
 		}
+	}
+	if observationOptions && f.observeFilter == "" {
+		return f, nil, fmt.Errorf("--observe-context and --observe-wait-ms require --observe-filter")
+	}
+	if f.observeFilter != "" {
+		f.observe = true
 	}
 	return f, out, nil
 }
@@ -995,6 +1024,9 @@ func runAgentCLI(args []string) error {
 	default:
 		return fmt.Errorf("unknown command %q; run openwebhands help", command)
 	}
+	if flags.observeFilter != "" && !supportsAutoObserve(command, method, path) {
+		return fmt.Errorf("observe-filter is supported on browser actions; use snapshot --filter for read-only search")
+	}
 	if hasExpectation && command != "verify" && !supportsAutoObserve(command, method, path) {
 		return fmt.Errorf("expectation is supported on browser actions or verify")
 	}
@@ -1194,12 +1226,22 @@ func runAgentCLI(args []string) error {
 		}
 	}
 	if flags.observe && supportsAutoObserve(command, method, path) {
-		observeCtx, stop := context.WithTimeout(context.Background(), 8*time.Second)
-		raw, obsErr := state.call(observeCtx, "GET", "/v1/snapshot?delta=true", nil)
+		obsBudget := 8 * time.Second
+		obsPath := "/v1/snapshot?delta=true"
+		if flags.observeFilter != "" {
+			q := url.Values{"filter": {flags.observeFilter}, "context": {strconv.Itoa(flags.observeContext)}, "wait_ms": {strconv.Itoa(flags.observeWaitMS)}}
+			obsPath = "/v1/snapshot?" + q.Encode()
+			obsBudget = time.Duration(flags.observeWaitMS)*time.Millisecond + 8*time.Second
+		}
+		observeCtx, stop := context.WithTimeout(context.Background(), obsBudget)
+		raw, obsErr := state.call(observeCtx, "GET", obsPath, nil)
 		stop()
 		var after map[string]any
 		if obsErr == nil {
 			obsErr = json.Unmarshal(raw, &after)
+			if obsErr == nil && flags.observeFilter != "" && after["tree"] == "" {
+				obsErr = fmt.Errorf("no matching observation")
+			}
 		}
 		if obsErr != nil {
 			result["snapshot_error"] = cleanError(obsErr)
@@ -1207,10 +1249,16 @@ func runAgentCLI(args []string) error {
 				defer fmt.Fprintln(os.Stderr, "Observation unavailable; inspect current state before retrying.")
 			}
 		} else {
-			result["snapshot_observation"] = after
-			if !flags.json {
+			if flags.observeFilter != "" {
+				after["kind"] = "focused"
+				after["filter"] = flags.observeFilter
+				if !flags.json {
+					defer fmt.Println(after["tree"])
+				}
+			} else if !flags.json {
 				defer fmt.Println(openwebhands.FormatSnapshotChange(after))
 			}
+			result["snapshot_observation"] = after
 		}
 	}
 	if command == "snapshot" {

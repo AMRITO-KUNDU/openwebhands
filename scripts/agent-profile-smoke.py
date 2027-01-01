@@ -67,8 +67,9 @@ def main():
             ready=cli("snapshot","--filter","Load results")["snapshot"]
             load=re.search(r'button "Load results" \[ref=(e\d+)\]',ready)
             assert load,ready
-            cli("click","@"+load.group(1))
-            delayed=cli("snapshot","--filter","Search results ready","--context","2","--wait-ms","3000")["snapshot"]
+            focused=cli("click","@"+load.group(1),"--observe-filter","Search results ready","--observe-context","2","--observe-wait-ms","3000")["snapshot_observation"]
+            assert focused["kind"]=="focused",focused
+            delayed=focused["tree"]
             assert "Search results ready" in delayed,delayed
             print("PASS: agent CLI automatically observed; explicit verification did not replay mistaken click.")
         finally:
@@ -102,9 +103,8 @@ def main():
             ready=client.call_raw("snapshot",{"filter":"Load results"})
             loader=re.search(r'\[([0-9]+-[0-9]+)\] button: Load results',ready["result"]["content"][0]["text"])
             assert loader,ready
-            call(op="click",id=loader.group(1))
-            delayed=client.call_raw("snapshot",{"filter":"Search results ready","context":2,"waitMs":3000})
-            assert "Search results ready" in delayed["result"]["content"][0]["text"],delayed
+            delayed=call(op="click",id=loader.group(1),observe_filter="Search results ready",observe_context=2,observe_wait_ms=3000)
+            assert "Search results ready" in delayed[-1]["text"],delayed
             print("PASS: MCP agent profile uses two calls, verified condition receipt, still three tools.")
         finally:
             client.close()
