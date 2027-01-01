@@ -1,0 +1,572 @@
+{
+  "commit": "8baa0bf5cb99ef9cebb569620f23acc7205a738a",
+  "chrome": "159.0.8154.112",
+  "run_main": {
+    "run_id": 53135400014,
+    "focused": {
+      "owh-full": {
+        "attempts": 3,
+        "passed": 3,
+        "failures": 0,
+        "blocked": 0,
+        "task_calls_median": 6,
+        "task_tool_ms_median": 2778.111,
+        "task_wall_ms_median": 2780.501,
+        "task_stdout_bytes_median": 37576,
+        "setup_tool_ms_median": 0,
+        "target_observation_lines_median": 485,
+        "target_observation_bytes_median": 17080
+      },
+      "owh-focused": {
+        "attempts": 3,
+        "passed": 3,
+        "failures": 0,
+        "blocked": 0,
+        "task_calls_median": 2,
+        "task_tool_ms_median": 2999.628,
+        "task_wall_ms_median": 3000.348,
+        "task_stdout_bytes_median": 1273,
+        "setup_tool_ms_median": 0,
+        "target_observation_lines_median": 7,
+        "target_observation_bytes_median": 216
+      },
+      "ab-full": {
+        "attempts": 3,
+        "passed": 3,
+        "failures": 0,
+        "blocked": 0,
+        "task_calls_median": 6,
+        "task_tool_ms_median": 2188.083,
+        "task_wall_ms_median": 2190.473,
+        "task_stdout_bytes_median": 49594,
+        "setup_tool_ms_median": 0,
+        "target_observation_lines_median": 724,
+        "target_observation_bytes_median": 24719
+      },
+      "ab-batch": {
+        "attempts": 3,
+        "passed": 3,
+        "failures": 0,
+        "blocked": 0,
+        "task_calls_median": 2,
+        "task_tool_ms_median": 2193.061,
+        "task_wall_ms_median": 2194.275,
+        "task_stdout_bytes_median": 49599,
+        "setup_tool_ms_median": 0,
+        "target_observation_lines_median": 729,
+        "target_observation_bytes_median": 24808
+      },
+      "playwright-mcp-full": {
+        "attempts": 3,
+        "passed": 3,
+        "failures": 0,
+        "blocked": 0,
+        "task_calls_median": 4,
+        "task_tool_ms_median": 3418.671,
+        "task_wall_ms_median": 3420.383,
+        "task_stdout_bytes_median": 23561,
+        "setup_tool_ms_median": 343.726,
+        "target_observation_lines_median": 491,
+        "target_observation_bytes_median": 20838
+      },
+      "playwright-mcp-find": {
+        "attempts": 3,
+        "passed": 3,
+        "failures": 0,
+        "blocked": 0,
+        "task_calls_median": 4,
+        "task_tool_ms_median": 3407.783,
+        "task_wall_ms_median": 3409.183,
+        "task_stdout_bytes_median": 2307,
+        "setup_tool_ms_median": 339.774,
+        "target_observation_lines_median": 16,
+        "target_observation_bytes_median": 531
+      }
+    },
+    "command_cases": {
+      "AB pass": 72,
+      "OWH pass": 72
+    },
+    "timings": {
+      "AB cold open": {
+        "samples_ms": [
+          603.89,
+          609.639,
+          604.922,
+          642.669,
+          563.29
+        ],
+        "median_ms": 604.922
+      },
+      "AB warm snapshot": {
+        "samples_ms": [
+          40.657,
+          25.548,
+          46.261,
+          56.325,
+          25.505
+        ],
+        "median_ms": 40.657
+      },
+      "AB warm eval": {
+        "samples_ms": [
+          16.94,
+          9.563,
+          12.213,
+          6.835,
+          8.973
+        ],
+        "median_ms": 9.563
+      },
+      "OWH cold open": {
+        "samples_ms": [
+          487.074,
+          481.758,
+          464.414,
+          463.439,
+          470.919
+        ],
+        "median_ms": 470.919
+      },
+      "OWH warm snapshot": {
+        "samples_ms": [
+          27.598,
+          23.953,
+          26.406,
+          26.272,
+          31.21
+        ],
+        "median_ms": 26.406
+      },
+      "OWH warm eval": {
+        "samples_ms": [
+          7.296,
+          7.939,
+          7.797,
+          6.702,
+          6.589
+        ],
+        "median_ms": 7.296
+      }
+    }
+  },
+  "run_tag": {
+    "run_id": 53135566909,
+    "focused": {
+      "owh-full": {
+        "attempts": 3,
+        "passed": 3,
+        "failures": 0,
+        "blocked": 0,
+        "task_calls_median": 6,
+        "task_tool_ms_median": 2521.052,
+        "task_wall_ms_median": 2523.083,
+        "task_stdout_bytes_median": 37576,
+        "setup_tool_ms_median": 0,
+        "target_observation_lines_median": 485,
+        "target_observation_bytes_median": 17080
+      },
+      "owh-focused": {
+        "attempts": 3,
+        "passed": 3,
+        "failures": 0,
+        "blocked": 0,
+        "task_calls_median": 2,
+        "task_tool_ms_median": 2756.305,
+        "task_wall_ms_median": 2756.961,
+        "task_stdout_bytes_median": 1273,
+        "setup_tool_ms_median": 0,
+        "target_observation_lines_median": 7,
+        "target_observation_bytes_median": 216
+      },
+      "ab-full": {
+        "attempts": 3,
+        "passed": 3,
+        "failures": 0,
+        "blocked": 0,
+        "task_calls_median": 6,
+        "task_tool_ms_median": 2026.022,
+        "task_wall_ms_median": 2027.859,
+        "task_stdout_bytes_median": 49594,
+        "setup_tool_ms_median": 0,
+        "target_observation_lines_median": 724,
+        "target_observation_bytes_median": 24719
+      },
+      "ab-batch": {
+        "attempts": 3,
+        "passed": 3,
+        "failures": 0,
+        "blocked": 0,
+        "task_calls_median": 2,
+        "task_tool_ms_median": 1979.737,
+        "task_wall_ms_median": 1980.646,
+        "task_stdout_bytes_median": 49599,
+        "setup_tool_ms_median": 0,
+        "target_observation_lines_median": 729,
+        "target_observation_bytes_median": 24808
+      },
+      "playwright-mcp-full": {
+        "attempts": 3,
+        "passed": 3,
+        "failures": 0,
+        "blocked": 0,
+        "task_calls_median": 4,
+        "task_tool_ms_median": 3216.325,
+        "task_wall_ms_median": 3217.55,
+        "task_stdout_bytes_median": 23561,
+        "setup_tool_ms_median": 198.289,
+        "target_observation_lines_median": 491,
+        "target_observation_bytes_median": 20838
+      },
+      "playwright-mcp-find": {
+        "attempts": 3,
+        "passed": 3,
+        "failures": 0,
+        "blocked": 0,
+        "task_calls_median": 4,
+        "task_tool_ms_median": 3207.467,
+        "task_wall_ms_median": 3208.538,
+        "task_stdout_bytes_median": 2307,
+        "setup_tool_ms_median": 212.506,
+        "target_observation_lines_median": 16,
+        "target_observation_bytes_median": 531
+      }
+    },
+    "command_cases": {
+      "AB pass": 72,
+      "OWH pass": 72
+    },
+    "timings": {
+      "AB cold open": {
+        "samples_ms": [
+          498.214,
+          488.52,
+          473.584,
+          470.975,
+          446.949
+        ],
+        "median_ms": 473.584
+      },
+      "AB warm snapshot": {
+        "samples_ms": [
+          15.49,
+          30.763,
+          43.147,
+          31.738,
+          23.391
+        ],
+        "median_ms": 30.763
+      },
+      "AB warm eval": {
+        "samples_ms": [
+          12.471,
+          9.941,
+          3.357,
+          12.981,
+          13.134
+        ],
+        "median_ms": 12.471
+      },
+      "OWH cold open": {
+        "samples_ms": [
+          369.831,
+          390.978,
+          366.531,
+          377.852,
+          376.106
+        ],
+        "median_ms": 376.106
+      },
+      "OWH warm snapshot": {
+        "samples_ms": [
+          17.545,
+          17.835,
+          20.558,
+          20.66,
+          18.288
+        ],
+        "median_ms": 18.288
+      },
+      "OWH warm eval": {
+        "samples_ms": [
+          6.565,
+          6.208,
+          6.332,
+          7.998,
+          7.635
+        ],
+        "median_ms": 6.565
+      }
+    }
+  },
+  "live_snapshot": {
+    "run_id": 53135567012,
+    "rows": [
+      {
+        "site": "github",
+        "tool": "AB",
+        "mode": "snapshot",
+        "exit": 0,
+        "tokens": 13290,
+        "lines": 1175,
+        "bytes": 51525,
+        "elapsed_ms": 148.686,
+        "stdout_file": "raw/0004-github-AB-snapshot.stdout"
+      },
+      {
+        "site": "github",
+        "tool": "AB",
+        "mode": "snapshot-interactive",
+        "exit": 0,
+        "tokens": 8736,
+        "lines": 471,
+        "bytes": 28009,
+        "elapsed_ms": 75.043,
+        "stdout_file": "raw/0005-github-AB-snapshot-interactive.stdout"
+      },
+      {
+        "site": "github",
+        "tool": "OWH",
+        "mode": "snapshot",
+        "exit": 0,
+        "tokens": 9769,
+        "lines": 700,
+        "bytes": 35807,
+        "elapsed_ms": 168.709,
+        "stdout_file": "raw/0013-github-OWH-snapshot.stdout"
+      },
+      {
+        "site": "github",
+        "tool": "OWH",
+        "mode": "snapshot-interactive",
+        "exit": 0,
+        "tokens": 7587,
+        "lines": 483,
+        "bytes": 26938,
+        "elapsed_ms": 134.275,
+        "stdout_file": "raw/0014-github-OWH-snapshot-interactive.stdout"
+      },
+      {
+        "site": "wikipedia",
+        "tool": "OWH",
+        "mode": "snapshot",
+        "exit": 0,
+        "tokens": 23437,
+        "lines": 1910,
+        "bytes": 85893,
+        "elapsed_ms": 353.214,
+        "stdout_file": "raw/0021-wikipedia-OWH-snapshot.stdout"
+      },
+      {
+        "site": "wikipedia",
+        "tool": "OWH",
+        "mode": "snapshot-interactive",
+        "exit": 0,
+        "tokens": 17156,
+        "lines": 1142,
+        "bytes": 59057,
+        "elapsed_ms": 319.29,
+        "stdout_file": "raw/0022-wikipedia-OWH-snapshot-interactive.stdout"
+      },
+      {
+        "site": "wikipedia",
+        "tool": "AB",
+        "mode": "snapshot",
+        "exit": 0,
+        "tokens": 36714,
+        "lines": 3588,
+        "bytes": 154828,
+        "elapsed_ms": 239.601,
+        "stdout_file": "raw/0029-wikipedia-AB-snapshot.stdout"
+      },
+      {
+        "site": "wikipedia",
+        "tool": "AB",
+        "mode": "snapshot-interactive",
+        "exit": 0,
+        "tokens": 16803,
+        "lines": 882,
+        "bytes": 47158,
+        "elapsed_ms": 188.25,
+        "stdout_file": "raw/0030-wikipedia-AB-snapshot-interactive.stdout"
+      },
+      {
+        "site": "hacker-news",
+        "tool": "AB",
+        "mode": "snapshot",
+        "exit": 0,
+        "tokens": 7694,
+        "lines": 628,
+        "bytes": 27579,
+        "elapsed_ms": 47.519,
+        "stdout_file": "raw/0037-hacker-news-AB-snapshot.stdout"
+      },
+      {
+        "site": "hacker-news",
+        "tool": "AB",
+        "mode": "snapshot-interactive",
+        "exit": 0,
+        "tokens": 5864,
+        "lines": 351,
+        "bytes": 16843,
+        "elapsed_ms": 39.99,
+        "stdout_file": "raw/0038-hacker-news-AB-snapshot-interactive.stdout"
+      },
+      {
+        "site": "hacker-news",
+        "tool": "OWH",
+        "mode": "snapshot",
+        "exit": 0,
+        "tokens": 5976,
+        "lines": 399,
+        "bytes": 18938,
+        "elapsed_ms": 64.955,
+        "stdout_file": "raw/0045-hacker-news-OWH-snapshot.stdout"
+      },
+      {
+        "site": "hacker-news",
+        "tool": "OWH",
+        "mode": "snapshot-interactive",
+        "exit": 0,
+        "tokens": 5601,
+        "lines": 324,
+        "bytes": 17877,
+        "elapsed_ms": 58.159,
+        "stdout_file": "raw/0046-hacker-news-OWH-snapshot-interactive.stdout"
+      },
+      {
+        "site": "amazon",
+        "tool": "OWH",
+        "mode": "snapshot",
+        "exit": 0,
+        "tokens": 2852,
+        "lines": 231,
+        "bytes": 10159,
+        "elapsed_ms": 120.861,
+        "stdout_file": "raw/0053-amazon-OWH-snapshot.stdout"
+      },
+      {
+        "site": "amazon",
+        "tool": "OWH",
+        "mode": "snapshot-interactive",
+        "exit": 0,
+        "tokens": 2764,
+        "lines": 222,
+        "bytes": 9815,
+        "elapsed_ms": 105.889,
+        "stdout_file": "raw/0054-amazon-OWH-snapshot-interactive.stdout"
+      },
+      {
+        "site": "amazon",
+        "tool": "AB",
+        "mode": "snapshot",
+        "exit": 0,
+        "tokens": 5395,
+        "lines": 428,
+        "bytes": 22380,
+        "elapsed_ms": 49.496,
+        "stdout_file": "raw/0061-amazon-AB-snapshot.stdout"
+      },
+      {
+        "site": "amazon",
+        "tool": "AB",
+        "mode": "snapshot-interactive",
+        "exit": 0,
+        "tokens": 3136,
+        "lines": 190,
+        "bytes": 10015,
+        "elapsed_ms": 37.818,
+        "stdout_file": "raw/0062-amazon-AB-snapshot-interactive.stdout"
+      },
+      {
+        "site": "reddit",
+        "tool": "AB",
+        "mode": "snapshot",
+        "exit": 0,
+        "tokens": 111,
+        "lines": 10,
+        "bytes": 400,
+        "elapsed_ms": 8.467,
+        "stdout_file": "raw/0069-reddit-AB-snapshot.stdout"
+      },
+      {
+        "site": "reddit",
+        "tool": "AB",
+        "mode": "snapshot-interactive",
+        "exit": 0,
+        "tokens": 23,
+        "lines": 2,
+        "bytes": 57,
+        "elapsed_ms": 5.028,
+        "stdout_file": "raw/0070-reddit-AB-snapshot-interactive.stdout"
+      },
+      {
+        "site": "reddit",
+        "tool": "OWH",
+        "mode": "snapshot",
+        "exit": 0,
+        "tokens": 86,
+        "lines": 6,
+        "bytes": 312,
+        "elapsed_ms": 17.867,
+        "stdout_file": "raw/0077-reddit-OWH-snapshot.stdout"
+      },
+      {
+        "site": "reddit",
+        "tool": "OWH",
+        "mode": "snapshot-interactive",
+        "exit": 0,
+        "tokens": 30,
+        "lines": 3,
+        "bytes": 78,
+        "elapsed_ms": 14.109,
+        "stdout_file": "raw/0078-reddit-OWH-snapshot-interactive.stdout"
+      },
+      {
+        "site": "youtube",
+        "tool": "OWH",
+        "mode": "snapshot",
+        "exit": 0,
+        "tokens": 222,
+        "lines": 21,
+        "bytes": 696,
+        "elapsed_ms": 62.315,
+        "stdout_file": "raw/0085-youtube-OWH-snapshot.stdout"
+      },
+      {
+        "site": "youtube",
+        "tool": "OWH",
+        "mode": "snapshot-interactive",
+        "exit": 0,
+        "tokens": 203,
+        "lines": 20,
+        "bytes": 614,
+        "elapsed_ms": 55.734,
+        "stdout_file": "raw/0086-youtube-OWH-snapshot-interactive.stdout"
+      },
+      {
+        "site": "youtube",
+        "tool": "AB",
+        "mode": "snapshot",
+        "exit": 0,
+        "tokens": 350,
+        "lines": 51,
+        "bytes": 1552,
+        "elapsed_ms": 19.102,
+        "stdout_file": "raw/0093-youtube-AB-snapshot.stdout"
+      },
+      {
+        "site": "youtube",
+        "tool": "AB",
+        "mode": "snapshot-interactive",
+        "exit": 0,
+        "tokens": 175,
+        "lines": 15,
+        "bytes": 513,
+        "elapsed_ms": 10.844,
+        "stdout_file": "raw/0094-youtube-AB-snapshot-interactive.stdout"
+      }
+    ]
+  },
+  "note": "Hosted run medians copied from actual job logs, not pooled medians; live snapshots vary in content. Full raw logs and artifacts linked in FOCUSED.md."
+}

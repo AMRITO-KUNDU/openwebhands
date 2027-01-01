@@ -79,23 +79,20 @@ openwebhands agent press Enter --observe-filter "Archer T3U" --observe-context 6
 
 ### Reproducible comparison
 
-A local delayed-render fixture with 120 products, same Chromium version,
-three fresh sessions per workflow, and an independent check for exactly one
-correct click. No model inference, accounts or screenshots.
+A delayed-render fixture with 120 products, the same Chromium 159 browser, three fresh sessions per workflow in each of two hosted runs, and an independent exact-click audit. No model inference, accounts or screenshots. All 36 attempts passed.
 
-| Workflow | Verified | Command / MCP calls | Target response lines | Median tool time |
+| Workflow | Verified across both runs | Calls | Target response lines | Tag-run median time |
 | --- | ---: | ---: | ---: | ---: |
-| OpenWebHands focused | 3/3 | 2 | 7 | 3.735 s |
-| OpenWebHands full snapshot | 3/3 | 6 | 485 | 4.387 s |
-| Playwright MCP native find | 3/3 | 4 | 16 | 3.451 s |
-| Playwright MCP full snapshot | 3/3 | 4 | 490 | 3.957 s |
+| OpenWebHands focused | 6/6 | 2 | 7 | 2.756 s |
+| Vercel agent-browser native batch | 6/6 | 2 | 729 | 1.980 s |
+| Playwright MCP native find | 6/6 | 4 | 16 | 3.207 s |
+| OpenWebHands full snapshot | 6/6 | 6 | 485 | 2.521 s |
+| Vercel agent-browser full snapshot | 6/6 | 6 | 724 | 2.026 s |
+| Playwright MCP full snapshot | 6/6 | 4 | 491 | 3.216 s |
 
-Playwright's find workflow was slightly faster here; OpenWebHands returned
-fewer context lines and combined the action and condition receipt. Tool times
-exclude setup for the persistent MCP server (its setup is recorded separately).
-Vercel agent-browser 0.45.1 was blocked by this host's private Unix-socket
-policy, not by the task. Its earlier 72-check hosted fixture run passed on both
-CLIs; the focused comparison also offers Vercel's native batch workflow.
+Vercel batch was faster and tied OpenWebHands focused at two calls. OpenWebHands focused returned the smallest target observation (216 bytes, versus Vercel batch's 24,808 and Playwright find's 531). Both CLI engines also passed all 72 command checks in both hosted runs. Task times exclude MCP server setup, which is recorded separately. These are fixture measurements, not a claim of universal speed or accuracy.
+
+[Hosted release benchmark (raw evidence)](https://github.com/AMRITO-KUNDU/openwebhands/actions/runs/53135566909) · [Independent main run](https://github.com/AMRITO-KUNDU/openwebhands/actions/runs/53135400014).
 
 **[Run the benchmark yourself, see exact side-by-side output and limitations →](benchmarks/ab-runtime/FOCUSED.md)**
 

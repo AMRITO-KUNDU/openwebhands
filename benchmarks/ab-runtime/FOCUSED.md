@@ -52,7 +52,41 @@ snapshot or native `browser_find`, click), counting any necessary fallback.
 A fresh temporary home/profile/session is used for each run, and mode order is
 rotated. No screenshots, model, DOM evaluation or private web pages are used.
 
-## Measured result: January 1, 2027
+## Release-day hosted confirmation (January 1, 2027)
+
+The original cloud Unix-socket blocker is resolved: both standard Linux GitHub Actions runs used installed Google Chrome 159.0.8154.112 at release commit [`8baa0bf`](https://github.com/AMRITO-KUNDU/openwebhands/commit/8baa0bf5cb99ef9cebb569620f23acc7205a738a). Each workflow ran three fresh sessions per mode: **36/36 successful attempts across two runs**. These are separate run medians, not pooled statistics.
+
+| Workflow | Verified across both runs | Calls | Target lines | Target UTF-8 bytes | Main run median | Tag run median |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| OpenWebHands focused | 6/6 | 2 | 7 | 216 | 3.000 s | 2.756 s |
+| OpenWebHands full | 6/6 | 6 | 485 | 17,080 | 2.778 s | 2.521 s |
+| Vercel agent-browser native batch | 6/6 | 2 | 729 | 24,808 | 2.193 s | 1.980 s |
+| Vercel agent-browser full | 6/6 | 6 | 724 | 24,719 | 2.188 s | 2.026 s |
+| Playwright MCP native find | 6/6 | 4 | 16 | 531 | 3.408 s | 3.207 s |
+| Playwright MCP full | 6/6 | 4 | 491 | 20,838 | 3.419 s | 3.216 s |
+
+Vercel's native batch matches OpenWebHands focused at two calls and was faster in both hosted runs. OpenWebHands focused returned the smallest target observation: 216 bytes versus 24,808 for Vercel batch and 531 for Playwright find, without losing the independently audited correct click. Playwright MCP setup is excluded from task times and separately recorded. Neither lines nor bytes are model tokens.
+
+The 72-check CLI command fixture passed **72/72 for both** OpenWebHands and Vercel in each run. In the tag run, median cold open was OpenWebHands 376.106 ms vs Vercel 473.584 ms; warm snapshot 18.288 vs 30.763 ms; warm eval 6.565 vs 12.471 ms. These are fixture timings, not universal speeds.
+
+Sources: [Main run and artifacts](https://github.com/AMRITO-KUNDU/openwebhands/actions/runs/53135400014), [tag run and artifacts](https://github.com/AMRITO-KUNDU/openwebhands/actions/runs/53135566909), [machine-readable logged summaries](focused-hosted-release-measurements.json). Artifacts contain raw calls and outputs, subject to GitHub's retention window.
+
+### Live-site snapshot transport comparison (separate)
+
+A single fresh-session full snapshot capture per tool and site, [run 53135567012](https://github.com/AMRITO-KUNDU/openwebhands/actions/runs/53135567012). cl100k_base token counts from the workflow; these are not task success or accuracy scores. The content can differ between live sessions, especially for shopping and social sites.
+
+| Site | OpenWebHands tokens | Vercel tokens | OWH snapshot ms | Vercel snapshot ms |
+| --- | ---: | ---: | ---: | ---: |
+| github | 9,769 | 13,290 | 168.709 | 148.686 |
+| wikipedia | 23,437 | 36,714 | 353.214 | 239.601 |
+| hacker-news | 5,976 | 7,694 | 64.955 | 47.519 |
+| amazon | 2,852 | 5,395 | 120.861 | 49.496 |
+| reddit | 86 | 111 | 17.867 | 8.467 |
+| youtube | 222 | 350 | 62.315 | 19.102 |
+
+OpenWebHands emitted fewer full-snapshot tokens on all six captures; Vercel returned the full snapshot faster on all six. Do not infer equivalent page content or superiority from token counts alone.
+
+## Preliminary restricted-host result: January 1, 2027
 
 Tested OpenWebHands **0.43.0**, implementation commit
 [`0c91d0b`](https://github.com/AMRITO-KUNDU/openwebhands/commit/0c91d0be63f87e9654e9c66a4748e2eaea40245a).
