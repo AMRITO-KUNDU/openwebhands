@@ -27,7 +27,8 @@ const MaxRunValueBytes = 10 << 20
 
 // RunCodeOptions configures one code-mode run.
 type RunCodeOptions struct {
-	// Timeout bounds the whole call, in milliseconds. Default 20,000, as theirs is.
+	// TimeoutMS bounds each script execution in milliseconds (default 20,000).
+	// The caller context bounds the whole operation, including browser startup.
 	TimeoutMS int
 }
 
@@ -55,6 +56,16 @@ type RunCodeResult struct {
 func (p *Page) RunCode(ctx context.Context, script string, options *RunCodeOptions) (*RunCodeResult, error) {
 	if strings.TrimSpace(script) == "" {
 		return nil, fmt.Errorf("run code: the script is empty")
+	}
+	// The script's execution budget must not be spent creating the browser.
+	// Native launch and page attachment can be slow on a cold machine. Keep
+	// that separate, bounded by the caller's context, without extending the
+	// script-execution timeout or replaying an action whose outcome is unknown.
+	startup, ready := context.WithTimeout(ctx, 45*time.Second)
+	err := p.tab.Ensure(startup)
+	ready()
+	if err != nil {
+		return nil, fmt.Errorf("run code: browser/page not ready: %w", err)
 	}
 	// A script may open a page. It cannot survive the navigation, so the first
 	// goto is handed back here: we navigate, then re-run the script with the goto
