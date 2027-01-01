@@ -2,6 +2,7 @@ package openwebhands_test
 
 import (
 	"context"
+	"errors"
 	"github.com/AMRITO-KUNDU/openwebhands/sdk"
 	"net/http"
 	"net/http/httptest"
@@ -245,5 +246,56 @@ func TestSnapshotContextSearch(t *testing.T) {
 	}
 	if strings.Contains(got, "Elsewhere") {
 		t.Fatal(got)
+	}
+}
+
+func TestAwaitSnapshotReturnsMatchedReferenceMap(t *testing.T) {
+	calls := 0
+	got, err := openwebhands.AwaitSnapshot(context.Background(), time.Second, func(context.Context) (*openwebhands.SnapshotResult, error) {
+		calls++
+		if calls == 1 {
+			return &openwebhands.SnapshotResult{FormattedTree: "loading"}, nil
+		}
+		return &openwebhands.SnapshotResult{FormattedTree: "ready", XPathMap: map[string]string{"0-7": "bound-target"}}, nil
+	}, func(s *openwebhands.SnapshotResult) bool { return s.FormattedTree == "ready" })
+	if err != nil || calls != 2 || got.XPathMap["0-7"] != "bound-target" {
+		t.Fatalf("calls=%d result=%v error=%v", calls, got, err)
+	}
+}
+
+func TestAwaitSnapshotMissingCondition(t *testing.T) {
+	_, err := openwebhands.AwaitSnapshot(context.Background(), 25*time.Millisecond, func(context.Context) (*openwebhands.SnapshotResult, error) {
+		return &openwebhands.SnapshotResult{FormattedTree: "loading"}, nil
+	}, func(*openwebhands.SnapshotResult) bool { return false })
+	if !errors.Is(err, openwebhands.ErrNoMatch) {
+		t.Fatalf("unexpected error: %v", err)
+	}
+}
+
+func TestContextDoesNotMixProductControls(t *testing.T) {
+	tree := strings.Join([]string{
+		"- page",
+		"  - list",
+		"    - listitem",
+		"      - link \"Other product\" [ref=e1]",
+		"      - button \"Add previous product\" [ref=e2]",
+		"    - listitem",
+		"      - link \"Target dongle\" [ref=e3]",
+		"      - text \"4.3 stars\"",
+		"      - text \"1799 rupees\"",
+		"      - button \"Add Target dongle\" [ref=e4]",
+		"    - listitem",
+		"      - button \"Add next product\" [ref=e5]",
+	}, "\n")
+	got := openwebhands.FormatSnapshotTree(tree, openwebhands.SnapshotFormatOptions{MaxDepth: -1, Filter: "Target dongle", Context: 6})
+	for _, wanted := range []string{"ref=e3", "ref=e4", "4.3 stars", "1799 rupees"} {
+		if !strings.Contains(got, wanted) {
+			t.Fatalf("missing %s: %s", wanted, got)
+		}
+	}
+	for _, wrong := range []string{"ref=e1", "ref=e2", "ref=e5"} {
+		if strings.Contains(got, wrong) {
+			t.Fatalf("unrelated %s: %s", wrong, got)
+		}
 	}
 }

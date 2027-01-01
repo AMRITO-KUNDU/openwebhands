@@ -403,18 +403,13 @@ func (s *Server) handleSnapshot(w http.ResponseWriter, r *http.Request) {
 		full := isTrue(query.Get("full"))
 		options.Full = &full
 	}
-	tree, err := current.snapshotScope(ctx, page, options, query.Get("selector"))
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-
-	formatted := tree.FormattedTree
-	// The private CLI daemon renders directly from typed nodes. Public HTTP/MCP
-	// keep their existing wire formats and share the same perception provider.
+	// The private CLI daemon renders typed nodes; public HTTP uses its own text form.
 	nativeCLI := s.opts.CLIExtras && (query.Get("format") == "" || query.Get("format") == "agent")
-	if nativeCLI {
-		formatted = tree.AgentCLI()
+	render := func(tree *openwebhands.SnapshotResult) string {
+		if nativeCLI {
+			return tree.AgentCLI()
+		}
+		return tree.FormattedTree
 	}
 	format := openwebhands.SnapshotFormatOptions{MaxDepth: -1, Compact: isTrue(query.Get("compact")), Filter: query.Get("filter")}
 	if raw := query.Get("context"); raw != "" {
@@ -430,6 +425,25 @@ func (s *Server) handleSnapshot(w http.ResponseWriter, r *http.Request) {
 			format.MaxDepth = depth
 		}
 	}
+	waitMS := 0
+	if raw := query.Get("wait_ms"); raw != "" {
+		n, e := strconv.Atoi(raw)
+		if e != nil || n < 0 || n > 30000 || format.Filter == "" {
+			writeError(w, fmt.Errorf("%w: wait_ms requires a filter and an integer between 0 and 30000", errBadRequest))
+			return
+		}
+		waitMS = n
+	}
+	tree, err := page.AwaitAgentSnapshot(ctx, time.Duration(waitMS)*time.Millisecond, func(c context.Context) (*openwebhands.SnapshotResult, error) {
+		return current.snapshotScope(c, page, options, query.Get("selector"))
+	}, func(tree *openwebhands.SnapshotResult) bool {
+		return openwebhands.FormatSnapshotTree(render(tree), format) != ""
+	})
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	formatted := render(tree)
 	if format.MaxDepth >= 0 || format.Filter != "" || format.Compact {
 		formatted = openwebhands.FormatSnapshotTree(formatted, format)
 	}

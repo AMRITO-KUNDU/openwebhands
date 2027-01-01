@@ -138,7 +138,9 @@ func cliErrorCode(err error) string {
 		return "not_interactable"
 	case strings.Contains(msg, "not visible") || strings.Contains(msg, "hidden"):
 		return "not_visible"
-	case strings.Contains(msg, "no element") || strings.Contains(msg, "not found"):
+	case strings.Contains(msg, "navigation error"):
+		return "navigation_error"
+	case strings.Contains(msg, "no matching element") || strings.Contains(msg, "no element") || strings.Contains(msg, "not found"):
 		return "not_found"
 	case strings.Contains(msg, "timed out") || strings.Contains(msg, "timeout") || strings.Contains(msg, "deadline"):
 		return "timeout"
@@ -473,12 +475,13 @@ func runAgentCLI(args []string) error {
 		sf.StringVar(scope, "selector", "", "selector")
 		filter := sf.String("filter", "", "text filter")
 		contextLines := sf.Int("context", 0, "nearby lines per filter match (0-12)")
+		waitMS := sf.Int("wait-ms", 0, "wait for the filter to match (0-30000)")
 		delta := sf.Bool("delta", false, "structural delta")
 		if err := sf.Parse(rest); err != nil {
 			return err
 		}
-		if sf.NArg() != 0 || *contextLines < 0 || *contextLines > 12 || (*contextLines > 0 && *filter == "") {
-			return fmt.Errorf("usage: snapshot [-i] [-c] [-d N] [-s CSS] [--filter TEXT --context 0..12] [--delta] [--full]")
+		if sf.NArg() != 0 || *contextLines < 0 || *contextLines > 12 || (*contextLines > 0 && *filter == "") || *waitMS < 0 || *waitMS > 30000 || (*waitMS > 0 && *filter == "") {
+			return fmt.Errorf("usage: snapshot [-i] [-c] [-d N] [-s CSS] [--filter TEXT --context 0..12 --wait-ms 0..30000] [--delta] [--full]")
 		}
 		q := url.Values{}
 		if *interactive {
@@ -500,6 +503,9 @@ func runAgentCLI(args []string) error {
 			q.Set("filter", *filter)
 			if *contextLines > 0 {
 				q.Set("context", strconv.Itoa(*contextLines))
+			}
+			if *waitMS > 0 {
+				q.Set("wait_ms", strconv.Itoa(*waitMS))
 			}
 		}
 		if *delta {

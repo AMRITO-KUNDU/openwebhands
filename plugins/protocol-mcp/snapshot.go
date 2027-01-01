@@ -73,6 +73,7 @@ func snapshotTool() *mcpsdk.Tool {
 			"full":           prop("boolean", "Keep all passive text, as well as all actionable controls."),
 			"filter":         prop("string", "Keep lines matching a substring, or a /regexp/, and their ancestor path."),
 			"context":        prop("integer", "With filter, retain this many nearby lines per match (0-12) for prices, ratings and related controls."),
+			"waitMs":         prop("integer", "With filter, wait for matching content for up to this many milliseconds (0-30000). No action replay."),
 			"maxDepth":       prop("integer", "Keep lines at this depth or shallower."),
 			"compact":        prop("boolean", "Drop the lines that carry nothing an action can use."),
 			"includeIframes": prop("boolean", "Accepted for compatibility; frame controls are already nested under their iframe line."),
@@ -128,17 +129,6 @@ func (s *Server) handleSnapshot(ctx context.Context, req *mcpsdk.CallToolRequest
 	if v, ok := m["full"].(bool); ok && v {
 		options.Full = &v
 	}
-	tree, err := page.AgentSnapshot(ctx, options)
-	if err != nil {
-		return nil, err
-	}
-	url, err := page.URL(ctx)
-	if err != nil {
-		return nil, err
-	}
-	s.snapshots.put(page.PageID(), hydration{url: url, xpathByID: tree.XPathMap})
-
-	formatted := tree.FormattedTree
 	format := openwebhands.SnapshotFormatOptions{MaxDepth: -1, Compact: boolean(m, "compact", false), Filter: str(m, "filter")}
 	if n, ok := m["context"].(float64); ok {
 		if n < 0 || n > 12 || n != float64(int(n)) || format.Filter == "" {
@@ -149,6 +139,27 @@ func (s *Server) handleSnapshot(ctx context.Context, req *mcpsdk.CallToolRequest
 	if depth, ok := m["maxDepth"].(float64); ok {
 		format.MaxDepth = int(depth)
 	}
+	waitMS := 0
+	if n, ok := m["waitMs"].(float64); ok {
+		if n < 0 || n > 30000 || n != float64(int(n)) || format.Filter == "" {
+			return nil, fmt.Errorf("waitMs requires a filter and an integer between 0 and 30000")
+		}
+		waitMS = int(n)
+	}
+	tree, err := page.AwaitAgentSnapshot(ctx, time.Duration(waitMS)*time.Millisecond, func(c context.Context) (*openwebhands.SnapshotResult, error) {
+		return page.AgentSnapshot(c, options)
+	}, func(tree *openwebhands.SnapshotResult) bool {
+		return openwebhands.FormatSnapshotTree(tree.FormattedTree, format) != ""
+	})
+	if err != nil {
+		return nil, err
+	}
+	url, err := page.URL(ctx)
+	if err != nil {
+		return nil, err
+	}
+	s.snapshots.put(page.PageID(), hydration{url: url, xpathByID: tree.XPathMap})
+	formatted := tree.FormattedTree
 	if format.MaxDepth >= 0 || format.Filter != "" || format.Compact {
 		formatted = openwebhands.FormatSnapshotTree(formatted, format)
 	}

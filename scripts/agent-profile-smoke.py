@@ -15,6 +15,7 @@ HTML = """<!doctype html><title>Agent profile fixture</title><main>
 <label>Search <input type="text" value="old"></label>
 <article><h2>Alpha</h2><button onclick="document.querySelector('#cart').textContent='Alpha added'">Add</button></article>
 <article><h2>Beta</h2><button onclick="window.hits=(window.hits||0)+1;document.querySelector('#cart').textContent='Beta added '+hits">Add</button></article>
+<button onclick="setTimeout(()=>document.querySelector('#delayed').textContent='Search results ready',900)">Load results</button><output id="delayed"></output>
 <output id="cart">Cart empty</output><p hidden>Invisible proof marker</p>
 </main>"""
 
@@ -63,6 +64,12 @@ def main():
             assert cli("get","value","@"+field.group(1))["value"]==""
             filtered=cli("snapshot","--filter","Beta","--context","2")["snapshot"]
             assert "Beta" in filtered and "ref=" in filtered,filtered
+            ready=cli("snapshot","--filter","Load results")["snapshot"]
+            load=re.search(r'button "Load results" \[ref=(e\d+)\]',ready)
+            assert load,ready
+            cli("click","@"+load.group(1))
+            delayed=cli("snapshot","--filter","Search results ready","--context","2","--wait-ms","3000")["snapshot"]
+            assert "Search results ready" in delayed,delayed
             print("PASS: agent CLI automatically observed; explicit verification did not replay mistaken click.")
         finally:
             cli("close")
@@ -92,6 +99,12 @@ def main():
             assert len(result)==3 and '"matched":true' in result[1]["text"] and "Beta added 1" in result[2]["text"],result
             read=call(op="verify",expect={"text":"Beta added 1"})
             assert json.loads(read[0]["text"])["matched"] is True,read
+            ready=client.call_raw("snapshot",{"filter":"Load results"})
+            loader=re.search(r'\[([0-9]+-[0-9]+)\] button: Load results',ready["result"]["content"][0]["text"])
+            assert loader,ready
+            call(op="click",id=loader.group(1))
+            delayed=client.call_raw("snapshot",{"filter":"Search results ready","context":2,"waitMs":3000})
+            assert "Search results ready" in delayed["result"]["content"][0]["text"],delayed
             print("PASS: MCP agent profile uses two calls, verified condition receipt, still three tools.")
         finally:
             client.close()

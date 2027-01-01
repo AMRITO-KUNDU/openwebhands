@@ -113,6 +113,57 @@ func (p *Page) AgentSnapshotScoped(ctx context.Context, options *PageSnapshotOpt
 	return &SnapshotResult{FormattedTree: tree, XPathMap: refs, AgentNodes: snap.Tree, AgentTruncated: snap.Truncated}, nil
 }
 
+// AwaitAgentSnapshot stops immediately on a browser navigation error instead of
+// waiting for content that the error document cannot contain.
+func (p *Page) AwaitAgentSnapshot(ctx context.Context, timeout time.Duration, capture func(context.Context) (*SnapshotResult, error), matches func(*SnapshotResult) bool) (*SnapshotResult, error) {
+	if timeout <= 0 {
+		return capture(ctx)
+	}
+	return AwaitSnapshot(ctx, timeout, func(c context.Context) (*SnapshotResult, error) {
+		if u, err := p.URL(c); err == nil && strings.HasPrefix(u, "chrome-error:") {
+			return nil, fmt.Errorf("navigation error: browser could not load the page; inspect the full snapshot")
+		}
+		return capture(c)
+	}, matches)
+}
+
+// AwaitSnapshot polls only observations, never replays a browser action.
+// The returned snapshot is the one that matched, preserving its reference map.
+func AwaitSnapshot(ctx context.Context, timeout time.Duration, capture func(context.Context) (*SnapshotResult, error), matches func(*SnapshotResult) bool) (*SnapshotResult, error) {
+	if timeout <= 0 {
+		return capture(ctx)
+	}
+	bounded, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	interval := 300 * time.Millisecond
+	for {
+		result, err := capture(bounded)
+		if err == nil && result != nil && matches(result) {
+			return result, nil
+		}
+		if err != nil && bounded.Err() == nil && !strings.Contains(err.Error(), "document changed during snapshot") {
+			return nil, err
+		}
+		if bounded.Err() != nil {
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
+			return nil, fmt.Errorf("%w: snapshot filter not observed within %s", ErrNoMatch, timeout)
+		}
+		timer := time.NewTimer(interval)
+		interval = min(interval*2, 750*time.Millisecond)
+		select {
+		case <-bounded.Done():
+			timer.Stop()
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
+			return nil, fmt.Errorf("%w: snapshot filter not observed within %s", ErrNoMatch, timeout)
+		case <-timer.C:
+		}
+	}
+}
+
 // formatTree renders nodes as their lines, two spaces per level, and returns the
 // id → locator map beside it.
 func formatTree(nodes []contracts.TreeNode) (string, map[string]string) {
@@ -296,14 +347,42 @@ func parseRegex(pattern string) *regexp.Regexp {
 	return re
 }
 
+var snapshotItemRole = regexp.MustCompile(`^\s*(?:-\s+|\[\d+-\d+\]\s+)?(?:article|listitem|row)(?:\s|:|$)`)
+
 func keepMatchContext(lines []string, match func(string) bool, radius int) []string {
-	// Expand matches first, then let the same ancestor walker preserve paths.
+	// Clip neighboring context to the nearest explicit product/list/table item.
+	// An adjacent card's Add button must never be presented as the match's.
+	group := make([]int, len(lines))
+	end := make([]int, len(lines))
+	stack := make([]int, 0, 16)
+	for i, line := range lines {
+		depth := lineDepth(line)
+		for len(stack) > 0 && lineDepth(lines[stack[len(stack)-1]]) >= depth {
+			end[stack[len(stack)-1]] = i
+			stack = stack[:len(stack)-1]
+		}
+		if snapshotItemRole.MatchString(line) {
+			stack = append(stack, i)
+		}
+		group[i] = -1
+		if len(stack) > 0 {
+			group[i] = stack[len(stack)-1]
+		}
+	}
+	for _, i := range stack {
+		end[i] = len(lines)
+	}
 	selected := make([]bool, len(lines))
 	for i, line := range lines {
-		if match(line) {
-			for j := max(0, i-radius); j < min(len(lines), i+radius+1); j++ {
-				selected[j] = true
-			}
+		if !match(line) {
+			continue
+		}
+		left, right := max(0, i-radius), min(len(lines), i+radius+1)
+		if g := group[i]; g >= 0 {
+			left, right = max(left, g), min(right, end[g])
+		}
+		for j := left; j < right; j++ {
+			selected[j] = true
 		}
 	}
 	i := 0
