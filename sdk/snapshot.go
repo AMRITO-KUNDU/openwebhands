@@ -58,10 +58,24 @@ type SnapshotFormatOptions struct {
 	MaxDepth int
 	// Filter keeps lines matching a substring, or a /regexp/.
 	Filter string
-	// Context retains up to 12 neighboring lines per match and their ancestors.
+	// Context retains the complete matched semantic item or form, or up to 12 nearby lines when no such boundary exists.
 	Context int
 	// Compact drops the lines that carry nothing an agent can use.
 	Compact bool
+}
+
+// CaptureOptions keeps filtering from losing a late match or its facts to the
+// compact page-wide passive-text budget before the filter can see them.
+func (o SnapshotFormatOptions) CaptureOptions(options *PageSnapshotOptions) *PageSnapshotOptions {
+	var out PageSnapshotOptions
+	if options != nil {
+		out = *options
+	}
+	if o.Filter != "" {
+		full := true
+		out.Full = &full
+	}
+	return &out
 }
 
 // Snapshot renders the page as Client's snapshot text.
@@ -347,13 +361,14 @@ func parseRegex(pattern string) *regexp.Regexp {
 	return re
 }
 
-var snapshotItemRole = regexp.MustCompile(`^\s*(?:-\s+|\[\d+-\d+\]\s+)?(?:article|listitem|row)(?:\s|:|$)`)
+var snapshotSemanticRole = regexp.MustCompile(`^\s*(?:-\s+|\[\d+-\d+\]\s+)?(article|listitem|row|form|search|dialog|alertdialog|group|radiogroup|alert|status)(?:\s|:|$)`)
 
 func keepMatchContext(lines []string, match func(string) bool, radius int) []string {
-	// Clip neighboring context to the nearest explicit product/list/table item.
-	// An adjacent card's Add button must never be presented as the match's.
+	// Preserve complete semantic units, not an arbitrary number of lines.
+	// A nested purchase form belongs to its card, while a dialog is its own surface.
 	group := make([]int, len(lines))
 	end := make([]int, len(lines))
+	roles := make([]string, len(lines))
 	stack := make([]int, 0, 16)
 	for i, line := range lines {
 		depth := lineDepth(line)
@@ -361,28 +376,57 @@ func keepMatchContext(lines []string, match func(string) bool, radius int) []str
 			end[stack[len(stack)-1]] = i
 			stack = stack[:len(stack)-1]
 		}
-		if snapshotItemRole.MatchString(line) {
+		if m := snapshotSemanticRole.FindStringSubmatch(line); len(m) > 0 {
+			roles[i] = m[1]
 			stack = append(stack, i)
 		}
 		group[i] = -1
-		if len(stack) > 0 {
-			group[i] = stack[len(stack)-1]
+		for j := len(stack) - 1; j >= 0; j-- {
+			n := stack[j]
+			switch roles[n] {
+			case "alertdialog", "dialog":
+				group[i] = n
+				j = -1
+			case "article", "listitem", "row":
+				group[i] = n
+				j = -1
+			case "form", "search", "group", "radiogroup":
+				if group[i] < 0 {
+					group[i] = n
+				}
+			}
 		}
 	}
 	for _, i := range stack {
 		end[i] = len(lines)
 	}
 	selected := make([]bool, len(lines))
+	matched := false
 	for i, line := range lines {
 		if !match(line) {
 			continue
 		}
+		matched = true
 		left, right := max(0, i-radius), min(len(lines), i+radius+1)
 		if g := group[i]; g >= 0 {
-			left, right = max(left, g), min(right, end[g])
+			left, right = g, end[g]
 		}
 		for j := left; j < right; j++ {
 			selected[j] = true
+		}
+	}
+	// A global alert, status or visible dialog can change the next safe action.
+	// Don't count it as a filter match or mix notices from unrelated product cards.
+	if matched {
+		for i, role := range roles {
+			if role == "dialog" || role == "alertdialog" || ((role == "status" || role == "alert") && group[i] < 0 && hasStatusEvidence(lines[i], end[i]-i)) {
+				for j := i; j < end[i]; j++ {
+					selected[j] = true
+				}
+			}
+			if strings.HasPrefix(strings.TrimSpace(lines[i]), "notice:") {
+				selected[i] = true
+			}
 		}
 	}
 	i := 0
@@ -391,6 +435,15 @@ func keepMatchContext(lines []string, match func(string) bool, radius int) []str
 		i++
 		return keep
 	})
+}
+
+// Empty live regions are common placeholders, not useful evidence.
+func hasStatusEvidence(line string, size int) bool {
+	if size > 1 {
+		return true
+	}
+	m := snapshotSemanticRole.FindStringSubmatchIndex(line)
+	return len(m) >= 4 && strings.TrimSpace(strings.TrimLeft(line[m[3]:], " :")) != ""
 }
 
 // keepLinesWithAncestors keeps the matching lines and the lines above them that

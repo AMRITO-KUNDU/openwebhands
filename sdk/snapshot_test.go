@@ -299,3 +299,44 @@ func TestContextDoesNotMixProductControls(t *testing.T) {
 		}
 	}
 }
+
+func TestFocusedNavigationRetainsDistantFactsAndControls(t *testing.T) {
+	tree := "- page\n  - status\n    - text \"Inventory updated\"\n  - list\n    - listitem\n      - button \"Previous product\" [ref=e1]\n    - listitem\n      - heading \"Target dongle\"\n"
+	for i := 0; i < 20; i++ {
+		tree += "      - text \"Feature details\"\n"
+	}
+	tree += "      - text \"Price 1799 rupees\"\n      - text \"In stock\"\n      - form\n        - combobox \"Colour\" [ref=e2]\n        - button \"Inspect item\" [ref=e3]\n    - listitem\n      - button \"Next product\" [ref=e4]\n  - dialog \"Delivery notice\"\n    - button \"Dismiss\" [ref=e5]"
+	opts := openwebhands.SnapshotFormatOptions{MaxDepth: -1, Filter: "Target dongle", Context: 2}
+	got := openwebhands.FormatSnapshotTree(tree, opts)
+	for _, wanted := range []string{"Price 1799", "In stock", "ref=e2", "ref=e3", "Inventory updated", "ref=e5"} {
+		if !strings.Contains(got, wanted) {
+			t.Fatalf("missing %s: %s", wanted, got)
+		}
+	}
+	for _, wrong := range []string{"ref=e1", "ref=e4"} {
+		if strings.Contains(got, wrong) {
+			t.Fatalf("unrelated %s: %s", wrong, got)
+		}
+	}
+	opts.Filter = "Nonexistent"
+	if got := openwebhands.FormatSnapshotTree(tree, opts); got != "" {
+		t.Fatal("unmatched filter returned context:", got)
+	}
+}
+
+func TestFocusedCaptureDoesNotLoseLatePassiveMatches(t *testing.T) {
+	original := &openwebhands.PageSnapshotOptions{}
+	opts := openwebhands.SnapshotFormatOptions{Filter: "Late price"}
+	got := opts.CaptureOptions(original)
+	if got.Full == nil || !*got.Full || original.Full != nil {
+		t.Fatal("filter did not preserve full source without mutating options")
+	}
+}
+
+func TestFocusedNavigationSkipsEmptyStatus(t *testing.T) {
+	tree := "- page\n  - status\n  - list\n    - listitem\n      - heading \"Item\"\n      - button \"Inspect\" [ref=e7]"
+	got := openwebhands.FormatSnapshotTree(tree, openwebhands.SnapshotFormatOptions{MaxDepth: -1, Filter: "Item", Context: 2})
+	if strings.Contains(got, "- status") || !strings.Contains(got, "ref=e7") {
+		t.Fatal(got)
+	}
+}

@@ -503,7 +503,7 @@ func runAgentCLI(args []string) error {
 		scope := sf.String("s", "", "selector")
 		sf.StringVar(scope, "selector", "", "selector")
 		filter := sf.String("filter", "", "text filter")
-		contextLines := sf.Int("context", 0, "nearby lines per filter match (0-12)")
+		contextLines := sf.Int("context", 0, "semantic context; nearby lines if no item/form boundary (0-12)")
 		waitMS := sf.Int("wait-ms", 0, "wait for the filter to match (0-30000)")
 		delta := sf.Bool("delta", false, "structural delta")
 		if err := sf.Parse(rest); err != nil {

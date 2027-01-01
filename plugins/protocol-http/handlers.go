@@ -435,7 +435,7 @@ func (s *Server) handleSnapshot(w http.ResponseWriter, r *http.Request) {
 		waitMS = n
 	}
 	tree, err := page.AwaitAgentSnapshot(ctx, time.Duration(waitMS)*time.Millisecond, func(c context.Context) (*openwebhands.SnapshotResult, error) {
-		return current.snapshotScope(c, page, options, query.Get("selector"))
+		return current.snapshotScope(c, page, format.CaptureOptions(options), query.Get("selector"))
 	}, func(tree *openwebhands.SnapshotResult) bool {
 		return openwebhands.FormatSnapshotTree(render(tree), format) != ""
 	})

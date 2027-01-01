@@ -72,7 +72,7 @@ func snapshotTool() *mcpsdk.Tool {
 			"format":         prop("string", "tree (default, one line per node), cli (the same drawn with box characters), or markdown (the page as a document, ids kept)."),
 			"full":           prop("boolean", "Keep all passive text, as well as all actionable controls."),
 			"filter":         prop("string", "Keep lines matching a substring, or a /regexp/, and their ancestor path."),
-			"context":        prop("integer", "With filter, retain this many nearby lines per match (0-12) for prices, ratings and related controls."),
+			"context":        prop("integer", "With filter, positive context retains complete matched semantic items/forms; otherwise keep nearby lines (0-12)."),
 			"waitMs":         prop("integer", "With filter, wait for matching content for up to this many milliseconds (0-30000). No action replay."),
 			"maxDepth":       prop("integer", "Keep lines at this depth or shallower."),
 			"compact":        prop("boolean", "Drop the lines that carry nothing an action can use."),
@@ -86,7 +86,7 @@ func runTool() *mcpsdk.Tool {
 		map[string]any{
 			"observe":         prop("boolean", "Return a fresh hydrated tree or structural diff after an action. Defaults to true in agent mode."),
 			"observe_filter":  prop("string", "After the action, wait for matching snapshot content, with nearby context. Never replays the action."),
-			"observe_context": prop("integer", "Neighboring lines per observation filter match, 0-12 (default 4)."),
+			"observe_context": prop("integer", "Positive context preserves complete matching items/forms, otherwise nearby lines, 0-12 (default 4)."),
 			"observe_wait_ms": prop("integer", "Observation filter wait in milliseconds, 0-30000 (default 10000)."),
 			"expect": map[string]any{"type": "object", "description": "Optional explicit visible-text or URL-substring condition; checked without replaying input.", "properties": map[string]any{
 				"text":         prop("string", "Expected visible page text."),
@@ -150,7 +150,7 @@ func (s *Server) handleSnapshot(ctx context.Context, req *mcpsdk.CallToolRequest
 		waitMS = int(n)
 	}
 	tree, err := page.AwaitAgentSnapshot(ctx, time.Duration(waitMS)*time.Millisecond, func(c context.Context) (*openwebhands.SnapshotResult, error) {
-		return page.AgentSnapshot(c, options)
+		return page.AgentSnapshot(c, format.CaptureOptions(options))
 	}, func(tree *openwebhands.SnapshotResult) bool {
 		return openwebhands.FormatSnapshotTree(tree.FormattedTree, format) != ""
 	})
@@ -280,7 +280,7 @@ func (s *Server) handleRun(ctx context.Context, req *mcpsdk.CallToolRequest) (*m
 		var e error
 		if focusedFilter != "" {
 			tree, e = page.AwaitAgentSnapshot(obsCtx, time.Duration(focusedWait)*time.Millisecond, func(c context.Context) (*openwebhands.SnapshotResult, error) {
-				return page.AgentSnapshot(c, &openwebhands.PageSnapshotOptions{})
+				return page.AgentSnapshot(c, focusedFormat.CaptureOptions(nil))
 			}, func(t *openwebhands.SnapshotResult) bool {
 				return openwebhands.FormatSnapshotTree(t.FormattedTree, focusedFormat) != ""
 			})

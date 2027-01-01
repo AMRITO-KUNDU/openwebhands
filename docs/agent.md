@@ -21,7 +21,7 @@ On long search and shopping pages, narrow the tree without dropping the context 
 openwebhands agent snapshot --filter "Archer T3U Plus" --context 6 --wait-ms 15000
 ```
 
-The filter keeps matching lines, their ancestors, and the requested number of neighboring lines (up to 12), clipped to the nearest explicit article, list item or table row so adjacent product controls do not get mixed in. References remain bound to live nodes. It does not fetch or guess missing product details. In MCP, call `snapshot` with `{"filter":"Archer T3U Plus","context":6,"waitMs":15000}`. The wait is optional and bounded (up to 30 seconds); absence is an explicit not-found error, not an empty success. A browser navigation error stops the wait immediately. Each observation is read-only. No click, fill or navigation is replayed.
+Positive context keeps the complete matching semantic item, form or dialog, including its facts, field values, choices and actions. For ungrouped content it retains the requested nearby lines (up to 12). Global alerts and page status remain visible without mixing unrelated product controls. Filtering scans the full native tree before selecting context, so the compact page text budget cannot hide a late match. Context zero is an explicitly narrow match-only view. References remain bound to live nodes. It does not fetch or guess missing product details. In MCP, call `snapshot` with `{"filter":"Archer T3U Plus","context":6,"waitMs":15000}`. The wait is optional and bounded (up to 30 seconds); absence is an explicit not-found error, not an empty success. A browser navigation error stops the wait immediately. Each observation is read-only. No click, fill or navigation is replayed.
 
 For a known next observation, combine it with an action:
 
@@ -83,3 +83,29 @@ A real Windows Amazon India search exposed a regression that fixtures had missed
 The condition-based observation was tested on a 120-product delayed-render fixture: one filtered wait returned 7 lines (215 bytes) instead of 486 lines (17,126 bytes), preserving its live product reference and price/rating text. Clicking that reference verified the intended item. A separate deliberately refused local connection returned a navigation-error result in 0.069 s instead of waiting 15 seconds. On a second live Amazon search, the Plus model was absent; the tool correctly returned no match, and filtering a different Archer T3U result retained price, ratings and a clickable link in 17 lines rather than 764. That run's subsequent product navigation reached Chrome's error document, so it was not a task completion. The grouped fixture addresses the adjacent-card context leakage observed there.
 
 The focused post-action mode subsequently reduced the same controlled 120-product fixture to two commands: open with the desired observation filter (2.996 s), then click the returned reference with an explicit visible receipt condition and focused receipt observation (2.262 s). The condition matched. The 5.258 s total excludes session close and is a fixture measurement, not a live-site speed claim.
+
+## Navigation quality regression
+
+Focused output is useful only if an agent can decide and act on it. The
+navigation-context smoke fixture puts a target product after a long page's
+passive text and places price, stock, variant and inspect controls beyond a
+small line radius. It also presents a page-level inventory status and adjacent
+unrelated products. The v0.43.0 implementation retained only the target title
+(1 of 6 required facts/controls, 7 lines) and could not complete the fixture.
+The improved semantic view retained all 6 (38 CLI lines; 39 MCP lines, including
+the observation heading) and verified the intended click through both entry
+points, with no adjacent product controls. This is a deterministic fixture,
+not an absolute website accuracy claim. Reproduce with:
+
+```sh
+go build -o openwebhands ./apps/cli
+python3 scripts/navigation-context-smoke.py ./openwebhands
+```
+
+The goal is information retention, semantic grouping, correct live references
+and verified task completion. Output length is reported as a cost, not a score.
+
+The existing 120-product focused benchmark also passed all three focused and
+all three full-tree repetitions with the semantic selector. The focused workflow
+still required two commands. Empty status placeholders are omitted; meaningful
+status messages and complete product details are retained.
