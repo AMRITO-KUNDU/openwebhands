@@ -21,7 +21,7 @@ jobs:
           go-version: '1.25.5'
           cache: false
       - name: Install official pinned CLI
-        run: npm install --prefix "$RUNNER_TEMP/ab" --save-exact --no-audit --no-fund agent-browser@0.45.1 js-tiktoken@1.0.21
+        run: npm install --prefix "$RUNNER_TEMP/ab" --save-exact --no-audit --no-fund agent-browser@0.45.1 @playwright/mcp@0.0.88 js-tiktoken@1.0.21
       - name: Build OpenWebHands
         run: CGO_ENABLED=0 go build -trimpath -ldflags '-s -w' -o "$RUNNER_TEMP/openwebhands" ./apps/cli
       - name: Enable normal Chromium sandbox
@@ -36,6 +36,11 @@ jobs:
           "$chrome" --version
           git rev-parse HEAD
           python3 benchmarks/ab-runtime/run.py --ab "$RUNNER_TEMP/ab/node_modules/.bin/agent-browser" --owh "$RUNNER_TEMP/openwebhands" --chrome "$chrome" --out "$RUNNER_TEMP/evidence"
+      - name: Compare focused shopping workflows
+        run: |
+          set -eu
+          chrome="$(command -v google-chrome || command -v chromium || command -v google-chrome-stable)"
+          python3 benchmarks/ab-runtime/focused.py --ab "$RUNNER_TEMP/ab/node_modules/.bin/agent-browser" --owh "$RUNNER_TEMP/openwebhands" --playwright-mcp "$RUNNER_TEMP/ab/node_modules/@playwright/mcp/cli.js" --chrome "$chrome" --repeat 3 --out "$RUNNER_TEMP/focused-evidence"
       - name: Count actual snapshot tokens
         if: always()
         continue-on-error: true
@@ -44,5 +49,7 @@ jobs:
         if: always()
         with:
           name: pinned-agent-browser-runtime-evidence
-          path: ${{ runner.temp }}/evidence
+          path: |
+            ${{ runner.temp }}/evidence
+            ${{ runner.temp }}/focused-evidence
           retention-days: 7

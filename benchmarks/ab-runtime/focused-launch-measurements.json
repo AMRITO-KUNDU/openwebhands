@@ -1,0 +1,645 @@
+{
+  "date": "2027-01-01",
+  "environment": {
+    "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+    "python": "3.12.16",
+    "chrome_version": "Google Chrome for Testing 159.0.8154.112",
+    "chrome_sha256": "a8b58fe0879807d121e7e969032a896f890492a4a2ca125918cee67bff6665f9",
+    "fixture_sha256": "ffd45cd823e1fd2b9d35b8f0fef09e3d5b015d132e60f7da4de08e29b603daa9",
+    "owh_sha256": "261ebbbe4b07ec061816e48edfccfc662dfd2f9beebc866e6d252c61cee114e3",
+    "switches": [
+      "--disable-dev-shm-usage",
+      "--window-size=1280,800",
+      "--no-sandbox"
+    ],
+    "repeat": 3,
+    "note": "Native commands vs MCP calls; compare only selected workflows, not universal speed.",
+    "owh_version": "openwebhands 0.43.0",
+    "ab_sha256": "02a8212b11c45807eea77cee4dd3cd394f5b7574106d3b7f9d289fc23b934603",
+    "ab_version": "agent-browser 0.45.1",
+    "playwright_mcp_version": "0.0.88",
+    "playwright_mcp_sha256": "70dab09ab9a5bc1943fb78e2655f00af7349f9931073833919f19c5d7d786ad6",
+    "source_commit": "0c91d0be63f87e9654e9c66a4748e2eaea40245a"
+  },
+  "summary": {
+    "owh-full": {
+      "attempts": 3,
+      "passed": 3,
+      "failures": 0,
+      "task_calls_median": 6,
+      "task_tool_ms_median": 4386.514,
+      "task_wall_ms_median": 4430.081,
+      "task_stdout_bytes_median": 37576,
+      "target_observation_lines_median": 485,
+      "target_observation_bytes_median": 17080,
+      "blocked": 0,
+      "setup_tool_ms_median": 0
+    },
+    "owh-focused": {
+      "attempts": 3,
+      "passed": 3,
+      "failures": 0,
+      "task_calls_median": 2,
+      "task_tool_ms_median": 3735.493,
+      "task_wall_ms_median": 3738.882,
+      "task_stdout_bytes_median": 1273,
+      "target_observation_lines_median": 7,
+      "target_observation_bytes_median": 216,
+      "blocked": 0,
+      "setup_tool_ms_median": 0
+    },
+    "ab-full": {
+      "attempts": 3,
+      "passed": 0,
+      "failures": 0,
+      "task_calls_median": null,
+      "task_tool_ms_median": null,
+      "task_wall_ms_median": null,
+      "task_stdout_bytes_median": null,
+      "target_observation_lines_median": null,
+      "target_observation_bytes_median": null,
+      "blocked": 3
+    },
+    "ab-batch": {
+      "attempts": 3,
+      "passed": 0,
+      "failures": 0,
+      "task_calls_median": null,
+      "task_tool_ms_median": null,
+      "task_wall_ms_median": null,
+      "task_stdout_bytes_median": null,
+      "target_observation_lines_median": null,
+      "target_observation_bytes_median": null,
+      "blocked": 3
+    },
+    "playwright-mcp-full": {
+      "attempts": 3,
+      "passed": 3,
+      "failures": 0,
+      "task_calls_median": 4,
+      "task_tool_ms_median": 3957.328,
+      "task_wall_ms_median": 3961.169,
+      "task_stdout_bytes_median": 23337,
+      "target_observation_lines_median": 490,
+      "target_observation_bytes_median": 20806,
+      "blocked": 0,
+      "setup_tool_ms_median": 1074.215
+    },
+    "playwright-mcp-find": {
+      "attempts": 3,
+      "passed": 3,
+      "failures": 0,
+      "task_calls_median": 4,
+      "task_tool_ms_median": 3451.231,
+      "task_wall_ms_median": 3453.482,
+      "task_stdout_bytes_median": 2116,
+      "target_observation_lines_median": 16,
+      "target_observation_bytes_median": 531,
+      "blocked": 0,
+      "setup_tool_ms_median": 942.779
+    }
+  },
+  "trials": [
+    {
+      "mode": "owh-full",
+      "run": "owh-full-1",
+      "task_wall_ms": 7063.185,
+      "target_observation_lines": 485,
+      "target_observation_bytes": 17080,
+      "tool_receipt_verified": true,
+      "events": [
+        {
+          "event": "environment",
+          "width": 1280,
+          "height": 800,
+          "dpr": 1,
+          "ua": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.112 Safari/537.36"
+        },
+        {
+          "event": "click",
+          "name": "Target dongle",
+          "index": 67,
+          "receipt": "Opened Target dongle"
+        }
+      ],
+      "clicks": [
+        {
+          "event": "click",
+          "name": "Target dongle",
+          "index": 67,
+          "receipt": "Opened Target dongle"
+        }
+      ],
+      "success": true,
+      "task_calls": 6,
+      "task_tool_ms": 7025.051,
+      "task_stdout_bytes": 37576,
+      "screenshots": 0,
+      "status": "pass",
+      "setup_tool_ms": 0
+    },
+    {
+      "mode": "owh-focused",
+      "run": "owh-focused-1",
+      "task_wall_ms": 3720.121,
+      "target_observation_lines": 7,
+      "target_observation_bytes": 216,
+      "tool_receipt_verified": true,
+      "events": [
+        {
+          "event": "environment",
+          "width": 1280,
+          "height": 800,
+          "dpr": 1,
+          "ua": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.112 Safari/537.36"
+        },
+        {
+          "event": "click",
+          "name": "Target dongle",
+          "index": 67,
+          "receipt": "Opened Target dongle"
+        }
+      ],
+      "clicks": [
+        {
+          "event": "click",
+          "name": "Target dongle",
+          "index": 67,
+          "receipt": "Opened Target dongle"
+        }
+      ],
+      "success": true,
+      "task_calls": 2,
+      "task_tool_ms": 3714.369,
+      "task_stdout_bytes": 1273,
+      "screenshots": 0,
+      "status": "pass",
+      "setup_tool_ms": 0
+    },
+    {
+      "mode": "ab-full",
+      "run": "ab-full-1",
+      "error": "open: 1: \u2717 Daemon process exited during startup:\nFailed to bind socket: Operation not permitted (os error 1)\n",
+      "events": [],
+      "clicks": [],
+      "success": false,
+      "task_calls": 1,
+      "task_tool_ms": 309.64,
+      "task_stdout_bytes": 0,
+      "screenshots": 0,
+      "status": "blocked",
+      "setup_tool_ms": 0
+    },
+    {
+      "mode": "ab-batch",
+      "run": "ab-batch-1",
+      "error": "open: 1: \u2717 Daemon process exited during startup:\nFailed to bind socket: Operation not permitted (os error 1)\n",
+      "events": [],
+      "clicks": [],
+      "success": false,
+      "task_calls": 1,
+      "task_tool_ms": 306.394,
+      "task_stdout_bytes": 0,
+      "screenshots": 0,
+      "status": "blocked",
+      "setup_tool_ms": 0
+    },
+    {
+      "mode": "playwright-mcp-full",
+      "run": "playwright-mcp-full-1",
+      "task_wall_ms": 5252.881,
+      "target_observation_lines": 490,
+      "target_observation_bytes": 20806,
+      "tool_receipt_verified": true,
+      "events": [
+        {
+          "event": "environment",
+          "width": 1280,
+          "height": 800,
+          "dpr": 1,
+          "ua": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.112 Safari/537.36"
+        },
+        {
+          "event": "click",
+          "name": "Target dongle",
+          "index": 67,
+          "receipt": "Opened Target dongle"
+        }
+      ],
+      "clicks": [
+        {
+          "event": "click",
+          "name": "Target dongle",
+          "index": 67,
+          "receipt": "Opened Target dongle"
+        }
+      ],
+      "success": true,
+      "task_calls": 4,
+      "task_tool_ms": 5235.63,
+      "task_stdout_bytes": 23337,
+      "screenshots": 0,
+      "status": "pass",
+      "setup_tool_ms": 3565.494
+    },
+    {
+      "mode": "playwright-mcp-find",
+      "run": "playwright-mcp-find-1",
+      "task_wall_ms": 5759.877,
+      "target_observation_lines": 16,
+      "target_observation_bytes": 531,
+      "tool_receipt_verified": true,
+      "events": [
+        {
+          "event": "environment",
+          "width": 1280,
+          "height": 800,
+          "dpr": 1,
+          "ua": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.112 Safari/537.36"
+        },
+        {
+          "event": "click",
+          "name": "Target dongle",
+          "index": 67,
+          "receipt": "Opened Target dongle"
+        }
+      ],
+      "clicks": [
+        {
+          "event": "click",
+          "name": "Target dongle",
+          "index": 67,
+          "receipt": "Opened Target dongle"
+        }
+      ],
+      "success": true,
+      "task_calls": 4,
+      "task_tool_ms": 5748.414,
+      "task_stdout_bytes": 2116,
+      "screenshots": 0,
+      "status": "pass",
+      "setup_tool_ms": 2308.077
+    },
+    {
+      "mode": "owh-focused",
+      "run": "owh-focused-2",
+      "task_wall_ms": 3738.882,
+      "target_observation_lines": 7,
+      "target_observation_bytes": 216,
+      "tool_receipt_verified": true,
+      "events": [
+        {
+          "event": "environment",
+          "width": 1280,
+          "height": 800,
+          "dpr": 1,
+          "ua": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.112 Safari/537.36"
+        },
+        {
+          "event": "click",
+          "name": "Target dongle",
+          "index": 67,
+          "receipt": "Opened Target dongle"
+        }
+      ],
+      "clicks": [
+        {
+          "event": "click",
+          "name": "Target dongle",
+          "index": 67,
+          "receipt": "Opened Target dongle"
+        }
+      ],
+      "success": true,
+      "task_calls": 2,
+      "task_tool_ms": 3735.493,
+      "task_stdout_bytes": 1273,
+      "screenshots": 0,
+      "status": "pass",
+      "setup_tool_ms": 0
+    },
+    {
+      "mode": "ab-full",
+      "run": "ab-full-2",
+      "error": "open: 1: \u2717 Daemon process exited during startup:\nFailed to bind socket: Operation not permitted (os error 1)\n",
+      "events": [],
+      "clicks": [],
+      "success": false,
+      "task_calls": 1,
+      "task_tool_ms": 339.651,
+      "task_stdout_bytes": 0,
+      "screenshots": 0,
+      "status": "blocked",
+      "setup_tool_ms": 0
+    },
+    {
+      "mode": "ab-batch",
+      "run": "ab-batch-2",
+      "error": "open: 1: \u2717 Daemon process exited during startup:\nFailed to bind socket: Operation not permitted (os error 1)\n",
+      "events": [],
+      "clicks": [],
+      "success": false,
+      "task_calls": 1,
+      "task_tool_ms": 307.254,
+      "task_stdout_bytes": 0,
+      "screenshots": 0,
+      "status": "blocked",
+      "setup_tool_ms": 0
+    },
+    {
+      "mode": "playwright-mcp-full",
+      "run": "playwright-mcp-full-2",
+      "task_wall_ms": 3435.725,
+      "target_observation_lines": 490,
+      "target_observation_bytes": 20806,
+      "tool_receipt_verified": true,
+      "events": [
+        {
+          "event": "environment",
+          "width": 1280,
+          "height": 800,
+          "dpr": 1,
+          "ua": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.112 Safari/537.36"
+        },
+        {
+          "event": "click",
+          "name": "Target dongle",
+          "index": 67,
+          "receipt": "Opened Target dongle"
+        }
+      ],
+      "clicks": [
+        {
+          "event": "click",
+          "name": "Target dongle",
+          "index": 67,
+          "receipt": "Opened Target dongle"
+        }
+      ],
+      "success": true,
+      "task_calls": 4,
+      "task_tool_ms": 3433.012,
+      "task_stdout_bytes": 23337,
+      "screenshots": 0,
+      "status": "pass",
+      "setup_tool_ms": 818.537
+    },
+    {
+      "mode": "playwright-mcp-find",
+      "run": "playwright-mcp-find-2",
+      "task_wall_ms": 3369.686,
+      "target_observation_lines": 16,
+      "target_observation_bytes": 531,
+      "tool_receipt_verified": true,
+      "events": [
+        {
+          "event": "environment",
+          "width": 1280,
+          "height": 800,
+          "dpr": 1,
+          "ua": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.112 Safari/537.36"
+        },
+        {
+          "event": "click",
+          "name": "Target dongle",
+          "index": 67,
+          "receipt": "Opened Target dongle"
+        }
+      ],
+      "clicks": [
+        {
+          "event": "click",
+          "name": "Target dongle",
+          "index": 67,
+          "receipt": "Opened Target dongle"
+        }
+      ],
+      "success": true,
+      "task_calls": 4,
+      "task_tool_ms": 3366.901,
+      "task_stdout_bytes": 2116,
+      "screenshots": 0,
+      "status": "pass",
+      "setup_tool_ms": 762.914
+    },
+    {
+      "mode": "owh-full",
+      "run": "owh-full-2",
+      "task_wall_ms": 4430.081,
+      "target_observation_lines": 485,
+      "target_observation_bytes": 17080,
+      "tool_receipt_verified": true,
+      "events": [
+        {
+          "event": "environment",
+          "width": 1280,
+          "height": 800,
+          "dpr": 1,
+          "ua": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.112 Safari/537.36"
+        },
+        {
+          "event": "click",
+          "name": "Target dongle",
+          "index": 67,
+          "receipt": "Opened Target dongle"
+        }
+      ],
+      "clicks": [
+        {
+          "event": "click",
+          "name": "Target dongle",
+          "index": 67,
+          "receipt": "Opened Target dongle"
+        }
+      ],
+      "success": true,
+      "task_calls": 6,
+      "task_tool_ms": 4386.514,
+      "task_stdout_bytes": 37576,
+      "screenshots": 0,
+      "status": "pass",
+      "setup_tool_ms": 0
+    },
+    {
+      "mode": "ab-full",
+      "run": "ab-full-3",
+      "error": "open: 1: \u2717 Daemon process exited during startup:\nFailed to bind socket: Operation not permitted (os error 1)\n",
+      "events": [],
+      "clicks": [],
+      "success": false,
+      "task_calls": 1,
+      "task_tool_ms": 432.751,
+      "task_stdout_bytes": 0,
+      "screenshots": 0,
+      "status": "blocked",
+      "setup_tool_ms": 0
+    },
+    {
+      "mode": "ab-batch",
+      "run": "ab-batch-3",
+      "error": "open: 1: \u2717 Daemon process exited during startup:\nFailed to bind socket: Operation not permitted (os error 1)\n",
+      "events": [],
+      "clicks": [],
+      "success": false,
+      "task_calls": 1,
+      "task_tool_ms": 306.334,
+      "task_stdout_bytes": 0,
+      "screenshots": 0,
+      "status": "blocked",
+      "setup_tool_ms": 0
+    },
+    {
+      "mode": "playwright-mcp-full",
+      "run": "playwright-mcp-full-3",
+      "task_wall_ms": 3961.169,
+      "target_observation_lines": 490,
+      "target_observation_bytes": 20806,
+      "tool_receipt_verified": true,
+      "events": [
+        {
+          "event": "environment",
+          "width": 1280,
+          "height": 800,
+          "dpr": 1,
+          "ua": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.112 Safari/537.36"
+        },
+        {
+          "event": "click",
+          "name": "Target dongle",
+          "index": 67,
+          "receipt": "Opened Target dongle"
+        }
+      ],
+      "clicks": [
+        {
+          "event": "click",
+          "name": "Target dongle",
+          "index": 67,
+          "receipt": "Opened Target dongle"
+        }
+      ],
+      "success": true,
+      "task_calls": 4,
+      "task_tool_ms": 3957.328,
+      "task_stdout_bytes": 23337,
+      "screenshots": 0,
+      "status": "pass",
+      "setup_tool_ms": 1074.215
+    },
+    {
+      "mode": "playwright-mcp-find",
+      "run": "playwright-mcp-find-3",
+      "task_wall_ms": 3453.482,
+      "target_observation_lines": 16,
+      "target_observation_bytes": 531,
+      "tool_receipt_verified": true,
+      "events": [
+        {
+          "event": "environment",
+          "width": 1280,
+          "height": 800,
+          "dpr": 1,
+          "ua": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.112 Safari/537.36"
+        },
+        {
+          "event": "click",
+          "name": "Target dongle",
+          "index": 67,
+          "receipt": "Opened Target dongle"
+        }
+      ],
+      "clicks": [
+        {
+          "event": "click",
+          "name": "Target dongle",
+          "index": 67,
+          "receipt": "Opened Target dongle"
+        }
+      ],
+      "success": true,
+      "task_calls": 4,
+      "task_tool_ms": 3451.231,
+      "task_stdout_bytes": 2116,
+      "screenshots": 0,
+      "status": "pass",
+      "setup_tool_ms": 942.779
+    },
+    {
+      "mode": "owh-full",
+      "run": "owh-full-3",
+      "task_wall_ms": 4173.701,
+      "target_observation_lines": 485,
+      "target_observation_bytes": 17080,
+      "tool_receipt_verified": true,
+      "events": [
+        {
+          "event": "environment",
+          "width": 1280,
+          "height": 800,
+          "dpr": 1,
+          "ua": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.112 Safari/537.36"
+        },
+        {
+          "event": "click",
+          "name": "Target dongle",
+          "index": 67,
+          "receipt": "Opened Target dongle"
+        }
+      ],
+      "clicks": [
+        {
+          "event": "click",
+          "name": "Target dongle",
+          "index": 67,
+          "receipt": "Opened Target dongle"
+        }
+      ],
+      "success": true,
+      "task_calls": 6,
+      "task_tool_ms": 4164.004,
+      "task_stdout_bytes": 37576,
+      "screenshots": 0,
+      "status": "pass",
+      "setup_tool_ms": 0
+    },
+    {
+      "mode": "owh-focused",
+      "run": "owh-focused-3",
+      "task_wall_ms": 4127.878,
+      "target_observation_lines": 7,
+      "target_observation_bytes": 216,
+      "tool_receipt_verified": true,
+      "events": [
+        {
+          "event": "environment",
+          "width": 1280,
+          "height": 800,
+          "dpr": 1,
+          "ua": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.112 Safari/537.36"
+        },
+        {
+          "event": "click",
+          "name": "Target dongle",
+          "index": 67,
+          "receipt": "Opened Target dongle"
+        }
+      ],
+      "clicks": [
+        {
+          "event": "click",
+          "name": "Target dongle",
+          "index": 67,
+          "receipt": "Opened Target dongle"
+        }
+      ],
+      "success": true,
+      "task_calls": 2,
+      "task_tool_ms": 4121.886,
+      "task_stdout_bytes": 1273,
+      "screenshots": 0,
+      "status": "pass",
+      "setup_tool_ms": 0
+    }
+  ],
+  "note": "Measurements from actual three-repeat run; host-local absolute paths removed from environment metadata. Original run preceded extra setup logging and status-classification fields; those were derived from its exact request/reply records. Reproduction script retains raw records."
+}

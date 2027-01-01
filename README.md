@@ -53,7 +53,7 @@ accessibility tree, click by stable reference, and screenshot only when the task
 needs visual evidence. Use `--session NAME` for independent browsers, `--json`
 for machine-readable output, and `tab` to manage pages.
 
-The new CLI is on main; build it from source until the next binary release:
+Agent mode requires v0.43.0 or newer. [Download the current release](https://github.com/AMRITO-KUNDU/openwebhands/releases/latest), or build from main if no matching asset is available:
 ```sh
 git clone https://github.com/AMRITO-KUNDU/openwebhands.git
 cd openwebhands
@@ -62,6 +62,42 @@ go build -o openwebhands ./apps/cli
 ```
 
 [Command reference →](docs/cli.md) · [MCP setup →](docs/mcp.md) · [Architecture →](docs/architecture.md)
+
+
+## Give the agent only what it needs
+
+On a dense page, an agent can request a focused observation with the nearby
+price, rating and actionable reference. After clicking, it can verify the
+expected change without repeating input.
+
+```sh
+openwebhands agent open https://www.amazon.in/ --observe-filter "Search Amazon.in"
+openwebhands agent fill @e9 "best wifi dongle"   # use the live ref returned above
+openwebhands agent press Enter --observe-filter "Archer T3U" --observe-context 6
+# Use the product reference returned by that observation to click and verify.
+```
+
+### Reproducible comparison
+
+A local delayed-render fixture with 120 products, same Chromium version,
+three fresh sessions per workflow, and an independent check for exactly one
+correct click. No model inference, accounts or screenshots.
+
+| Workflow | Verified | Command / MCP calls | Target response lines | Median tool time |
+| --- | ---: | ---: | ---: | ---: |
+| OpenWebHands focused | 3/3 | 2 | 7 | 3.735 s |
+| OpenWebHands full snapshot | 3/3 | 6 | 485 | 4.387 s |
+| Playwright MCP native find | 3/3 | 4 | 16 | 3.451 s |
+| Playwright MCP full snapshot | 3/3 | 4 | 490 | 3.957 s |
+
+Playwright's find workflow was slightly faster here; OpenWebHands returned
+fewer context lines and combined the action and condition receipt. Tool times
+exclude setup for the persistent MCP server (its setup is recorded separately).
+Vercel agent-browser 0.45.1 was blocked by this host's private Unix-socket
+policy, not by the task. Its earlier 72-check hosted fixture run passed on both
+CLIs; the focused comparison also offers Vercel's native batch workflow.
+
+**[Run the benchmark yourself, see exact side-by-side output and limitations →](benchmarks/ab-runtime/FOCUSED.md)**
 
 ## One engine, replaceable plugins
 
@@ -228,7 +264,7 @@ All four share the same browser engine. Full docs:
 
 ## Install
 
-The new CLI and Markdown reader are currently available from the main branch. The installer below downloads the latest published release; use the source build for the new features until a fresh release is published.
+Agent mode, focused observations and verified action receipts require v0.43.0 or newer. The installer below downloads the latest published release. If a matching v0.43.0+ asset is not available for your platform yet, build from source.
 
 One line, no Go toolchain needed:
 
