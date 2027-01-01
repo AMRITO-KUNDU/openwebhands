@@ -202,3 +202,7 @@ An explicit URL is opened in a temporary tab that is closed afterward.
 download event (bounded to 25 seconds and 64 MiB), and returns binary bytes.
 `POST /v1/drag` takes `source` and `dest` strict target objects and
 performs a physical pointer drag in the top-level page.
+
+### Verify a condition
+
+`POST /v1/verify` with `{"expect":{"text":"Saved","url_contains":"/settings"}}` returns a read-only receipt (`state`, `matched`, and the individual condition results). Either or both conditions may be supplied. A mismatch does not replay or infer the success of any action.

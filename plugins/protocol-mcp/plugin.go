@@ -31,7 +31,8 @@ type Server struct {
 	// allowCode is the policy for the one capability that can do more than the
 	// page offers: running a script. The simple actions are always allowed; this
 	// is the switch for everything else.
-	allowCode bool
+	allowCode      bool
+	observeDefault bool
 }
 
 // Option configures the server.
@@ -40,6 +41,9 @@ type Option func(*Server)
 // WithAllowCode decides whether the run tool may execute a script. The default is
 // false, so a caller that says nothing gets the small surface.
 func WithAllowCode(allow bool) Option { return func(s *Server) { s.allowCode = allow } }
+
+// WithObserveDefault lets an agent opt into action+observation as the default.
+func WithObserveDefault(enabled bool) Option { return func(s *Server) { s.observeDefault = enabled } }
 
 // New builds the adapter over a created client.
 func New(client *openwebhands.Client, options ...Option) *Server {
@@ -66,11 +70,15 @@ func (s *Server) Stop(ctx context.Context) error { return nil }
 func (s *Server) Build() *mcpsdk.Server { return s.build() }
 
 func (s *Server) build() *mcpsdk.Server {
+	instructions := AgentInstructions
+	if s.observeDefault {
+		instructions += "\nAgent mode: run automatically returns the updated tree/diff. Use observe:false only when a new observation is unnecessary. Verify stated conditions with expect; use op:verify to check without taking an action."
+	}
 	srv := mcpsdk.NewServer(
 		&mcpsdk.Implementation{Name: contracts.ProductName, Version: openwebhands.Version},
 		// The instructions travel in the handshake, so a local agent knows the
 		// order to call the three tools in without anyone pasting a prompt.
-		&mcpsdk.ServerOptions{Instructions: AgentInstructions},
+		&mcpsdk.ServerOptions{Instructions: instructions},
 	)
 	srv.AddTool(snapshotTool(), s.handleSnapshot)
 	srv.AddTool(runTool(), s.handleRun)

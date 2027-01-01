@@ -11,7 +11,7 @@ const AgentInstructions = `Browser tools: openwebhands, one persistent local Chr
 1. Open a page: run {"op":"goto","url":"https://example.com"}.
 2. Read: snapshot {} returns a compact accessibility tree. Bracketed IDs identify controls; nearby text and groups provide context.
 3. Act: run {"op":"click","id":"1-42"} or {"op":"fill","id":"1-43","value":"hello"}.
-4. Read again after page changes to confirm the outcome. completed counts input dispatch, not task success; observation reports URL change, readiness and matching HTTP status. Use run {"op":"tabs"}, {"op":"get-href","id":"1-42"}, {"op":"tab-new","url":"..."} for code-free navigation recovery.
+4. Use observe:true to return the new tree or diff with an action; agent mode does this by default. Supply expect:{text:"expected visible text"} or expect:{url_contains:"/expected"} to check a specific condition. completed counts input dispatch, not task success; verification describes only the observed condition. Never replay an action just because a condition is unverified. Use run {"op":"tabs"}, {"op":"get-href","id":"1-42"}, {"op":"tab-new","url":"..."} for code-free navigation recovery.
 
 Other ops: type, select, press, hover, check, uncheck, scroll_to. Batch with actions: [{op,id,value}].
 Refs are bound to the actual document and node, not positions. Stale or unavailable refs fail; take another snapshot.

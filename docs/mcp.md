@@ -26,6 +26,18 @@ Cursor, Codex and anything else that reads a config:
 The server sends its instructions in the MCP handshake, so there is no prompt to
 paste. `openwebhands instructions` prints the same text for a `CLAUDE.md`.
 
+## Agent-first mode
+
+Start `openwebhands agent` instead of `openwebhands mcp` to enable a hydrated tree or structural diff after each action by default. This is still the exact same three-tool interface. Existing MCP configurations continue to work; use `observe: false` on operations where no fresh tree is useful.
+
+```
+run {"op":"goto","url":"https://example.com"}
+run {"op":"click","id":"1-42","expect":{"text":"Saved"}}
+run {"op":"verify","expect":{"url_contains":"/settings"}}
+```
+
+The optional expectation performs a bounded, read-only condition check; it is not a claim that the previous input caused the state. A missing condition is explicitly reported as unverified and never triggers replay.
+
 ## Three tools
 
 | Tool | What it is for |

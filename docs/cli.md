@@ -120,6 +120,18 @@ For Chrome 144+, open `chrome://inspect/#remote-debugging`, enable Remote Debugg
 
 Cookie and state output can contain credentials. Treat state files as secrets. The browser is no longer forced to impersonate Rod's default desktop device; its actual installed UA is retained by default. Browser settings are per active tab and should not be mistaken for persistent browser-wide settings.
 
+## Agent-first mode
+
+Use the same commands through `openwebhands agent`. Opening returns the initial tree and actions return the diff by default. The existing CLI and `--observe` remain compatible.
+
+```sh
+openwebhands agent open https://example.com
+openwebhands agent click @e1 --expect-text "Expected visible text"
+openwebhands agent verify --expect-url /expected
+```
+
+Use the actual ref from the current tree. `--expect-text` and `--expect-url` are optional literal conditions (all supplied conditions must match), observed within a bounded four-second wait. JSON output includes a separate `verification` receipt; action dispatch success does not mean the condition was observed. A verification check never replays input. `openwebhands agent` with no command starts the agent-first MCP server.
+
 ## Sessions and flags
 
 Commands share one browser until `close` or one hour idle. They do not launch

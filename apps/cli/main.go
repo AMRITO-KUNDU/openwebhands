@@ -24,6 +24,13 @@ import (
 
 func main() {
 	args := os.Args[1:]
+	if len(args) > 0 && args[0] == "agent" {
+		_ = os.Setenv("OPENWEBHANDS_OBSERVE", "1")
+		args = args[1:]
+		if len(args) == 0 {
+			args = []string{"mcp"}
+		}
+	}
 	if len(args) > 0 {
 		switch args[0] {
 		case "_cli-daemon":
@@ -89,7 +96,8 @@ func runMCP(args []string) {
 	defer func() { _ = client.Close(context.Background()) }()
 
 	log.Printf("%s %s — mcp over stdio (code mode: %t)", contracts.ProductName, openwebhands.Version, cfg.AllowCode)
-	if err := mcp.New(client, mcp.WithAllowCode(cfg.AllowCode)).Start(ctx); err != nil {
+	observe := os.Getenv("OPENWEBHANDS_OBSERVE")
+	if err := mcp.New(client, mcp.WithAllowCode(cfg.AllowCode), mcp.WithObserveDefault(observe == "1" || observe == "true")).Start(ctx); err != nil {
 		log.Fatalf("mcp: %v", err)
 	}
 }
@@ -217,6 +225,9 @@ func printHelp() {
   Tab commands: tab list|new|select|close. Wait: wait <ms> or wait --url <substring>.
   Global flags: --session NAME, --headed, --config PATH, --json, --observe.
   --observe returns the action result and fresh snapshot/diff in one command.
+  agent <command> enables observations by default; agent alone starts MCP.
+  --expect-text TEXT / --expect-url PART verify caller-supplied conditions.
+  verify --expect-text TEXT checks current state without acting.
   connect [auto|port|CDP URL] [page-url] opens an optional new tab in existing Chrome.
 
   openwebhands serve              serve authenticated loopback HTTP (set OPENWEBHANDS_HTTP_TOKEN)

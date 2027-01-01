@@ -34,6 +34,7 @@ func displayRef(id string) string {
 type cliFlags struct {
 	session, config, cdpEndpoint string
 	headed, json, observe        bool
+	expect                       openwebhands.AgentExpectation
 }
 
 func parseGlobal(args []string) (cliFlags, []string, error) {
@@ -56,7 +57,7 @@ func parseGlobal(args []string) (cliFlags, []string, error) {
 		}
 		key, val, eq := strings.Cut(a, "=")
 		switch key {
-		case "--session", "--config", "--cdp":
+		case "--session", "--config", "--cdp", "--expect-text", "--expect-url":
 			if !eq {
 				if i+1 >= len(args) {
 					return f, nil, fmt.Errorf("%s requires a value", key)
@@ -68,6 +69,16 @@ func parseGlobal(args []string) (cliFlags, []string, error) {
 				f.session = val
 			} else if key == "--cdp" {
 				f.cdpEndpoint = val
+			} else if key == "--expect-text" {
+				if strings.TrimSpace(val) == "" {
+					return f, nil, fmt.Errorf("--expect-text requires nonempty text")
+				}
+				f.expect.Text = val
+			} else if key == "--expect-url" {
+				if strings.TrimSpace(val) == "" {
+					return f, nil, fmt.Errorf("--expect-url requires a nonempty substring")
+				}
+				f.expect.URLContains = val
 			} else {
 				f.config = val
 			}
@@ -294,6 +305,12 @@ func runAgentCLI(args []string) error {
 		return errors.New("choose a command; run openwebhands help")
 	}
 	command, rest := args[0], args[1:]
+	hasExpectation := flags.expect.Text != "" || flags.expect.URLContains != ""
+	if hasExpectation || command == "verify" {
+		if err := flags.expect.Validate(); err != nil {
+			return err
+		}
+	}
 	switch command {
 	case "goto", "navigate":
 		command = "open"
@@ -402,6 +419,12 @@ func runAgentCLI(args []string) error {
 	conditionalScreenshot := false
 	diagnosticPath := ""
 	switch command {
+	case "verify":
+		if len(removeBoundary(rest)) != 0 {
+			return fmt.Errorf("usage: verify --expect-text TEXT or --expect-url PART")
+		}
+		method, path = "POST", "/v1/verify"
+		body = map[string]any{"expect": flags.expect}
 	case "connect":
 		rest = removeBoundary(rest)
 		if len(rest) > 2 || flags.cdpEndpoint != "" {
@@ -962,6 +985,9 @@ func runAgentCLI(args []string) error {
 	default:
 		return fmt.Errorf("unknown command %q; run openwebhands help", command)
 	}
+	if hasExpectation && command != "verify" && !supportsAutoObserve(command, method, path) {
+		return fmt.Errorf("expectation is supported on browser actions or verify")
+	}
 	if flags.cdpEndpoint != "" {
 		flags.cdpEndpoint, err = normalizeCDP(flags.cdpEndpoint)
 		if err != nil {
@@ -1141,6 +1167,22 @@ func runAgentCLI(args []string) error {
 			}
 		}
 	}
+	if hasExpectation && command != "verify" {
+		vctx, stop := context.WithTimeout(context.Background(), 7*time.Second)
+		raw, verr := state.call(vctx, "POST", "/v1/verify", map[string]any{"expect": flags.expect})
+		stop()
+		var verification map[string]any
+		if verr == nil {
+			verr = json.Unmarshal(raw, &verification)
+		}
+		if verr != nil {
+			verification = map[string]any{"state": "unavailable", "matched": false}
+		}
+		result["verification"] = verification
+		if !flags.json {
+			defer printVerification(verification)
+		}
+	}
 	if flags.observe && supportsAutoObserve(command, method, path) {
 		observeCtx, stop := context.WithTimeout(context.Background(), 8*time.Second)
 		raw, obsErr := state.call(observeCtx, "GET", "/v1/snapshot?delta=true", nil)
@@ -1192,6 +1234,8 @@ func runAgentCLI(args []string) error {
 		return nil
 	}
 	switch command {
+	case "verify":
+		printVerification(result)
 	case "open", "connect":
 		fmt.Printf("%s\n%s\n", result["title"], result["url"])
 		printObservation(result)
@@ -1273,6 +1317,14 @@ func runAgentCLI(args []string) error {
 
 // Keep ordinary dispatch output compact; surface actual document problems and
 // URL changes without implying completion of the user goal.
+func printVerification(result map[string]any) {
+	if result["matched"] == true {
+		fmt.Println("Condition verified")
+		return
+	}
+	fmt.Printf("Condition not verified (%v); inspect current state before retrying.\n", result["state"])
+}
+
 func supportsAutoObserve(command, method, path string) bool {
 	if command == "connect" {
 		return path == "/v1/tabs"

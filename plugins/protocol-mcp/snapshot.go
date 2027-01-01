@@ -82,7 +82,11 @@ func runTool() *mcpsdk.Tool {
 	return tool("run",
 		"Act on the page. Four shapes, easiest first: a sentence ({\"instruction\": \"click the pay now button\"}), one action ({\"op\": \"click\", \"id\": \"0-15\"}), several actions ({\"actions\": [...]}), or a script ({\"code\": \"...\"}) that runs with a Playwright-shaped page in scope. An id-based action returns {completed, url, observation}; completed counts dispatched actions, not verified goals; a sentence returns the same plus action_description; a script returns its own value.",
 		map[string]any{
-			"observe":     prop("boolean", "After a successful action, also return a fresh hydrated tree or compact structural diff. No second snapshot call needed."),
+			"observe": prop("boolean", "Return a fresh hydrated tree or structural diff after an action. Defaults to true in agent mode."),
+			"expect": map[string]any{"type": "object", "description": "Optional explicit visible-text or URL-substring condition; checked without replaying input.", "properties": map[string]any{
+				"text":         prop("string", "Expected visible page text."),
+				"url_contains": prop("string", "Expected substring of the active URL."),
+			}},
 			"instruction": prop("string", "A sentence to carry out against the page, e.g. \"fill the email with a@b.com\". Needs no snapshot and no id. Fails with what it could not find when nothing matches."),
 			"op":          prop("string", "goto or tab-new (url); tabs, tab-select, tab-close (id for select/close); get-href (snapshot id); read; click, fill, type, select, press, hover, check, uncheck, scroll_to (id, optional value)."),
 			"url":         prop("string", "URL for op=goto or tab-new."),
@@ -164,12 +168,61 @@ type runAction struct {
 // how many landed, and where the page ended up.
 func (s *Server) handleRun(ctx context.Context, req *mcpsdk.CallToolRequest) (*mcpsdk.CallToolResult, error) {
 	m := args(req)
-	result, err := s.handleRunCore(ctx, req)
-	if err != nil || result == nil || result.IsError || !boolean(m, "observe", false) {
-		return result, err
+	var expectation *openwebhands.AgentExpectation
+	if raw, exists := m["expect"]; exists {
+		encoded, err := json.Marshal(raw)
+		if err != nil {
+			return nil, err
+		}
+		var e openwebhands.AgentExpectation
+		if err := json.Unmarshal(encoded, &e); err != nil {
+			return nil, fmt.Errorf("invalid expect: %w", err)
+		}
+		if err := e.Validate(); err != nil {
+			return nil, err
+		}
+		expectation = &e
 	}
+	if str(m, "op") == "verify" {
+		if expectation == nil {
+			return nil, fmt.Errorf("verify requires expect")
+		}
+		page, err := s.activePage(ctx)
+		if err != nil {
+			return nil, err
+		}
+		v, err := page.AgentVerify(ctx, *expectation)
+		if err != nil {
+			return nil, err
+		}
+		return jsonResult(v)
+	}
+	observe := boolean(m, "observe", s.observeDefault)
 	switch str(m, "op") {
 	case "tabs", "get-href", "read":
+		if expectation != nil {
+			return nil, fmt.Errorf("use op=verify for a read-only condition")
+		}
+		observe = false
+	}
+	result, err := s.handleRunCore(ctx, req)
+	if err != nil || result == nil || result.IsError {
+		return result, err
+	}
+	if expectation != nil {
+		verifyCtx, cancel := context.WithTimeout(ctx, 6*time.Second)
+		page, e := s.activePage(verifyCtx)
+		v := openwebhands.AgentVerification{State: "unavailable"}
+		if e == nil {
+			if got, e := page.AgentVerify(verifyCtx, *expectation); e == nil {
+				v = got
+			}
+		}
+		cancel()
+		data, _ := json.Marshal(v)
+		result.Content = append(result.Content, &mcpsdk.TextContent{Text: "Condition receipt: " + string(data)})
+	}
+	if !observe {
 		return result, nil
 	}
 	obsCtx, cancel := context.WithTimeout(ctx, 8*time.Second)
@@ -187,7 +240,7 @@ func (s *Server) handleRun(ctx context.Context, req *mcpsdk.CallToolRequest) (*m
 			}
 		}
 	}
-	result.Content = append(result.Content, &mcpsdk.TextContent{Text: "Action returned, but the new observation was unavailable. Inspect current state before retrying."})
+	result.Content = append(result.Content, &mcpsdk.TextContent{Text: "Action returned, but observation was unavailable. Inspect current state before retrying."})
 	return result, nil
 }
 
