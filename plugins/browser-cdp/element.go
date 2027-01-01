@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/AMRITO-KUNDU/openwebhands/contracts"
 	"github.com/go-rod/rod"
@@ -82,11 +83,95 @@ func (a actable) AgentClick(ctx context.Context, button string, count int) error
 	if _, err := el.Interactable(); err != nil {
 		var covered *rod.CoveredError
 		if errors.As(err, &covered) {
-			return &coveredError{what: "another element"}
+			// Rod tests one interior point. If only that point is covered,
+			// try other genuinely exposed points on a top-document control.
+			// Never synthesize DOM clicks or target a different control.
+			if done, fallbackErr := clickExposedPoint(el, b, count); done || fallbackErr != nil {
+				return fallbackErr
+			}
+			return &coveredError{what: describeCover(ctx, covered.Element)}
 		}
 		return &actionabilityError{stage: "not interactable", detail: shortErr(err)}
 	}
 	return el.Click(b, count)
+}
+
+// Strict fallback for partly occluded controls. The hit must be the very
+// same element or a noninteractive descendant, never an ancestor/overlay.
+// Frames and shadow roots retain Rod's own coordinate handling.
+const exposedPointJS = `(checkX, checkY) => {
+  if (window.top !== window || this.getRootNode() !== document ||
+      getComputedStyle(this).pointerEvents === "none") return null;
+  const rect=this.getBoundingClientRect();
+  const left=Math.max(0,rect.left),top=Math.max(0,rect.top),right=Math.min(innerWidth,rect.right),bottom=Math.min(innerHeight,rect.bottom);
+  if(right-left<2||bottom-top<2)return null;
+  const valid=(x,y)=>{
+    if(x<left||x>=right||y<top||y>=bottom)return false;
+    const hit=document.elementFromPoint(x,y);
+    if(!hit)return false;
+    if(hit===this)return true;
+    if(!this.contains(hit))return false;
+    const action=hit.closest('a,button,input,select,textarea,summary,[role="button"],[role="link"],[role="checkbox"],[role="radio"],[role="switch"],[role="option"],[role="tab"],[onclick],[contenteditable]');
+    return !action||action===this||!this.contains(action);
+  };
+  if(checkX!==null)return valid(checkX,checkY)?[checkX,checkY]:null;
+  for(const [fx,fy] of [[.25,.5],[.75,.5],[.5,.25],[.5,.75],[.15,.15],[.85,.15],[.15,.85],[.85,.85]]){
+    const x=left+(right-left)*fx,y=top+(bottom-top)*fy;
+    if(valid(x,y))return [x,y];
+  }
+  return null;
+}`
+
+func clickExposedPoint(el *rod.Element, button proto.InputMouseButton, count int) (bool, error) {
+	res, err := el.Eval(exposedPointJS, nil, nil)
+	if err != nil || res == nil || len(res.Value.Arr()) != 2 {
+		return false, nil
+	}
+	a := res.Value.Arr()
+	pt := proto.Point{X: a[0].Num(), Y: a[1].Num()}
+	page := el.Page().Context(el.GetContext())
+	if err = (proto.InputDispatchMouseEvent{Type: proto.InputDispatchMouseEventTypeMouseMoved, X: pt.X, Y: pt.Y}).Call(page); err != nil {
+		return false, err
+	}
+	// Mouse movement may reveal a menu. Hit-test again immediately before input.
+	checked, err := el.Eval(exposedPointJS, pt.X, pt.Y)
+	if err != nil || checked == nil || len(checked.Value.Arr()) != 2 {
+		return false, nil
+	}
+	buttons := 1
+	switch button {
+	case proto.InputMouseButtonRight:
+		buttons = 2
+	case proto.InputMouseButtonMiddle:
+		buttons = 4
+	}
+	if err = (proto.InputDispatchMouseEvent{Type: proto.InputDispatchMouseEventTypeMousePressed, X: pt.X, Y: pt.Y, Button: button, Buttons: &buttons, ClickCount: count}).Call(page); err != nil {
+		return true, err
+	}
+	zero := 0
+	return true, (proto.InputDispatchMouseEvent{Type: proto.InputDispatchMouseEventTypeMouseReleased, X: pt.X, Y: pt.Y, Button: button, Buttons: &zero, ClickCount: count}).Call(page)
+}
+
+// describeCover exposes only bounded, human-readable identifying text of the
+// actual hit-tested blocker. It never clicks through the blocker, guesses an
+// actionable reference, or includes form values / HTML.
+func describeCover(ctx context.Context, el *rod.Element) string {
+	if el == nil {
+		return "another element"
+	}
+	bounded, cancel := context.WithTimeout(ctx, 400*time.Millisecond)
+	defer cancel()
+	label, err := el.Context(bounded).Eval(`() => {
+	  const n = this.closest('button,a,[role="button"],[role="dialog"],dialog,[aria-label]') || this;
+	  const role = n.getAttribute('role') || n.tagName.toLowerCase();
+	  const name = (n.getAttribute('aria-label') || n.getAttribute('title') ||
+	    n.id || (n.matches('button,a,[role=button]') ? n.textContent || '' : '')).replace(/\s+/g,' ').trim().slice(0,100);
+	  return role + (name ? ' "' + name + '"' : '');
+	}`)
+	if err != nil || label == nil || label.Value.Str() == "" {
+		return "another element"
+	}
+	return label.Value.Str()
 }
 
 func (a actable) Checked(ctx context.Context) (bool, error) {

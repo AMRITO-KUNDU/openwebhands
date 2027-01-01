@@ -77,11 +77,11 @@ func snapshotTool() *mcpsdk.Tool {
 
 func runTool() *mcpsdk.Tool {
 	return tool("run",
-		"Act on the page. Four shapes, easiest first: a sentence ({\"instruction\": \"click the pay now button\"}), one action ({\"op\": \"click\", \"id\": \"0-15\"}), several actions ({\"actions\": [...]}), or a script ({\"code\": \"...\"}) that runs with a Playwright-shaped page in scope. An id-based action returns {completed, url}; a sentence returns the same plus action_description; a script returns its own value.",
+		"Act on the page. Four shapes, easiest first: a sentence ({\"instruction\": \"click the pay now button\"}), one action ({\"op\": \"click\", \"id\": \"0-15\"}), several actions ({\"actions\": [...]}), or a script ({\"code\": \"...\"}) that runs with a Playwright-shaped page in scope. An id-based action returns {completed, url, observation}; completed counts dispatched actions, not verified goals; a sentence returns the same plus action_description; a script returns its own value.",
 		map[string]any{
 			"instruction": prop("string", "A sentence to carry out against the page, e.g. \"fill the email with a@b.com\". Needs no snapshot and no id. Fails with what it could not find when nothing matches."),
-			"op":          prop("string", "goto (with url), read (active page, optional format and main), or click, fill, type, select, press, hover, check, uncheck, scroll_to (with id and optional value)."),
-			"url":         prop("string", "URL for op=goto."),
+			"op":          prop("string", "goto or tab-new (url); tabs, tab-select, tab-close (id for select/close); get-href (snapshot id); read; click, fill, type, select, press, hover, check, uncheck, scroll_to (id, optional value)."),
+			"url":         prop("string", "URL for op=goto or tab-new."),
 			"format":      prop("string", "For op=read: text (default) or markdown."),
 			"main":        prop("boolean", "For op=read: prefer a unique visible main/article landmark."),
 			"id":          prop("string", "The bracketed id from the latest snapshot, for a flat action."),
@@ -160,6 +160,53 @@ type runAction struct {
 // how many landed, and where the page ended up.
 func (s *Server) handleRun(ctx context.Context, req *mcpsdk.CallToolRequest) (*mcpsdk.CallToolResult, error) {
 	m := args(req)
+	switch op := str(m, "op"); op {
+	case "tabs", "tab-new", "tab-select", "tab-close":
+		bctx, err := s.client.Browser().Context()
+		if err != nil {
+			return nil, err
+		}
+		mode := map[string]string{"tabs": "list", "tab-new": "new", "tab-select": "select", "tab-close": "close"}[op]
+		tabs, err := bctx.AgentTabs(ctx, mode, str(m, "id"), str(m, "url"))
+		if err != nil {
+			return nil, err
+		}
+		if mode == "close" {
+			s.snapshots.drop(str(m, "id"))
+		}
+		return jsonResult(map[string]any{"tabs": tabs})
+	case "get-href":
+		page, err := s.activePage(ctx)
+		if err != nil {
+			return nil, err
+		}
+		state, ok := s.snapshots.get(page.PageID())
+		if !ok {
+			return nil, fmt.Errorf("%s", noHydratedSnapshotError)
+		}
+		current, err := page.URL(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if current != state.url {
+			s.snapshots.drop(page.PageID())
+			return nil, fmt.Errorf("%s", navigatedSnapshotError)
+		}
+		id := str(m, "id")
+		selector := state.xpathByID[id]
+		if selector == "" {
+			return nil, fmt.Errorf(staleSnapshotIDTemplate, id)
+		}
+		value, err := page.InspectAgentTarget(ctx, selector, "attr", "href")
+		if err != nil {
+			return nil, err
+		}
+		href, ok := value.(string)
+		if !ok || href == "" {
+			return nil, fmt.Errorf("target has no href")
+		}
+		return jsonResult(map[string]any{"href": href, "page_url": current})
+	}
 	if str(m, "op") == "read" {
 		page, err := s.activePage(ctx)
 		if err != nil {
@@ -181,14 +228,18 @@ func (s *Server) handleRun(ctx context.Context, req *mcpsdk.CallToolRequest) (*m
 			return nil, err
 		}
 		s.snapshots.drop(page.PageID())
-		if _, err := page.Goto(ctx, url, nil); err != nil {
+		if _, err := page.AgentNavigate(ctx, url, nil); err != nil {
 			return nil, err
 		}
 		actual, err := page.URL(ctx)
 		if err != nil {
 			return nil, err
 		}
-		return jsonResult(map[string]any{"completed": 1, "url": actual})
+		observation := page.AgentObservation(ctx, "")
+		if observation.URL != "" {
+			actual = observation.URL
+		}
+		return jsonResult(map[string]any{"completed": 1, "url": actual, "observation": observation})
 	}
 
 	// Three ways in, easiest first. A sentence needs no lookup and no id — the
@@ -293,7 +344,11 @@ func (s *Server) handleRun(ctx context.Context, req *mcpsdk.CallToolRequest) (*m
 	if err != nil {
 		return nil, err
 	}
-	return jsonResult(map[string]any{"completed": completed, "url": url})
+	observation := page.AgentObservation(ctx, current)
+	if observation.URL != "" {
+		url = observation.URL
+	}
+	return jsonResult(map[string]any{"completed": completed, "url": url, "observation": observation})
 }
 
 // applyByID runs one action against a selector that a snapshot id resolved to.

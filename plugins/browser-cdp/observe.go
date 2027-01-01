@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/AMRITO-KUNDU/openwebhands/contracts"
+	"github.com/go-rod/rod"
 	"github.com/go-rod/rod/lib/proto"
 )
 
@@ -93,7 +94,7 @@ func (t *CDPTab) startWatchers() {
 			}
 		},
 		func(e *proto.NetworkResponseReceived) {
-			t.recordResponse(e)
+			t.recordResponse(page, e)
 		},
 		func(e *proto.NetworkLoadingFinished) {
 			t.markResponseDone(string(e.RequestID))
@@ -124,13 +125,13 @@ func (t *CDPTab) recordNetwork(method, url string) {
 // recordResponse keeps the main-document response, which is the one a caller
 // means when it asks "what did the page return". Sub-resources are not kept:
 // a page has hundreds and one of them is the page.
-func (t *CDPTab) recordResponse(e *proto.NetworkResponseReceived) {
+func (t *CDPTab) recordResponse(page *rod.Page, e *proto.NetworkResponseReceived) {
 	if e == nil || e.Response == nil {
 		return
 	}
 	info := responseInfo(e)
 	t.fanOutResponse(info)
-	if e.Type != proto.NetworkResourceTypeDocument {
+	if e.Type != proto.NetworkResourceTypeDocument || e.FrameID != page.FrameID {
 		return
 	}
 	headers := make(map[string]string, len(e.Response.Headers))
@@ -142,6 +143,11 @@ func (t *CDPTab) recordResponse(e *proto.NetworkResponseReceived) {
 			continue
 		}
 		headers[name] = value.Join(",")
+	}
+	t.browser.mu.Lock()
+	defer t.browser.mu.Unlock()
+	if page != t.Page {
+		return
 	}
 	t.mu.Lock()
 	t.lastResponse = &info

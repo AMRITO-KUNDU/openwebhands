@@ -62,16 +62,18 @@ func (l *PageLocator) AgentSelect(ctx context.Context, values []string, by strin
 	})
 }
 func (l *PageLocator) AgentClick(ctx context.Context, button string, count int) error {
-	return l.page.tab.Act(ctx, l.identifier(), func(el contracts.Actable) error {
-		if actor, ok := el.(interface {
-			AgentClick(context.Context, string, int) error
-		}); ok {
-			return actor.AgentClick(ctx, button, count)
-		}
-		if button == "left" && count == 1 {
-			return el.Click(ctx)
-		}
-		return fmt.Errorf("driver does not support this click gesture")
+	return l.page.followActivation(ctx, func() error {
+		return l.page.tab.Act(ctx, l.identifier(), func(el contracts.Actable) error {
+			if actor, ok := el.(interface {
+				AgentClick(context.Context, string, int) error
+			}); ok {
+				return actor.AgentClick(ctx, button, count)
+			}
+			if button == "left" && count == 1 {
+				return el.Click(ctx)
+			}
+			return fmt.Errorf("driver does not support this click gesture")
+		})
 	})
 }
 
@@ -146,19 +148,25 @@ func (l *PageLocator) AgentCheck(ctx context.Context, want bool) error {
 }
 
 func (l *PageLocator) AgentPress(ctx context.Context, key string) error {
-	return l.page.tab.Act(ctx, l.identifier(), func(el contracts.Actable) error {
-		if err := el.Focus(ctx); err != nil {
-			return err
-		}
-		focused, err := el.EvalBool(ctx, `()=>this.matches(':focus')||this.getRootNode().activeElement===this`)
-		if err != nil {
-			return err
-		}
-		if !focused {
-			return fmt.Errorf("target did not receive focus")
-		}
-		return l.page.tab.Keys(ctx, key)
-	})
+	action := func() error {
+		return l.page.tab.Act(ctx, l.identifier(), func(el contracts.Actable) error {
+			if err := el.Focus(ctx); err != nil {
+				return err
+			}
+			focused, err := el.EvalBool(ctx, `()=>this.matches(':focus')||this.getRootNode().activeElement===this`)
+			if err != nil {
+				return err
+			}
+			if !focused {
+				return fmt.Errorf("target did not receive focus")
+			}
+			return l.page.tab.Keys(ctx, key)
+		})
+	}
+	if activationKey(key) {
+		return l.page.followActivation(ctx, action)
+	}
+	return action()
 }
 
 func (l *PageLocator) AgentUpload(ctx context.Context, paths []string) error {

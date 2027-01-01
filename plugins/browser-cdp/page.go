@@ -129,25 +129,27 @@ func (t *CDPTab) Navigate(ctx context.Context, url string) error {
 		return err
 	}
 
-	// Wait for the document, not for the page to finish loading.
-	//
-	// rod's Navigate waits for the load event, which on a heavy page means waiting
-	// for every advert, tracker and beacon to go quiet — and some never do. That is
-	// how a navigation becomes a hang: three sites in the breadth sweep died at
-	// exactly the caller's limit, having loaded perfectly well seconds earlier.
-	//
-	// So: bound the wait, and if the document actually arrived, the navigation
-	// succeeded and simply did not stop loading. Reporting that as an error turns a
-	// usable page into a failure, which is the worse of the two mistakes.
+	// A failed navigation must not report the previous document as success.
+	// Rod waits for Page.navigate, not for all resources. Only a timed-out
+	// request that genuinely committed a new document is recoverable.
 	bctx, cancel := context.WithTimeout(ctx, defaultNavTimeout)
 	defer cancel()
-
+	before, _ := documentIdentity(t.Page.Context(bctx))
+	t.mu.Lock()
+	t.lastResponse = nil
+	t.mu.Unlock()
 	err := t.Page.Context(bctx).Navigate(url)
 	if err == nil {
 		return nil
 	}
-	if got, uerr := t.URL(ctx); uerr == nil && strings.HasPrefix(got, "http") && got != "about:blank" {
-		return nil
+	if bctx.Err() == context.DeadlineExceeded && ctx.Err() == nil && before != "" {
+		check, done := context.WithTimeout(ctx, time.Second)
+		defer done()
+		if after, identityErr := documentIdentity(t.Page.Context(check)); identityErr == nil && after != before {
+			if got, uerr := t.URL(check); uerr == nil && (strings.HasPrefix(got, "https://") || strings.HasPrefix(got, "http://")) {
+				return nil
+			}
+		}
 	}
 	return err
 }

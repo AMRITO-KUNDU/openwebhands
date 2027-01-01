@@ -123,3 +123,30 @@ is the only row where a caller waits on us.
   an account.
 - **Long sessions** — one page, one navigation. A 50-step workflow would mostly
   measure the browser, not the SDK.
+
+## Complex website acceptance and public perception sweep
+
+For a real-browser regression of new-tab activation (including a
+`target=_blank rel=noopener` link and a delayed popup), HTTP error observation,
+native partial-occlusion handling, covered-control refusal, and code-free MCP
+tab/link recovery:
+
+```sh
+python3 scripts/navigation-smoke.py ./openwebhands
+```
+
+An opt-in public, read-only coverage sweep includes commerce, travel, developer,
+education, media, news, maps, finance and public browser diagnostic pages:
+
+```sh
+python3 benchmarks/ab-runtime/complex-sites.py --binary ./openwebhands --out ./coverage-results
+```
+
+It records the exact CLI navigation and snapshot outputs, response status where
+known, timing, and success/restriction/timeout classifications. It uses fresh
+anonymous profiles and never clicks challenges, logs in, purchases, or attempts
+detection evasion. Diagnostic results only describe what the public tests
+reported; neither detection nor a successful navigation proves general
+compatibility or actual task completion. Review raw logs for privacy before
+public sharing. Use the controlled tests for correctness and independently
+verified, multi-step agent tasks for task-completion claims.

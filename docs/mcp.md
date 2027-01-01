@@ -61,6 +61,19 @@ Or without the snapshot, when the page is obvious:
 run {"instruction":"click the pay now button"}
 ```
 
+### Navigation and action outcomes
+
+The existing `run` tool also offers code-free navigation recovery:
+
+- `{"op":"tabs"}` lists logical browser tabs with stable IDs.
+- `{"op":"tab-new","url":"https://example.com"}` creates a tab.
+- `{"op":"tab-select","id":"tab-2"}` and `{"op":"tab-close","id":"tab-2"}` select or close it.
+- `{"op":"get-href","id":"1-42"}` reads the href from the exact live snapshot reference (with its current page URL for resolving relative links).
+
+Native activation follows a newly opened, matching-opener tab when Chromium exposes that target. The driver retains the originating page as the fallback if that popup closes; this is one logical agent tab, not a promise to import unrelated browser tabs. If the website does not create a correlated target, read the link and explicitly open it instead.
+
+Actions report dispatch count and an additive `observation` (URL change, readiness, matching main-document HTTP status when known, and `outcome: "unverified"`). HTTP errors and pending page loads are explicit. A successful click or changed URL does not prove the agent's requested outcome, and no application-specific postcondition is invented. Take a new snapshot and confirm the desired state. An access challenge should be reported, not bypassed.
+
 ## Code mode
 
 `run {"code": "..."}` executes a script with a Playwright-shaped `page`,

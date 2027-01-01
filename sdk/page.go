@@ -169,7 +169,14 @@ type PageKeyPressOptions struct {
 
 // KeyPress sends one key or chord, such as "Enter" or "Control+A".
 func (p *Page) KeyPress(ctx context.Context, key string, options *PageKeyPressOptions) error {
-	if err := p.tab.Keys(ctx, key); err != nil {
+	action := func() error { return p.tab.Keys(ctx, key) }
+	var err error
+	if activationKey(key) {
+		err = p.followActivation(ctx, action)
+	} else {
+		err = action()
+	}
+	if err != nil {
 		return fmt.Errorf("press %s: %w", key, err)
 	}
 	return nil

@@ -1133,6 +1133,7 @@ func runAgentCLI(args []string) error {
 	switch command {
 	case "open", "connect":
 		fmt.Printf("%s\n%s\n", result["title"], result["url"])
+		printObservation(result)
 	case "get", "is":
 		value, ok := result[rest[0]]
 		if !ok {
@@ -1204,8 +1205,29 @@ func runAgentCLI(args []string) error {
 			return fmt.Errorf("action did not complete")
 		}
 		fmt.Println("OK")
+		printObservation(result)
 	}
 	return nil
+}
+
+// Keep ordinary dispatch output compact; surface actual document problems and
+// URL changes without implying completion of the user goal.
+func printObservation(result map[string]any) {
+	o, ok := result["observation"].(map[string]any)
+	if !ok {
+		return
+	}
+	if o["url_changed"] == true {
+		fmt.Printf("URL: %s\n", result["url"])
+	}
+	switch o["document_state"] {
+	case "http_error":
+		fmt.Printf("HTTP error: %v (inspect response; task unverified)\n", o["http_status"])
+	case "navigation_error":
+		fmt.Println("Navigation error (task unverified)")
+	case "loading":
+		fmt.Println("Page still loading; inspect again")
+	}
 }
 func printJSON(value any) {
 	data, err := json.Marshal(value)

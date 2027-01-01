@@ -281,14 +281,14 @@ func (s *Server) handleGoto(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	response, err := page.Goto(ctx, body.URL, &openwebhands.PageNavigationOptions{Timeout: body.TimeoutMS})
+	response, err := page.AgentNavigate(ctx, body.URL, body.TimeoutMS)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
 	url, _ := page.URL(ctx)
 	title, _ := page.Title(ctx)
-	out := map[string]any{"url": url, "title": title}
+	out := map[string]any{"url": url, "title": title, "observation": page.AgentObservation(ctx, "")}
 	if response != nil {
 		out["status"] = response.Status()
 		out["status_text"] = response.StatusText()
@@ -323,72 +323,31 @@ func (s *Server) handleTabs(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	if body.Op == "new" {
-		page, err := browserContext.NewPage(ctx)
-		if err != nil {
-			writeError(w, err)
-			return
-		}
-		if body.URL != "" {
-			if _, err := page.Goto(ctx, body.URL, nil); err != nil {
-				writeError(w, err)
-				return
-			}
-		}
-	}
-	pages, err := browserContext.Pages(ctx)
+	tabs, err := browserContext.AgentTabs(ctx, body.Op, body.ID, body.URL)
 	if err != nil {
-		writeError(w, err)
-		return
-	}
-	active, err := browserContext.ActivePage(ctx)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	if body.Op == "select" || body.Op == "close" {
-		var target *openwebhands.Page
-		for i, p := range pages {
-			if strconv.Itoa(i) == body.ID || p.PageID() == body.ID || (body.ID == "" && body.Op == "close" && p.PageID() == active.PageID()) {
-				target = p
-				break
-			}
-		}
-		if target == nil {
-			writeError(w, fmt.Errorf("%w: tab not found", errNotFound))
-			return
-		}
-		if body.Op == "select" {
-			err = browserContext.SetActivePage(ctx, target)
+		if err.Error() == "tab not found" {
+			writeError(w, fmt.Errorf("%w: %v", errNotFound, err))
+		} else if err.Error() == "unknown tab operation" {
+			writeError(w, fmt.Errorf("%w: %v", errBadRequest, err))
 		} else {
-			err = target.Close(ctx)
-			delete(current.hydration, target.PageID())
-		}
-		if err != nil {
 			writeError(w, err)
-			return
 		}
-		pages, err = browserContext.Pages(ctx)
-		if err != nil {
-			writeError(w, err)
-			return
-		}
-		active, err = browserContext.ActivePage(ctx)
-		if err != nil {
-			writeError(w, err)
-			return
-		}
-	} else if body.Op != "" && body.Op != "new" {
-		writeError(w, fmt.Errorf("%w: unknown tab operation", errBadRequest))
 		return
 	}
-	tabs := make([]map[string]any, 0, len(pages))
-	for _, p := range pages {
-		u, _ := p.URL(ctx)
-		title, _ := p.Title(ctx)
-		tabs = append(tabs, map[string]any{"id": p.PageID(), "url": u, "title": title, "active": p.PageID() == active.PageID()})
+	if body.Op == "close" {
+		// Prune only snapshots whose logical tab no longer exists.
+		live := map[string]bool{}
+		for _, tab := range tabs {
+			live[tab.ID] = true
+		}
+		for id := range current.hydration {
+			if !live[id] {
+				delete(current.hydration, id)
+			}
+		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"tabs": tabs})
+
 }
 
 func (s *Server) handlePage(w http.ResponseWriter, r *http.Request) {
@@ -747,6 +706,7 @@ func (s *Server) handleRun(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
+	before, _ := page.URL(ctx)
 	completed := 0
 	for _, action := range actions {
 		selector, err := current.resolveAgentTarget(ctx, page, action.agentTarget)
@@ -761,7 +721,8 @@ func (s *Server) handleRun(w http.ResponseWriter, r *http.Request) {
 		completed++
 	}
 
-	writeJSON(w, http.StatusOK, map[string]any{"completed": completed, "url": currentURL(ctx, current)})
+	observation := page.AgentObservation(ctx, before)
+	writeJSON(w, http.StatusOK, map[string]any{"completed": completed, "url": observation.URL, "observation": observation})
 }
 
 // applyByID runs one action against the selector an id resolved to.

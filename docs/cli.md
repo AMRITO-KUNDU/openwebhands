@@ -183,3 +183,21 @@ controls and semantic context. Hints are bounded evidence, not guessed names
 or locator inputs. The default text format remains available.
 
 The same reader is available as HTTP `POST /v1/read` with `{"format":"markdown","main":true}` and MCP `run` with `{"op":"read","format":"markdown","main":true}`. The SDK uses `Page.ReadContent` with `contracts.ReadOptions`.
+
+
+### Navigation reliability
+
+A successful pointer or keyboard activation follows a correlated new target
+when the browser exposes it. The originating page is kept as a fallback if
+the popup closes. If a new target is not reported, `get attr @eN href` and
+`tab new URL` can recover through the exact observed link.
+
+JSON action responses include an additive `observation` alongside the returned URL, describing
+readiness, matching main-document HTTP status (when known) and an unverified
+goal outcome. Plain CLI output reports observed URL changes, HTTP errors and
+pending loads. `OK` means the command was dispatched, not that a booking,
+purchase or other intended state was verified. Read again after any action.
+Pointer hits on covered elements stay refused, with bounded identifying
+information about the covering element when available; inspect the active
+dialog and use ordinary keyboard navigation when appropriate. Site access
+controls and human verification are never bypassed.

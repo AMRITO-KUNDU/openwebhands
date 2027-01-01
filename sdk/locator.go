@@ -63,8 +63,8 @@ func (l *PageLocator) Click(ctx context.Context, options *LocatorClickOptions) e
 }
 
 func (l *PageLocator) clickOnce(ctx context.Context) error {
-	if err := l.page.tab.Act(ctx, l.identifier(), func(el contracts.Actable) error {
-		return el.Click(ctx)
+	if err := l.page.followActivation(ctx, func() error {
+		return l.page.tab.Act(ctx, l.identifier(), func(el contracts.Actable) error { return el.Click(ctx) })
 	}); err != nil {
 		return fmt.Errorf("click %s: %w", l.selector, err)
 	}
@@ -101,7 +101,7 @@ func (l *PageLocator) Press(ctx context.Context, key string, options *LocatorPre
 	}); err != nil {
 		return fmt.Errorf("press %s on %s: %w", key, l.selector, err)
 	}
-	if err := l.page.tab.Keys(ctx, key); err != nil {
+	if err := l.page.KeyPress(ctx, key, nil); err != nil {
 		return fmt.Errorf("press %s on %s: %w", key, l.selector, err)
 	}
 	return nil
