@@ -114,7 +114,7 @@ func (t *CDPTab) scrollFramePathIntoView(ctx context.Context, frames []string) e
 		if err != nil {
 			return fmt.Errorf("frame %q not found: %w", selector, err)
 		}
-		if err := iframe.Context(ctx).ScrollIntoView(); err != nil {
+		if err := scrollElement(iframe.Context(ctx)); err != nil {
 			return err
 		}
 		child, err := iframe.Frame()

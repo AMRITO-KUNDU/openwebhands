@@ -11,6 +11,8 @@ import tempfile
 import time
 
 HTML = """<!doctype html><title>Agent profile fixture</title><main>
+<script>window.requestAnimationFrame = () => 0;</script>
+<label>Search <input type="text" value="old"></label>
 <article><h2>Alpha</h2><button onclick="document.querySelector('#cart').textContent='Alpha added'">Add</button></article>
 <article><h2>Beta</h2><button onclick="window.hits=(window.hits||0)+1;document.querySelector('#cart').textContent='Beta added '+hits">Add</button></article>
 <output id="cart">Cart empty</output><p hidden>Invisible proof marker</p>
@@ -53,6 +55,14 @@ def main():
             assert hidden["matched"] is False,hidden
             verified=cli("verify","--expect-text","Beta added 2")
             assert verified["matched"] is True,verified
+            field=re.search(r'textbox "Search" \[ref=(e\d+)\]',tree)
+            assert field,tree
+            cli("fill","@"+field.group(1),"dongle")
+            assert cli("get","value","@"+field.group(1))["value"]=="dongle"
+            cli("fill","@"+field.group(1),"")
+            assert cli("get","value","@"+field.group(1))["value"]==""
+            filtered=cli("snapshot","--filter","Beta","--context","2")["snapshot"]
+            assert "Beta" in filtered and "ref=" in filtered,filtered
             print("PASS: agent CLI automatically observed; explicit verification did not replay mistaken click.")
         finally:
             cli("close")
@@ -74,6 +84,8 @@ def main():
                 return result["content"]
             opened=call(op="goto",url=url)
             assert len(opened)==2,opened
+            filtered=client.call_raw("snapshot",{"filter":"Beta","context":2})
+            assert "Beta" in filtered["result"]["content"][0]["text"],filtered
             refs=re.findall(r'^\s*\[([0-9]+-[0-9]+)\] button: Add\b',opened[1]["text"],re.M)
             assert len(refs)==2,opened
             result=call(op="click",id=refs[1],expect={"text":"Beta added 1"})

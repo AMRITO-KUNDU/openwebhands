@@ -344,6 +344,8 @@ func (t *CDPTab) PageChanged(ctx context.Context) (bool, error) {
 }
 
 func (t *CDPTab) Screenshot(ctx context.Context, fullPage bool) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(ctx, 12*time.Second)
+	defer cancel()
 	if err := t.Ensure(ctx); err != nil {
 		return nil, err
 	}
@@ -369,7 +371,7 @@ func (t *CDPTab) Screenshot(ctx context.Context, fullPage bool) ([]byte, error) 
 	}
 	shot, err := req.Call(page)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("capture browser screenshot: %w", err)
 	}
 	if shot == nil || len(shot.Data) == 0 {
 		return nil, fmt.Errorf("empty screenshot")

@@ -12,6 +12,7 @@ Exits non-zero on the first failure, printing what it expected and what it got.
 """
 
 import json
+from pathlib import Path
 import os
 import subprocess
 import sys
@@ -123,7 +124,7 @@ def main():
         )
 
         # Code mode opens the page: a three-tool surface has no goto of its own.
-        url = "file://" + FIXTURE
+        url = Path(FIXTURE).as_uri()
         ran = client.call(
             "run",
             {

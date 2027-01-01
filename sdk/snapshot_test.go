@@ -224,3 +224,26 @@ func TestFormatSnapshotTreeFilters(t *testing.T) {
 		t.Fatalf("compact dropped an actionable line:\n%s", compacted)
 	}
 }
+
+func TestSnapshotContextSearch(t *testing.T) {
+	tree := strings.Join([]string{
+		"main: Shop",
+		"  region: Alpha",
+		"    button: Other",
+		"  region: Beta",
+		"    [0-4] link: USB dongle",
+		"    text: 4.3 stars",
+		"    text: 1929 rupees",
+		"  region: Gamma",
+		"    button: Elsewhere",
+	}, "\n")
+	got := openwebhands.FormatSnapshotTree(tree, openwebhands.SnapshotFormatOptions{MaxDepth: -1, Filter: "USB dongle", Context: 2})
+	for _, wanted := range []string{"main: Shop", "region: Beta", "[0-4]", "4.3 stars", "1929 rupees"} {
+		if !strings.Contains(got, wanted) {
+			t.Fatalf("missing %s in %s", wanted, got)
+		}
+	}
+	if strings.Contains(got, "Elsewhere") {
+		t.Fatal(got)
+	}
+}

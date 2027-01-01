@@ -30,9 +30,20 @@ func (t *CDPTab) Hover(ctx context.Context, el contracts.Actable) error {
 		return fmt.Errorf("element is not one this driver produced")
 	}
 	if a.agentRef {
-		return a.el.Context(ctx).Hover()
+		element := a.contextElement(ctx)
+		if err := scrollElement(element); err != nil {
+			return err
+		}
+		point, err := element.Interactable()
+		if err != nil {
+			return fmt.Errorf("hover target not interactable: %w", err)
+		}
+		if point == nil {
+			return fmt.Errorf("hover target has no point")
+		}
+		return (proto.InputDispatchMouseEvent{Type: proto.InputDispatchMouseEventTypeMouseMoved, X: point.X, Y: point.Y}).Call(t.Page.Context(element.GetContext()))
 	}
-	if err := a.el.ScrollIntoView(); err != nil {
+	if err := scrollElement(a.contextElement(ctx)); err != nil {
 		return err
 	}
 	res, err := a.el.Eval(`() => {
@@ -217,7 +228,7 @@ func (t *CDPTab) Drag(ctx context.Context, el contracts.Actable, dx, dy float64)
 	if err := t.scrollFramePathIntoView(ctx, a.frames); err != nil {
 		return err
 	}
-	if err := a.el.ScrollIntoView(); err != nil {
+	if err := scrollElement(a.contextElement(ctx)); err != nil {
 		return err
 	}
 	res, err := a.el.Eval(`() => {

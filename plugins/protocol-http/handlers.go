@@ -417,6 +417,14 @@ func (s *Server) handleSnapshot(w http.ResponseWriter, r *http.Request) {
 		formatted = tree.AgentCLI()
 	}
 	format := openwebhands.SnapshotFormatOptions{MaxDepth: -1, Compact: isTrue(query.Get("compact")), Filter: query.Get("filter")}
+	if raw := query.Get("context"); raw != "" {
+		if n, e := strconv.Atoi(raw); e == nil && n >= 0 && n <= 12 && format.Filter != "" {
+			format.Context = n
+		} else {
+			writeError(w, fmt.Errorf("%w: context requires a filter and an integer between 0 and 12", errBadRequest))
+			return
+		}
+	}
 	if raw := query.Get("max_depth"); raw != "" {
 		if depth, err := strconv.Atoi(raw); err == nil {
 			format.MaxDepth = depth

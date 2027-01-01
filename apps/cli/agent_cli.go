@@ -472,12 +472,13 @@ func runAgentCLI(args []string) error {
 		scope := sf.String("s", "", "selector")
 		sf.StringVar(scope, "selector", "", "selector")
 		filter := sf.String("filter", "", "text filter")
+		contextLines := sf.Int("context", 0, "nearby lines per filter match (0-12)")
 		delta := sf.Bool("delta", false, "structural delta")
 		if err := sf.Parse(rest); err != nil {
 			return err
 		}
-		if sf.NArg() != 0 {
-			return fmt.Errorf("usage: snapshot [-i] [-c] [-d N] [-s CSS] [--delta] [--full]")
+		if sf.NArg() != 0 || *contextLines < 0 || *contextLines > 12 || (*contextLines > 0 && *filter == "") {
+			return fmt.Errorf("usage: snapshot [-i] [-c] [-d N] [-s CSS] [--filter TEXT --context 0..12] [--delta] [--full]")
 		}
 		q := url.Values{}
 		if *interactive {
@@ -497,6 +498,9 @@ func runAgentCLI(args []string) error {
 		}
 		if *filter != "" {
 			q.Set("filter", *filter)
+			if *contextLines > 0 {
+				q.Set("context", strconv.Itoa(*contextLines))
+			}
 		}
 		if *delta {
 			q.Set("delta", "true")

@@ -29,21 +29,79 @@ func (a actable) contextElement(ctx context.Context) *rod.Element {
 	return a.el.Context(ctx)
 }
 
-func (a actable) ScrollIntoView(ctx context.Context) error {
-	return a.contextElement(ctx).ScrollIntoView()
+// Native scrolling avoids Rod's requestAnimationFrame wait, which may not
+// tick while a headed window is occluded. Pointer input still checks geometry
+// and the hit target after scrolling.
+func scrollElement(el *rod.Element) error {
+	if err := (proto.DOMScrollIntoViewIfNeeded{ObjectID: el.Object.ObjectID}).Call(el); err != nil {
+		return fmt.Errorf("scroll target into view: %w", err)
+	}
+	return nil
 }
 
-func (a actable) Focus(ctx context.Context) error { return a.contextElement(ctx).Focus() }
+func (a actable) ScrollIntoView(ctx context.Context) error {
+	return scrollElement(a.contextElement(ctx))
+}
 
-func (a actable) Input(ctx context.Context, text string) error {
+func (a actable) Focus(ctx context.Context) error {
 	el := a.contextElement(ctx)
-	// rod.Input intentionally types at the current caret; the Actable contract is
-	// replace, not append. Select the existing text first so controlled search
-	// boxes do not silently concatenate a new query to their default value.
-	if err := el.SelectAllText(); err != nil {
+	if err := scrollElement(el); err != nil {
 		return err
 	}
-	return el.Input(text)
+	if err := (proto.DOMFocus{ObjectID: el.Object.ObjectID}).Call(el); err != nil {
+		return fmt.Errorf("focus target: %w", err)
+	}
+	return nil
+}
+
+func (a actable) Input(ctx context.Context, text string) error {
+	return a.editText(ctx, text, true)
+}
+
+func (a actable) editText(ctx context.Context, text string, replace bool) error {
+	el := a.contextElement(ctx)
+	if err := a.Focus(ctx); err != nil {
+		return err
+	}
+	if err := el.WaitEnabled(); err != nil {
+		return fmt.Errorf("wait for enabled input: %w", err)
+	}
+	if err := el.WaitWritable(); err != nil {
+		return fmt.Errorf("wait for writable input: %w", err)
+	}
+	focused, err := el.Eval(`() => this.matches(':focus') || this.getRootNode().activeElement === this`)
+	if err != nil || focused == nil || !focused.Value.Bool() {
+		if err != nil {
+			return fmt.Errorf("check input focus: %w", err)
+		}
+		return fmt.Errorf("target did not receive focus")
+	}
+	if replace {
+		if _, err := el.Eval(`() => {
+			if (this.isContentEditable) {
+				const r = document.createRange(); r.selectNodeContents(this);
+				const s = this.getRootNode().getSelection?.() || document.getSelection(); s.removeAllRanges(); s.addRange(r);
+			} else { this.select(); }
+		}`); err != nil {
+			return fmt.Errorf("select existing input: %w", err)
+		}
+	}
+	page := el.Page().Context(el.GetContext())
+	if replace && text == "" {
+		for _, kind := range []proto.InputDispatchKeyEventType{proto.InputDispatchKeyEventTypeRawKeyDown, proto.InputDispatchKeyEventTypeKeyUp} {
+			if err := (proto.InputDispatchKeyEvent{Type: kind, Key: "Backspace", Code: "Backspace", WindowsVirtualKeyCode: 8}).Call(page); err != nil {
+				return fmt.Errorf("clear input outcome unverified: %w", err)
+			}
+		}
+	} else if err := (proto.InputInsertText{Text: text}).Call(page); err != nil {
+		return fmt.Errorf("text input outcome unverified: %w", err)
+	}
+	// Preserve the existing fill contract's change notification. Native CDP
+	// input already dispatches the input event; do not dispatch it twice.
+	if _, err := el.Eval(`() => this.dispatchEvent(new Event('change', {bubbles:true}))`); err != nil {
+		return fmt.Errorf("text entered; change notification unverified: %w", err)
+	}
+	return nil
 }
 
 func (a actable) Select(ctx context.Context, values []string, by contracts.SelectorType) error {
@@ -77,7 +135,7 @@ func (a actable) AgentClick(ctx context.Context, button string, count int) error
 		return fmt.Errorf("unsupported mouse button %q", button)
 	}
 	el := a.contextElement(ctx)
-	if err := el.ScrollIntoView(); err != nil {
+	if err := scrollElement(el); err != nil {
 		return err
 	}
 	page := el.Page().Context(el.GetContext())
@@ -86,6 +144,9 @@ func (a actable) AgentClick(ctx context.Context, button string, count int) error
 	}
 	if err := (proto.PageBringToFront{}).Call(page); err != nil {
 		return fmt.Errorf("activate click target: %w", err)
+	}
+	if err := el.WaitStable(50 * time.Millisecond); err != nil {
+		return fmt.Errorf("wait for scrolled target geometry: %w", err)
 	}
 	point, err := el.Interactable()
 	if err != nil {

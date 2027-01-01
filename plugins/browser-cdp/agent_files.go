@@ -105,10 +105,10 @@ func (t *CDPTab) AgentDrag(ctx context.Context, source, dest string) error {
 	if a.Page().FrameID != t.Page.FrameID || b.Page().FrameID != t.Page.FrameID {
 		return fmt.Errorf("drag across frames is unsupported")
 	}
-	if err := a.ScrollIntoView(); err != nil {
+	if err := scrollElement(a); err != nil {
 		return err
 	}
-	if err := b.ScrollIntoView(); err != nil {
+	if err := scrollElement(b); err != nil {
 		return err
 	}
 	from, err := a.Interactable()

@@ -15,6 +15,14 @@ Always choose the actual reference in the observation. A new document returns a 
 
 Use `--session NAME` for independent browsers, and `--json` when your harness needs structured receipts. Use `agent connect auto URL` for an explicitly enabled and approved local Chrome debugging connection; the URL opens a new tab.
 
+On long search and shopping pages, narrow the tree without dropping the context next to the control:
+
+```sh
+openwebhands agent snapshot --filter "Archer T3U Plus" --context 6
+```
+
+The filter keeps matching lines, their ancestors, and the requested number of neighboring lines (up to 12). References remain bound to live nodes. It does not fetch or guess missing product details. In MCP, call `snapshot` with `{"filter":"Archer T3U Plus","context":6}`.
+
 ## MCP
 
 Any MCP-capable agent can use the same mode:
@@ -48,3 +56,14 @@ The first action exposes the page; the next action reports what changed. Use `sn
 - **Recover:** if an action or observation times out, inspect state before deciding whether another action is safe. A diff is relative to its baseline revision; refresh the full tree if the baseline is lost.
 
 No model, paid inference, additional browser engine or arbitrary runtime plugin is necessary. Browser permissions and website restrictions remain in force.
+
+
+## Design references and launch checks
+
+- [Playwright actionability](https://playwright.dev/docs/actionability): check the bound target's state and geometry before dispatching real input. The Chromium provider now scrolls and focuses through native CDP without waiting for a page animation frame; pointer actions still hit-test. Failed capture returns within a bounded budget.
+- [Playwright MCP](https://github.com/microsoft/playwright-mcp): contextual snapshot filtering keeps relevant prices, ratings and other neighbors without requiring the entire page in the model context.
+- [agent-browser](https://github.com/vercel-labs/agent-browser): short shell commands, stable references, persistent sessions and explicit state conditions instead of waiting for idle networking.
+- [Stagehand observe](https://docs.stagehand.dev/v4/basics/observe): separate observation from action execution. The caller supplies decisions; the engine remains model-independent.
+- Clean document reading stays in the independent Reader plugin, rather than replacing the actionable accessibility tree.
+
+A real Windows Amazon India search exposed a regression that fixtures had missed. The original CLI filled intermittently and timed out clicking the selected item. A fresh-profile run of the native-scroll candidate completed the same search and selected the exact Archer T3U Plus product (ASIN B0859M539M): fill 0.183 s, click 2.077 s, screenshot 1.266 s, followed by a verified URL and visible product title. These are individual command measurements on different live page loads, not a controlled speed ranking. The fixture now also exercises fill, clear and selection with requestAnimationFrame unavailable. Treat access restrictions and missing content as separate outcomes; never work around them.

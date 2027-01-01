@@ -58,6 +58,8 @@ type SnapshotFormatOptions struct {
 	MaxDepth int
 	// Filter keeps lines matching a substring, or a /regexp/.
 	Filter string
+	// Context retains up to 12 neighboring lines per match and their ancestors.
+	Context int
 	// Compact drops the lines that carry nothing an agent can use.
 	Compact bool
 }
@@ -231,7 +233,11 @@ func FormatSnapshotTree(tree string, options SnapshotFormatOptions) string {
 		lines = kept
 	}
 	if options.Filter != "" {
-		lines = keepLinesWithAncestors(lines, matcher(options.Filter))
+		if options.Context > 0 {
+			lines = keepMatchContext(lines, matcher(options.Filter), min(options.Context, 12))
+		} else {
+			lines = keepLinesWithAncestors(lines, matcher(options.Filter))
+		}
 	}
 	if options.Compact {
 		compacted := keepLinesWithAncestors(lines, usefulLine)
@@ -288,6 +294,24 @@ func parseRegex(pattern string) *regexp.Regexp {
 		return nil
 	}
 	return re
+}
+
+func keepMatchContext(lines []string, match func(string) bool, radius int) []string {
+	// Expand matches first, then let the same ancestor walker preserve paths.
+	selected := make([]bool, len(lines))
+	for i, line := range lines {
+		if match(line) {
+			for j := max(0, i-radius); j < min(len(lines), i+radius+1); j++ {
+				selected[j] = true
+			}
+		}
+	}
+	i := 0
+	return keepLinesWithAncestors(lines, func(string) bool {
+		keep := selected[i]
+		i++
+		return keep
+	})
 }
 
 // keepLinesWithAncestors keeps the matching lines and the lines above them that

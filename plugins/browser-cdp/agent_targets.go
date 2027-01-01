@@ -362,5 +362,5 @@ func (a actable) AgentSelect(ctx context.Context, values []string, by string) er
 // AgentType appends at the caret through trusted CDP input, rather than
 // replacing the value or synthesizing a DOM event manually.
 func (a actable) AgentType(ctx context.Context, text string) error {
-	return a.contextElement(ctx).Input(text)
+	return a.editText(ctx, text, false)
 }

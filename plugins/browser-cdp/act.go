@@ -69,7 +69,10 @@ func (t *CDPTab) Act(ctx context.Context, identifier string, fn func(contracts.A
 		if err := t.waitActionable(el); err != nil {
 			return err
 		}
-		return fn(actable{tab: t, el: el, ctx: actx, frames: frames, agentRef: strings.HasPrefix(identifier, contracts.AgentRefPrefix)})
+		if err := fn(actable{tab: t, el: el, ctx: actx, frames: frames, agentRef: strings.HasPrefix(identifier, contracts.AgentRefPrefix)}); err != nil {
+			return fmt.Errorf("execute target action: %w", err)
+		}
+		return nil
 	})
 }
 
@@ -118,7 +121,7 @@ func (t *CDPTab) waitActionable(el *rod.Element) error {
 	// immediately rather than waiting the entire deadline.
 	enabled, err := el.Eval(`()=> !this.matches(':disabled') && !this.closest('[aria-disabled="true"]')`)
 	if err != nil {
-		return err
+		return fmt.Errorf("check target enabled state: %w", err)
 	}
 	if enabled == nil || !enabled.Value.Bool() {
 		return &actionabilityError{stage: "disabled", detail: "control is disabled"}
@@ -146,6 +149,9 @@ func shortErr(err error) string {
 }
 
 func retry(ctx context.Context, attempts int, fn func() error) error {
+	if attempts == 1 {
+		return fn()
+	}
 	op := func() (struct{}, error) {
 		err := fn()
 		var ce *coveredError

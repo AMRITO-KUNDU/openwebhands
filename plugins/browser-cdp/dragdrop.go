@@ -22,7 +22,7 @@ func (t *CDPTab) DragAndDrop(ctx context.Context, from, to string) error {
 	if err != nil {
 		return fmt.Errorf("drag to %s: %w", to, err)
 	}
-	if err := src.Context(ctx).ScrollIntoView(); err != nil {
+	if err := scrollElement(src.Context(ctx)); err != nil {
 		return fmt.Errorf("drag from %s: scroll into view: %w", from, err)
 	}
 

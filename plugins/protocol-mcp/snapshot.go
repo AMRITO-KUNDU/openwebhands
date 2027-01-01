@@ -71,7 +71,8 @@ func snapshotTool() *mcpsdk.Tool {
 		map[string]any{
 			"format":         prop("string", "tree (default, one line per node), cli (the same drawn with box characters), or markdown (the page as a document, ids kept)."),
 			"full":           prop("boolean", "Keep all passive text, as well as all actionable controls."),
-			"filter":         prop("string", "Keep only lines matching a substring, or a /regexp/."),
+			"filter":         prop("string", "Keep lines matching a substring, or a /regexp/, and their ancestor path."),
+			"context":        prop("integer", "With filter, retain this many nearby lines per match (0-12) for prices, ratings and related controls."),
 			"maxDepth":       prop("integer", "Keep lines at this depth or shallower."),
 			"compact":        prop("boolean", "Drop the lines that carry nothing an action can use."),
 			"includeIframes": prop("boolean", "Accepted for compatibility; frame controls are already nested under their iframe line."),
@@ -139,6 +140,12 @@ func (s *Server) handleSnapshot(ctx context.Context, req *mcpsdk.CallToolRequest
 
 	formatted := tree.FormattedTree
 	format := openwebhands.SnapshotFormatOptions{MaxDepth: -1, Compact: boolean(m, "compact", false), Filter: str(m, "filter")}
+	if n, ok := m["context"].(float64); ok {
+		if n < 0 || n > 12 || n != float64(int(n)) || format.Filter == "" {
+			return nil, fmt.Errorf("context requires a filter and an integer between 0 and 12")
+		}
+		format.Context = int(n)
+	}
 	if depth, ok := m["maxDepth"].(float64); ok {
 		format.MaxDepth = int(depth)
 	}
