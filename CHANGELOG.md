@@ -9,12 +9,17 @@ versions until 1.0.
 
 ## [Unreleased]
 
-## [0.43.0] - 2026-12-21
+## [0.43.0] - 2027-01-01
 
 The integration layer: the same browser, reachable from any language, without a
 model or a second implementation to keep in sync.
 
 ### Added
+
+- **Agent mode:** focused action-plus-observation, contextual snapshot search and bounded waits, with verified text/URL receipts and no action replay.
+- **Native input hardening:** Windows scrolling/focus/keyboard handling, popup adoption, bounded capture and document-bound references.
+- **Plugin composition:** shared interchangeable browser, perception, action, visual, reader and command providers for CLI, MCP, HTTP and SDK.
+- **Release validation:** checksums and native version checks for all five binary targets; browser smoke checks on Windows, macOS and Linux amd64.
 
 - **`openwebhands serve` — an HTTP daemon.** One process, one warm browser,
   JSON in and out: `/v1/goto`, `/v1/snapshot`, `/v1/run`, `/v1/extract`,

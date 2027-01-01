@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
     openwebhands One-Command Installer for Windows (No toolchain required)
 .DESCRIPTION
@@ -12,7 +12,8 @@
 param(
     [string]$Version = $env:OPENWEBHANDS_VERSION,
     [string]$InstallDir = $env:OPENWEBHANDS_BIN_DIR,
-    [string]$GitHubToken = $env:GITHUB_TOKEN
+    [string]$GitHubToken = $env:GITHUB_TOKEN,
+    [switch]$NoPath
 )
 
 $ErrorActionPreference = 'Stop'
@@ -140,16 +141,18 @@ Move-Item -Path $tempExe -Destination $targetExe -Force
 Write-Ok "Installed binary to: $targetExe"
 
 # 7. Ensure PATH
-$userPath = [System.Environment]::GetEnvironmentVariable("Path", "User")
-$pathParts = $userPath -split ";" | Where-Object { $_ -ne "" }
-if ($pathParts -notcontains $InstallDir) {
-    Write-Info "Adding $InstallDir to User PATH..."
-    $newPath = ($pathParts + $InstallDir) -join ";"
-    [System.Environment]::SetEnvironmentVariable("Path", $newPath, "User")
-    $env:Path = "$env:Path;$InstallDir"
-    Write-Ok "PATH updated."
-} else {
-    Write-Ok "$InstallDir is already in PATH."
+if (-not $NoPath) {
+    $userPath = [System.Environment]::GetEnvironmentVariable("Path", "User")
+    $pathParts = $userPath -split ";" | Where-Object { $_ -ne "" }
+    if ($pathParts -notcontains $InstallDir) {
+        Write-Info "Adding $InstallDir to User PATH..."
+        $newPath = ($pathParts + $InstallDir) -join ";"
+        [System.Environment]::SetEnvironmentVariable("Path", $newPath, "User")
+        $env:Path = "$env:Path;$InstallDir"
+        Write-Ok "PATH updated."
+    } else {
+        Write-Ok "$InstallDir is already in PATH."
+    }
 }
 
 # 8. Success Banner & Instructions
@@ -159,11 +162,12 @@ Write-Host "openwebhands is ready to drive browsers for your AI agents."
 Write-Host ""
 Write-Host "${Bold}Quick Start:${Reset}"
 Write-Host "  1. Diagnose         : ${Cyan}openwebhands doctor${Reset}"
-Write-Host "  2. MCP server       : ${Cyan}openwebhands${Reset} (stdio; point your agent at it)"
+Write-Host "  2. Open & observe   : ${Cyan}openwebhands agent open https://example.com${Reset}"
+Write-Host "  3. MCP server       : ${Cyan}openwebhands agent${Reset} (stdio)"
 Write-Host ""
 Write-Host "${Bold}Use the browser you are already signed into:${Reset}"
-Write-Host "  Launch Chrome with remote debugging to share your real logins & sessions:"
-Write-Host "  ${Yellow}& 'chrome.exe' --remote-debugging-port=9222${Reset}"
+Write-Host "  Enable Remote Debugging in Chrome at chrome://inspect/#remote-debugging"
+Write-Host "  ${Yellow}openwebhands agent connect auto https://example.com${Reset} (approve Chrome prompt)"
 Write-Host ""
 Write-Host "${Bold}Claude Desktop / Claude Code MCP Config:${Reset}"
 Write-Host "  {`"mcpServers`": {`"openwebhands`": {`"command`": `"$($targetExe -replace '\\', '\\')`"}}}"

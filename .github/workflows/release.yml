@@ -49,7 +49,42 @@ jobs:
           name: dist-${{ matrix.goos }}-${{ matrix.goarch }}
           path: dist/*
 
+  verify-binaries:
+    needs: [binaries]
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: ubuntu-24.04, goos: linux, goarch: amd64, browser: true}
+          - {runner: ubuntu-24.04-arm, goos: linux, goarch: arm64, browser: false}
+          - {runner: macos-15-intel, goos: darwin, goarch: amd64, browser: true}
+          - {runner: macos-15, goos: darwin, goarch: arm64, browser: true}
+          - {runner: windows-2025, goos: windows, goarch: amd64, browser: true}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: dist-${{ matrix.goos }}-${{ matrix.goarch }}
+          path: dist
+      - name: Enable Chromium user-namespace sandbox (Linux CI only)
+        if: matrix.goos == 'linux' && matrix.browser
+        run: |
+          if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          fi
+      - name: Verify checksum, native version and browser smoke
+        shell: bash
+        env:
+          OPENWEBHANDS_ARGS: disable-dev-shm-usage
+        run: |
+          py=$(command -v python || command -v python3)
+          "$py" scripts/verify-release.py dist "${{ matrix.goos }}" "${{ matrix.goarch }}" "${GITHUB_REF_NAME}" "${{ matrix.browser }}"
+
   image:
+    needs: [verify-binaries]
     permissions:
       contents: read
       packages: write
@@ -86,7 +121,7 @@ jobs:
     # problem could block the release of five binaries that had already built and
     # uploaded successfully — and on the first v0.1.0 run that is exactly what
     # happened. The image has its own push to ghcr and does not need to gate this.
-    needs: [binaries]
+    needs: [binaries, verify-binaries]
     runs-on: ubuntu-latest
     steps:
       # gh release create shells out to git to resolve the tag, and without a
@@ -112,7 +147,41 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release create "${GITHUB_REF_NAME}" \
-            --title "${GITHUB_REF_NAME}" \
-            --generate-notes \
-            dist/*
+          notes="docs/releases/${GITHUB_REF_NAME}.md"
+          if [ -f "$notes" ]; then
+            gh release create "${GITHUB_REF_NAME}" --verify-tag --title "${GITHUB_REF_NAME} — focused browser control for agents" --notes-file "$notes" dist/*
+          else
+            gh release create "${GITHUB_REF_NAME}" --verify-tag --title "${GITHUB_REF_NAME}" --generate-notes dist/*
+          fi
+
+
+  install-check:
+    needs: [release]
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: ubuntu-24.04, goos: linux}
+          - {runner: macos-15, goos: darwin}
+          - {runner: windows-2025, goos: windows}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Install the published release (Linux and macOS)
+        if: matrix.goos != 'windows'
+        shell: bash
+        run: |
+          export OPENWEBHANDS_VERSION="${GITHUB_REF_NAME}"
+          export OPENWEBHANDS_BIN_DIR="$RUNNER_TEMP/openwebhands-install-check"
+          sh install.sh
+          "$OPENWEBHANDS_BIN_DIR/openwebhands" version | grep -Fx "openwebhands ${GITHUB_REF_NAME#v}"
+      - name: Install the published release (Windows)
+        if: matrix.goos == 'windows'
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP 'openwebhands-install-check'
+          .\install.ps1 -Version $env:GITHUB_REF_NAME -InstallDir $dir -NoPath
+          $actual = & (Join-Path $dir 'openwebhands.exe') version
+          if ($LASTEXITCODE -ne 0 -or $actual -ne ('openwebhands ' + $env:GITHUB_REF_NAME.Substring(1))) { throw "Unexpected installed version: $actual" }
