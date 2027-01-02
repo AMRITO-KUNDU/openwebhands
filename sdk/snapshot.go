@@ -322,6 +322,7 @@ var bracketedID = regexp.MustCompile(`\[\d+-\d+]`)
 // AgentCLIRef matches a ref only after the role and optional complete quoted
 // name. A literal [ref=e42] inside a page label is not an actual reference.
 var AgentCLIRef = regexp.MustCompile(`^\s*- [a-zA-Z]+(?: "(?:[^"\\]|\\.)*")? \[ref=(e[0-9]+)\]`)
+var agentDisabledOption = regexp.MustCompile(`^\s*- (?:radio|checkbox) "(?:[^"\\]|\\.)*" \[(?:[a-z=]+,)*disabled(?:,[a-z=]+)*\]`)
 var agentNamedLine = regexp.MustCompile(`^\s*- [a-zA-Z]+ "`)
 var usefulRole = regexp.MustCompile(`(?i)\b(button|link|textbox|checkbox|radio|combobox)\b`)
 
@@ -494,7 +495,7 @@ func FilterAgentInteractive(tree string) string {
 	lines := strings.Split(tree, "\n")
 	lines = keepLinesWithAncestors(lines, func(line string) bool {
 		t := strings.TrimSpace(line)
-		return AgentCLIRef.MatchString(line) || strings.HasPrefix(t, "- heading ") || strings.HasPrefix(t, "notice:")
+		return AgentCLIRef.MatchString(line) || agentDisabledOption.MatchString(line) || strings.HasPrefix(t, "- heading ") || strings.HasPrefix(t, "notice:")
 	})
 	return strings.TrimSpace(strings.Join(lines, "\n"))
 }

@@ -23,7 +23,10 @@ type agentRef struct {
 	Name          string
 	Frames        []proto.DOMBackendNodeID
 	Context       string
-	LayoutContext string `json:",omitempty"`
+	LayoutContext string                 `json:",omitempty"`
+	PointerKind   string                 `json:",omitempty"`
+	PointerName   string                 `json:",omitempty"`
+	PointerTarget proto.DOMBackendNodeID `json:",omitempty"`
 }
 
 var agentEpoch atomic.Uint64
@@ -144,8 +147,8 @@ func itemContext(n *proto.AccessibilityAXNode, byID map[proto.AccessibilityAXNod
 	return ""
 }
 
-func refSelector(document string, n *proto.AccessibilityAXNode, frames []proto.DOMBackendNodeID, context, layoutContext string) string {
-	raw, _ := json.Marshal(agentRef{Document: document, Backend: n.BackendDOMNodeID, Role: axString(n.Role), Name: axString(n.Name), Frames: frames, Context: context, LayoutContext: layoutContext})
+func refSelector(document string, n *proto.AccessibilityAXNode, frames []proto.DOMBackendNodeID, context, layoutContext string, pointer pointerEvidence) string {
+	raw, _ := json.Marshal(agentRef{Document: document, Backend: n.BackendDOMNodeID, Role: axString(n.Role), Name: axString(n.Name), Frames: frames, Context: context, LayoutContext: layoutContext, PointerKind: pointer.Kind, PointerName: pointer.Name, PointerTarget: pointer.Target})
 	return contracts.AgentRefPrefix + base64.RawURLEncoding.EncodeToString(raw)
 }
 
@@ -173,7 +176,7 @@ func (t *CDPTab) AgentSnapshotScoped(ctx context.Context, full bool, selector st
 
 	// One batched layout read supplies opacity/visibility for AX nodes, including
 	// descendants of an opacity-zero ancestor. AX alone can expose those controls.
-	dom, err := (proto.DOMSnapshotCaptureSnapshot{ComputedStyles: []string{"opacity", "visibility"}}).Call(page)
+	dom, err := (proto.DOMSnapshotCaptureSnapshot{ComputedStyles: pointerStyles}).Call(page)
 	if err != nil {
 		return contracts.Snapshot{}, fmt.Errorf("read visibility: %w", err)
 	}
@@ -229,6 +232,7 @@ func (t *CDPTab) AgentSnapshotScoped(ctx context.Context, full bool, selector st
 		for _, n := range ax.Nodes {
 			byID[n.NodeID] = n
 		}
+		pointers := pointerControls(dom, ax.Nodes, hidden)
 		layoutGroups := inferredLayoutGroups(dom, ax.Nodes, hidden)
 		layoutContexts := layoutGroupContexts(ax.Nodes, layoutGroups, hidden)
 		treeStart := len(snap.Tree)
@@ -244,6 +248,11 @@ func (t *CDPTab) AgentSnapshotScoped(ctx context.Context, full bool, selector st
 				nativeLabelSources(n, labels)
 			}
 		}
+		for backend, pointer := range pointers {
+			if pointer.Kind == "label" && (scope == nil || (scope[backend] && scope[pointer.Target])) {
+				labels[pointer.Target] = map[string]bool{pointer.Name: true}
+			}
+		}
 		var walk func(*proto.AccessibilityAXNode, int, string)
 		walk = func(n *proto.AccessibilityAXNode, depth int, namedAncestor string) {
 			if n == nil || visited[n.NodeID] {
@@ -255,6 +264,13 @@ func (t *CDPTab) AgentSnapshotScoped(ctx context.Context, full bool, selector st
 			// Keep them when they have descendants, rather than flattening their contents.
 			authoredGroup := role == "group" && len(n.ChildIDs) > 0 && semanticAttr(domIndex[n.BackendDOMNodeID], dom.Strings, "role") == "group" && meaningfulAuthoredGroup(n, byID, hidden)
 			keep := (scope == nil || len(frames) > len(t.agentFrameChain) || scope[n.BackendDOMNodeID]) && !hidden[n.BackendDOMNodeID] && !n.Ignored && (keepRole(role, name) || authoredGroup)
+			pointer := pointers[n.BackendDOMNodeID]
+			if scope != nil && len(frames) <= len(t.agentFrameChain) && (!scope[n.BackendDOMNodeID] || !scope[pointer.Target]) {
+				pointer = pointerEvidence{}
+			}
+			if pointer.Kind != "" && (scope == nil || len(frames) > len(t.agentFrameChain) || scope[n.BackendDOMNodeID]) {
+				keep = true
+			}
 			if role == "StaticText" && (name == "" || strings.Contains(namedAncestor, name) || redundantNativeLabel(domIndex[n.BackendDOMNodeID], name, labels)) {
 				keep = false
 			}
@@ -268,11 +284,32 @@ func (t *CDPTab) AgentSnapshotScoped(ctx context.Context, full bool, selector st
 			}
 			if keep {
 				node := contracts.TreeNode{Role: compactRole(role), Name: name, Depth: depth}
-				if actionableRole(role) && n.BackendDOMNodeID != 0 {
-					node.Selector = refSelector(doc, n, frames, itemContext(n, byID, contextCache), layoutContexts[layoutGroups[n.BackendDOMNodeID]])
+				if pointer.Kind != "" {
+					node.Role = "clickable"
+					node.Name = pointer.Name
+					node.Disabled = pointer.Disabled
+					node.Checked = pointer.Checked
+					if pointer.Kind == "label" {
+						node.Hint = "visible label for native " + role + "; use click"
+						if pointer.Disabled {
+							node.Role = role
+							node.Hint = "visible label; native input disabled"
+						}
+					} else {
+						node.Hint = "browser-confirmed pointer control; no native role"
+					}
+				}
+				if (actionableRole(role) || pointer.Kind != "") && n.BackendDOMNodeID != 0 && !(pointer.Kind != "" && pointer.Disabled) {
+					node.Selector = refSelector(doc, n, frames, itemContext(n, byID, contextCache), layoutContexts[layoutGroups[n.BackendDOMNodeID]], pointer)
 					// The existing batched DOM snapshot already contains attributes.
 					// No JS evaluation or CDP request per element is needed for hints.
-					node.Hint = controlHint(n, names[role+"\x00"+name] > 1, byID, hidden, domIndex[n.BackendDOMNodeID], dom.Strings)
+					if pointer.Kind == "" {
+						node.Hint = controlHint(n, names[role+"\x00"+name] > 1, byID, hidden, domIndex[n.BackendDOMNodeID], dom.Strings)
+					} else if pointer.Kind == "pointer" {
+						if hint := contextualHint(n, byID, hidden); hint != "" {
+							node.Hint += "; in: " + hint
+						}
+					}
 					id := t.agentIDs[node.Selector]
 					if id == 0 {
 						id = agentRefSequence.Add(1)
@@ -335,7 +372,9 @@ func (t *CDPTab) AgentSnapshotScoped(ctx context.Context, full bool, selector st
 					snap.Tree[at].Name += " (frame contents unavailable)"
 				}
 				depth++
-				if aggregatesText(role) {
+				if pointer.Kind != "" {
+					namedAncestor = pointer.Name
+				} else if aggregatesText(role) {
 					namedAncestor = name
 				} else {
 					namedAncestor = ""
@@ -471,6 +510,9 @@ func (t *CDPTab) resolveAgentRefMode(ctx context.Context, identifier string, act
 	if json.Unmarshal(data, &r) != nil || r.Backend == 0 {
 		return stale()
 	}
+	if r.PointerKind == "" && !actionableRole(r.Role) {
+		return stale()
+	}
 	if len(r.Frames) < len(t.agentFrameChain) {
 		return stale()
 	}
@@ -494,7 +536,7 @@ func (t *CDPTab) resolveAgentRefMode(ctx context.Context, identifier string, act
 		return stale()
 	}
 	var nodes []*proto.AccessibilityAXNode
-	if r.Context != "" || r.LayoutContext != "" {
+	if r.Context != "" || r.LayoutContext != "" || r.PointerKind != "" {
 		ax, e := (proto.AccessibilityGetFullAXTree{FrameID: page.FrameID}).Call(page)
 		err = e
 		if ax != nil {
@@ -510,16 +552,24 @@ func (t *CDPTab) resolveAgentRefMode(ctx context.Context, identifier string, act
 	if err != nil || len(nodes) == 0 {
 		return stale()
 	}
-	if r.LayoutContext != "" {
-		dom, e := (proto.DOMSnapshotCaptureSnapshot{ComputedStyles: []string{"opacity", "visibility"}}).Call(page)
+	if r.LayoutContext != "" || r.PointerKind != "" {
+		dom, e := (proto.DOMSnapshotCaptureSnapshot{ComputedStyles: pointerStyles}).Call(page)
 		if e != nil {
 			return stale()
 		}
 		hidden := hiddenAXNodes(dom)
-		groups := inferredLayoutGroups(dom, nodes, hidden)
-		contexts := layoutGroupContexts(nodes, groups, hidden)
-		if contexts[groups[r.Backend]] != r.LayoutContext {
-			return stale()
+		if r.LayoutContext != "" {
+			groups := inferredLayoutGroups(dom, nodes, hidden)
+			contexts := layoutGroupContexts(nodes, groups, hidden)
+			if contexts[groups[r.Backend]] != r.LayoutContext {
+				return stale()
+			}
+		}
+		if r.PointerKind != "" {
+			e := pointerControls(dom, nodes, hidden)[r.Backend]
+			if e.Kind != r.PointerKind || e.Name != r.PointerName || e.Target != r.PointerTarget || e.Disabled {
+				return stale()
+			}
 		}
 	}
 	valid := false
@@ -541,7 +591,11 @@ func (t *CDPTab) resolveAgentRefMode(ctx context.Context, identifier string, act
 	if !valid {
 		return stale()
 	}
-	node, err := (proto.DOMResolveNode{BackendNodeID: r.Backend}).Call(page)
+	targetBackend := r.Backend
+	if r.PointerKind != "" {
+		targetBackend = r.PointerTarget
+	}
+	node, err := (proto.DOMResolveNode{BackendNodeID: targetBackend}).Call(page)
 	if err != nil || node == nil || node.Object == nil {
 		return stale()
 	}
@@ -551,6 +605,12 @@ func (t *CDPTab) resolveAgentRefMode(ctx context.Context, identifier string, act
 	}
 	if !actionable {
 		return el, nil
+	}
+	if r.PointerKind == "label" {
+		enabled, e := el.Eval(`()=> this.tagName==='LABEL' && !!this.control && this.control.isConnected && !this.control.matches(':disabled') && !this.control.closest('[aria-disabled="true"],[inert],[aria-hidden="true"]')`)
+		if e != nil || enabled == nil || !enabled.Value.Bool() {
+			return stale()
+		}
 	}
 	visible, err := el.Eval(`() => {
   if (!this.isConnected || this.ownerDocument !== document || !this.getClientRects().length) return false;

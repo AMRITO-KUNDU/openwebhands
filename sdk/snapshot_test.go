@@ -340,3 +340,11 @@ func TestFocusedNavigationSkipsEmptyStatus(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestInteractiveRetainsDisabledVisualOptionsWithoutFabricatingRefs(t *testing.T) {
+	tree := "- page \"Options\"\n  - group \"Colour\"\n    - clickable \"Blue\" [ref=e1]\n    - radio \"Red\" [disabled] [hint=\"visible label; native input disabled\"]\n    - radio \"Black\" [checked,disabled]\n    - radio \"Fake [disabled]\"\n    - text \"Ordinary detail\""
+	got := openwebhands.FilterAgentInteractive(tree)
+	if !strings.Contains(got, "clickable \"Blue\"") || !strings.Contains(got, "radio \"Red\" [disabled]") || !strings.Contains(got, "radio \"Black\" [checked,disabled]") || strings.Contains(got, "Fake") || strings.Contains(got, "Ordinary detail") {
+		t.Fatalf("unexpected interactive view: %s", got)
+	}
+}

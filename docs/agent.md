@@ -162,3 +162,56 @@ price, stock and cart action. The refined view retained the feature list,
 $20 and 99 price components, In Stock, Add to Cart, 30-Day Returns and
 the explicit No shipping to INDIA restriction. These are page facts, not a
 recommendation or a claim that an order is available.
+
+## Browser-confirmed pointer controls
+
+When a page paints a custom control without an accessible action role, the
+native CDP provider can now expose a `clickable` reference. It requires
+Chromium-recorded clickability, visible pointer geometry and a short rendered
+AX text label on a generic DIV/SPAN. It excludes native control descendants,
+native control ancestors, hidden/inert/disabled surfaces and nested redundant
+clickable wrappers. It does not infer clickability from words, CSS class
+names, or cursor style alone, and does not invent a button role.
+
+A transparent native radio/checkbox may have a real visible explicit HTML
+label. Such a control is exposed as a click target using its browser-computed
+control name and verified label association. Select it with `click`, not
+`check`: the physical pointer target is the label, not the invisible input.
+If the associated native input is disabled, the option is displayed as
+disabled without an action reference, including in interactive CLI snapshots.
+No label or a hidden/ambiguous label means no supplemental reference.
+
+Both supplemental kinds bind to the document and observed node identities,
+revalidate the browser evidence and name before acting, and use the same
+native scrolling, hit-testing and click path as existing references.
+Do not treat a pointer-control observation as proof of an action outcome;
+verify the requested state separately.
+
+A January 2, 2027 read-only real-page retest found these concrete cases:
+Myntra's ADD TO BAG and WISHLIST were generic DIVs with Chromium
+`isClickable` evidence and visible pointer geometry. Both became
+`clickable` references instead of passive text. Apple's iPhone Air
+configurator exposed four native color radios through their visible HTML
+labels (Sky Blue, Cloud White, Space Black, Light Gold); its three storage
+and two trade-in radios were actually disabled in the observed state and
+remain non-actionable. No live store clicks, purchases or cart mutations
+were performed. These findings are tied to the captured pages and state.
+
+```sh
+make build
+python3 scripts/pointer-control-smoke.py ./openwebhands
+```
+
+The controlled Chrome regression verifies duplicate custom controls, a
+native labelled radio selection, stale visible labels, invisible and
+disabled targets, a pointer-styled non-clickable DIV, and an obstructed
+pointer target. CLI and MCP verify the same two local actions and receipts
+without screenshots. Canvas interactions, unlabelled controls, delegated
+clicks without sufficient native browser evidence, and arbitrary visual
+semantics still require explicit inspection.
+
+The same rule also exposed eight genuine label-backed Appearance options on
+an Alan Turing Wikipedia article (text size, page width and color), with the
+currently checked options and separate groups. The sampled GitHub, Amazon
+and Hacker News views emitted no supplemental pointer controls, which is
+expected when useful native controls already cover the sampled surfaces.
