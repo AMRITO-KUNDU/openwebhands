@@ -17,12 +17,13 @@ import (
 // Browser identities, not DOM positions, back agent references. The loader
 // changes even on same-URL reloads. Never recover by matching duplicate names.
 type agentRef struct {
-	Document string
-	Backend  proto.DOMBackendNodeID
-	Role     string
-	Name     string
-	Frames   []proto.DOMBackendNodeID
-	Context  string
+	Document      string
+	Backend       proto.DOMBackendNodeID
+	Role          string
+	Name          string
+	Frames        []proto.DOMBackendNodeID
+	Context       string
+	LayoutContext string `json:",omitempty"`
 }
 
 var agentEpoch atomic.Uint64
@@ -143,8 +144,8 @@ func itemContext(n *proto.AccessibilityAXNode, byID map[proto.AccessibilityAXNod
 	return ""
 }
 
-func refSelector(document string, n *proto.AccessibilityAXNode, frames []proto.DOMBackendNodeID, context string) string {
-	raw, _ := json.Marshal(agentRef{Document: document, Backend: n.BackendDOMNodeID, Role: axString(n.Role), Name: axString(n.Name), Frames: frames, Context: context})
+func refSelector(document string, n *proto.AccessibilityAXNode, frames []proto.DOMBackendNodeID, context, layoutContext string) string {
+	raw, _ := json.Marshal(agentRef{Document: document, Backend: n.BackendDOMNodeID, Role: axString(n.Role), Name: axString(n.Name), Frames: frames, Context: context, LayoutContext: layoutContext})
 	return contracts.AgentRefPrefix + base64.RawURLEncoding.EncodeToString(raw)
 }
 
@@ -228,6 +229,10 @@ func (t *CDPTab) AgentSnapshotScoped(ctx context.Context, full bool, selector st
 		for _, n := range ax.Nodes {
 			byID[n.NodeID] = n
 		}
+		layoutGroups := inferredLayoutGroups(dom, ax.Nodes, hidden)
+		layoutContexts := layoutGroupContexts(ax.Nodes, layoutGroups, hidden)
+		treeStart := len(snap.Tree)
+		layoutMarks := map[int]proto.DOMBackendNodeID{}
 		visited := map[proto.AccessibilityAXNodeID]bool{}
 		contextCache := map[proto.AccessibilityAXNodeID]string{}
 		names := map[string]int{}
@@ -246,7 +251,10 @@ func (t *CDPTab) AgentSnapshotScoped(ctx context.Context, full bool, selector st
 			}
 			visited[n.NodeID] = true
 			role, name := axString(n.Role), axString(n.Name)
-			keep := (scope == nil || len(frames) > len(t.agentFrameChain) || scope[n.BackendDOMNodeID]) && !hidden[n.BackendDOMNodeID] && !n.Ignored && keepRole(role, name)
+			// Explicitly authored unnamed groups can carry card or form boundaries.
+			// Keep them when they have descendants, rather than flattening their contents.
+			authoredGroup := role == "group" && len(n.ChildIDs) > 0 && semanticAttr(domIndex[n.BackendDOMNodeID], dom.Strings, "role") == "group" && meaningfulAuthoredGroup(n, byID, hidden)
+			keep := (scope == nil || len(frames) > len(t.agentFrameChain) || scope[n.BackendDOMNodeID]) && !hidden[n.BackendDOMNodeID] && !n.Ignored && (keepRole(role, name) || authoredGroup)
 			if role == "StaticText" && (name == "" || strings.Contains(namedAncestor, name) || redundantNativeLabel(domIndex[n.BackendDOMNodeID], name, labels)) {
 				keep = false
 			}
@@ -261,7 +269,7 @@ func (t *CDPTab) AgentSnapshotScoped(ctx context.Context, full bool, selector st
 			if keep {
 				node := contracts.TreeNode{Role: compactRole(role), Name: name, Depth: depth}
 				if actionableRole(role) && n.BackendDOMNodeID != 0 {
-					node.Selector = refSelector(doc, n, frames, itemContext(n, byID, contextCache))
+					node.Selector = refSelector(doc, n, frames, itemContext(n, byID, contextCache), layoutContexts[layoutGroups[n.BackendDOMNodeID]])
 					// The existing batched DOM snapshot already contains attributes.
 					// No JS evaluation or CDP request per element is needed for hints.
 					node.Hint = controlHint(n, names[role+"\x00"+name] > 1, byID, hidden, domIndex[n.BackendDOMNodeID], dom.Strings)
@@ -303,6 +311,11 @@ func (t *CDPTab) AgentSnapshotScoped(ctx context.Context, full bool, selector st
 					}
 				}
 				node.State = strings.Join(states, ",")
+				if scope == nil && node.Role != "iframe" {
+					if key := layoutGroups[n.BackendDOMNodeID]; key != 0 {
+						layoutMarks[len(snap.Tree)-treeStart] = key
+					}
+				}
 				snap.Tree = append(snap.Tree, node)
 				if node.Role == "iframe" {
 					at := len(snap.Tree) - 1
@@ -339,6 +352,10 @@ func (t *CDPTab) AgentSnapshotScoped(ctx context.Context, full bool, selector st
 			if n.ParentID == "" {
 				walk(n, initialDepth, "")
 			}
+		}
+		if len(layoutMarks) > 0 {
+			grouped := addLayoutGroups(snap.Tree[treeStart:], layoutMarks)
+			snap.Tree = append(snap.Tree[:treeStart], grouped...)
 		}
 		return nil
 	}
@@ -477,7 +494,7 @@ func (t *CDPTab) resolveAgentRefMode(ctx context.Context, identifier string, act
 		return stale()
 	}
 	var nodes []*proto.AccessibilityAXNode
-	if r.Context != "" {
+	if r.Context != "" || r.LayoutContext != "" {
 		ax, e := (proto.AccessibilityGetFullAXTree{FrameID: page.FrameID}).Call(page)
 		err = e
 		if ax != nil {
@@ -492,6 +509,18 @@ func (t *CDPTab) resolveAgentRefMode(ctx context.Context, identifier string, act
 	}
 	if err != nil || len(nodes) == 0 {
 		return stale()
+	}
+	if r.LayoutContext != "" {
+		dom, e := (proto.DOMSnapshotCaptureSnapshot{ComputedStyles: []string{"opacity", "visibility"}}).Call(page)
+		if e != nil {
+			return stale()
+		}
+		hidden := hiddenAXNodes(dom)
+		groups := inferredLayoutGroups(dom, nodes, hidden)
+		contexts := layoutGroupContexts(nodes, groups, hidden)
+		if contexts[groups[r.Backend]] != r.LayoutContext {
+			return stale()
+		}
 	}
 	valid := false
 	for _, n := range nodes {

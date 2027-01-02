@@ -367,6 +367,7 @@ func keepMatchContext(lines []string, match func(string) bool, radius int) []str
 	// Preserve complete semantic units, not an arbitrary number of lines.
 	// A nested purchase form belongs to its card, while a dialog is its own surface.
 	group := make([]int, len(lines))
+	noticeOwner := make([]int, len(lines))
 	end := make([]int, len(lines))
 	roles := make([]string, len(lines))
 	stack := make([]int, 0, 16)
@@ -381,9 +382,14 @@ func keepMatchContext(lines []string, match func(string) bool, radius int) []str
 			stack = append(stack, i)
 		}
 		group[i] = -1
+		noticeOwner[i] = -1
 		for j := len(stack) - 1; j >= 0; j-- {
 			n := stack[j]
 			switch roles[n] {
+			case "status", "alert":
+				if noticeOwner[i] < 0 {
+					noticeOwner[i] = n
+				}
 			case "alertdialog", "dialog":
 				group[i] = n
 				j = -1
@@ -410,6 +416,8 @@ func keepMatchContext(lines []string, match func(string) bool, radius int) []str
 		left, right := max(0, i-radius), min(len(lines), i+radius+1)
 		if g := group[i]; g >= 0 {
 			left, right = g, end[g]
+		} else if n := noticeOwner[i]; n >= 0 {
+			left, right = n, end[n]
 		}
 		for j := left; j < right; j++ {
 			selected[j] = true

@@ -63,6 +63,7 @@ smoke: build
 	python3 scripts/agent-observe-smoke.py ./$(BINARY)
 	python3 scripts/agent-profile-smoke.py ./$(BINARY)
 	python3 scripts/navigation-context-smoke.py ./$(BINARY)
+	python3 scripts/layout-context-smoke.py ./$(BINARY)
 
 vet:
 	@for m in $(MODULES); do (cd $$m && go vet ./...) || exit 1; done

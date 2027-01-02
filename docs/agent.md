@@ -109,3 +109,56 @@ The existing 120-product focused benchmark also passed all three focused and
 all three full-tree repetitions with the semantic selector. The focused workflow
 still required two commands. Empty status placeholders are omitted; meaningful
 status messages and complete product details are retained.
+
+## Repeated visual items and page receipts
+
+Not every website uses accessible articles or list items. The Chromium driver
+now preserves meaningful authored unnamed groups and can infer a **repeated
+item (layout)** when multiple visible sibling DIV containers have the same
+layout structure, an actual named link, and independent accessibility facts.
+This is a presentation boundary, not an invented product, label, or action.
+Native semantic item boundaries take precedence; nested feature bullet lists
+do not block a larger visual card boundary. The compiler uses the already
+captured CDP DOM and AX snapshots and does not use website-specific CSS names
+or a model. References continue to bind to the browser's real nodes; for
+inferred groups the reference additionally checks the observed group identity
+and visible facts before acting. An absent or changed group fails closed.
+
+In a January 2, 2027 read-only storefront audit, the previous focused
+Flipkart view returned adjacent item links and stock warnings with the
+Frontech Rechargeable Wireless Mouse. After the layout settled, the new
+focused view retained the target title, 3.9 rating, 87 ratings, ₹295 current
+price, ₹700 reference price, 57% discount and Bank Offer in its own group.
+Its title reference opened the intended product page on the candidate.
+The price and availability are dated observations, not current offers.
+Decathlon also exposed separately grouped men's and women's shoe variants,
+including the live wishlist and cart actions. Walmart's native unnamed
+item groups preserve the distinction between sponsored and ordinary results.
+
+A second local fixture uses repeated DIV cards, long product details,
+duplicate controls and adjacent contradictory stock. The previous main
+version retained 2/6 required facts or controls; the candidate retains 6/6
+in CLI and MCP and verifies the correct click. A focused receipt no longer
+includes neighboring product controls just because the status is nearby.
+A browser test also rejects an old action reference after its generic card
+is recycled for a different item.
+
+```sh
+make build
+python3 scripts/layout-context-smoke.py ./openwebhands
+```
+
+This is not universal visual perception: websites with custom click handlers
+and unlabeled visual-only controls may still lack actionable native AX
+references (observed on Myntra and Apple). Hydration can change grouping
+between snapshots; inaccessible pages, security challenges and missing
+product data are not passes. Screenshot or other explicit inspection is
+needed when browser semantics cannot establish a fact. Do not invent a
+clickable target or infer a stock, price, or delivery promise from its neighbor.
+
+B&H Photo demonstrated why nested feature lists must remain inside a card:
+its original focused view showed the title and 22 reviews but omitted the
+price, stock and cart action. The refined view retained the feature list,
+$20 and 99 price components, In Stock, Add to Cart, 30-Day Returns and
+the explicit No shipping to INDIA restriction. These are page facts, not a
+recommendation or a claim that an order is available.
